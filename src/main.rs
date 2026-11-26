@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod extensions;
 mod json_mini;
 mod layout;
 mod mcp_server;
@@ -10,7 +11,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env, fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         mpsc, OnceLock,
@@ -144,14 +145,16 @@ use wry::{
 };
 #[cfg(target_os = "windows")]
 use webview2_com::{
+    BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
     ContentLoadingEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    ProfileGetBrowserExtensionsCompletedHandler, take_pwstr,
+    ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
+    take_pwstr,
     Microsoft::Web::WebView2::Win32::{
         ICoreWebView2, ICoreWebView2Profile, ICoreWebView2Profile7, ICoreWebView2_13,
     },
 };
 #[cfg(target_os = "windows")]
-use windows_core::{BOOL, Interface, PWSTR};
+use windows_core::{BOOL, HSTRING, Interface, PWSTR};
 
 #[cfg(target_os = "windows")]
 #[repr(C)]
@@ -2248,6 +2251,36 @@ enum AppCmd {
     CommitMruTab(Option<u64>),
     CancelMruTab,
     BrowserExtensionsLoaded(Vec<(String, String, bool)>),
+    RefreshBrowserExtensionsNow,
+    PickUnpackedExtensionFolder,
+    PickExtensionArchiveFile,
+    InstallUnpackedExtension {
+        path: String,
+    },
+    InstallExtensionArchive {
+        path: String,
+    },
+    InstallStoreExtension {
+        input: String,
+    },
+    ExtensionInstallFinished {
+        ok: bool,
+        message: String,
+        folder_path: Option<String>,
+    },
+    ToggleBrowserExtension {
+        id: String,
+        enabled: Option<bool>,
+    },
+    ReloadBrowserExtension {
+        id: String,
+    },
+    RemoveBrowserExtension {
+        id: String,
+    },
+    OpenExtensionFolder {
+        id: String,
+    },
     OpenExtensionPopup {
         id: String,
         page: Option<String>,
@@ -2259,9 +2292,14 @@ struct LoadedExtensionMeta {
     id: String,
     ext_id: String,
     name: String,
+    version: String,
     desc: String,
     popup_path: String,
     options_path: String,
+    icon_data_url: String,
+    source: String,
+    folder_path: String,
+    store_id: String,
     enabled: bool,
 }
 
@@ -2570,6 +2608,13 @@ struct TpBrowserApp {
     titlebar_popover_open: bool,
     pinned_extensions: Vec<String>,
     loaded_extensions: Vec<LoadedExtensionMeta>,
+    unpacked_extensions: Vec<extensions::UnpackedExtensionEntry>,
+    disabled_extension_ids: Vec<String>,
+    allow_extensions_in_private: bool,
+    extension_status_text: String,
+    extension_busy: bool,
+    initialized_ext_profiles: HashSet<String>,
+    initial_unpacked_synced: bool,
     translate_target_lang: String,
     translate_auto_prompt: bool,
     translate_never_domains: String,
@@ -3511,6 +3556,13 @@ impl TpBrowserApp {
             titlebar_popover_open: false,
             pinned_extensions: vec!["ublock".to_string(), "ai_cowork".to_string()],
             loaded_extensions: Vec::new(),
+            unpacked_extensions: Vec::new(),
+            disabled_extension_ids: Vec::new(),
+            allow_extensions_in_private: false,
+            extension_status_text: String::new(),
+            extension_busy: false,
+            initialized_ext_profiles: HashSet::from(["default".to_string()]),
+            initial_unpacked_synced: false,
             translate_target_lang: "vi".to_string(),
             translate_auto_prompt: true,
             translate_never_domains: "shopee.vn,seller-vn.tiktok.com,chat.zalo.me".to_string(),
@@ -3890,6 +3942,7 @@ impl TpBrowserApp {
             let proxy_body = self.proxy.clone();
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env.clone())
+                .with_browser_extensions_enabled(true)
                 .with_profile_name("default".to_string())
                 .with_user_agent(CHROME_USER_AGENT)
                 .with_autoplay(true)
@@ -3917,6 +3970,7 @@ impl TpBrowserApp {
             let header_html = inject_ui_html(GLANCE_HEADER_HTML, &self.ui_theme);
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env.clone())
+                .with_browser_extensions_enabled(true)
                 .with_profile_name("default".to_string())
                 .with_transparent(true)
                 .with_theme(Theme::Light)
@@ -4152,7 +4206,7 @@ impl TpBrowserApp {
         tab_id: u64,
         url: &str,
         profile_name: &str,
-        isolated: bool,
+        _isolated: bool,
         is_worker: bool,
         visible: bool,
         should_sleep_load: bool,
@@ -4167,14 +4221,21 @@ impl TpBrowserApp {
         let extensions_dir = self.exe_dir.join("extensions");
         let viewport_rect = self.cached_tab_viewport_rect();
 
+        let is_private_profile = profile_name.starts_with("container_private_");
+        let allow_exts = !is_private_profile || self.allow_extensions_in_private;
+        let needs_profile_ext_init = allow_exts && !self.initialized_ext_profiles.contains(profile_name);
+
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_environment(shared_env)
-            .with_browser_extensions_enabled(true)
             .with_autoplay(true)
             .with_clipboard(true)
             .with_devtools(true)
             .with_theme(Theme::Light)
-            .with_visible(visible && !is_worker)
+            .with_visible(visible && !is_worker);
+        if allow_exts {
+            builder = builder.with_browser_extensions_enabled(true);
+        }
+        builder = builder
             .with_background_color(if self.ui_theme == "carrara-light" {
                 (246, 242, 234, 255)
             } else {
@@ -4311,7 +4372,7 @@ impl TpBrowserApp {
             })
             .with_bounds(viewport_rect);
 
-        if isolated {
+        if needs_profile_ext_init {
             builder = builder.with_extensions_path(extensions_dir);
         }
 
@@ -4333,6 +4394,14 @@ impl TpBrowserApp {
         };
 
         if let Ok(webview) = builder.build_as_child(&self.window) {
+            if needs_profile_ext_init {
+                self.initialized_ext_profiles.insert(profile_name.to_string());
+                for u in &self.unpacked_extensions {
+                    if u.enabled {
+                        Self::add_extension_path_to_webview(&webview, Path::new(&u.path), None);
+                    }
+                }
+            }
             #[cfg(target_os = "windows")]
             let navigation_events =
                 install_navigation_correlation(&webview, tab_id, self.proxy.for_tab(tab_id));
@@ -5402,8 +5471,9 @@ impl TpBrowserApp {
         } else {
             &self.context_menu_prefs_json
         };
+        let extensions_arr = self.extensions_state_json();
         format!(
-            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"startup_mode\":\"{}\",\"background_mode\":{},\"startup_boost\":{},\"floating_omnibox\":{},\"compact_titlebar\":{},\"sidebar_width\":{},\"tab_orientation\":\"{}\",\"sidebar_collapsed\":{},\"compact_mode\":{},\"tab_unload_minutes\":{},\"tab_unload_whitelist\":\"{}\",\"translate_target_lang\":\"{}\",\"translate_auto_prompt\":{},\"translate_never_domains\":\"{}\",\"glance_trigger\":\"{}\",\"glance_external_from_pinned\":{},\"default_search_engine\":\"{}\",\"auto_pip_on_switch\":{},\"view_mode\":\"{}\",\"ai_provider\":\"{}\",\"ai_api_key\":\"{}\",\"ai_model\":\"{}\",\"ai_base_url\":\"{}\",\"auto_minimize_on_task\":{},\"ai_mode\":\"{}\",\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"window_recovery\":{},\"ai_dock_width\":{},\"adblock_enabled\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"google_user\":\"{}\",\"custom_shortcuts\":{},\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"open_section\":\"{}\",\"app_version\":\"{}\",\"app_commit\":\"{}\"}}",
+            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"startup_mode\":\"{}\",\"background_mode\":{},\"startup_boost\":{},\"floating_omnibox\":{},\"compact_titlebar\":{},\"sidebar_width\":{},\"tab_orientation\":\"{}\",\"sidebar_collapsed\":{},\"compact_mode\":{},\"tab_unload_minutes\":{},\"tab_unload_whitelist\":\"{}\",\"translate_target_lang\":\"{}\",\"translate_auto_prompt\":{},\"translate_never_domains\":\"{}\",\"glance_trigger\":\"{}\",\"glance_external_from_pinned\":{},\"default_search_engine\":\"{}\",\"auto_pip_on_switch\":{},\"view_mode\":\"{}\",\"ai_provider\":\"{}\",\"ai_api_key\":\"{}\",\"ai_model\":\"{}\",\"ai_base_url\":\"{}\",\"auto_minimize_on_task\":{},\"ai_mode\":\"{}\",\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"window_recovery\":{},\"ai_dock_width\":{},\"adblock_enabled\":{},\"allow_extensions_in_private\":{},\"extension_busy\":{},\"extension_status_text\":\"{}\",\"extensions\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"google_user\":\"{}\",\"custom_shortcuts\":{},\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"open_section\":\"{}\",\"app_version\":\"{}\",\"app_commit\":\"{}\"}}",
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
             Self::escape_json(&self.startup_mode),
@@ -5439,6 +5509,10 @@ impl TpBrowserApp {
             recovery_raw,
             self.ai_dock_width,
             self.adblock_enabled,
+            self.allow_extensions_in_private,
+            self.extension_busy,
+            Self::escape_json(&self.extension_status_text),
+            extensions_arr,
             Self::escape_json(&self.permission_camera),
             Self::escape_json(&self.permission_microphone),
             Self::escape_json(&self.permission_notifications),
@@ -6059,8 +6133,28 @@ impl TpBrowserApp {
                 .collect::<Vec<_>>()
                 .join(",")
         );
+        let unpacked_exts_json = format!(
+            "[{}]",
+            self.unpacked_extensions
+                .iter()
+                .map(|u| format!(
+                    "{{\"path\":\"{}\",\"enabled\":{}}}",
+                    Self::escape_json(&u.path),
+                    u.enabled
+                ))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let disabled_exts_json = format!(
+            "[{}]",
+            self.disabled_extension_ids
+                .iter()
+                .map(|s| format!("\"{}\"", Self::escape_json(s)))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         let body = format!(
-            "{{\n  \"ui_theme\": \"{}\",\n  \"active_workspace_id\": \"{}\",\n  \"workspaces\": [{}],\n  \"logo_style\": \"{}\",\n  \"startup_mode\": \"{}\",\n  \"background_mode\": {},\n  \"startup_boost\": {},\n  \"floating_omnibox\": {},\n  \"auto_hide_titlebar\": {},\n  \"sidebar_width\": {},\n  \"tab_orientation\": \"{}\",\n  \"sidebar_collapsed\": {},\n  \"compact_mode\": {},\n  \"tab_unload_minutes\": {},\n  \"tab_unload_whitelist\": \"{}\",\n  \"pinned_extensions\": {},\n  \"translate_target_lang\": \"{}\",\n  \"translate_auto_prompt\": {},\n  \"translate_never_domains\": \"{}\",\n  \"glance_trigger\": \"{}\",\n  \"glance_external_from_pinned\": {},\n  \"default_search_engine\": \"{}\",\n  \"auto_pip_on_switch\": {},\n  \"view_mode\": \"{}\",\n  \"ai_mode\": \"{}\",\n  \"ai_dock_width\": {},\n  \"window_width\": {},\n  \"window_height\": {},\n  \"show_unread_badges\": {},\n  \"always_show_floating_orbs\": {},\n  \"floating_orbs\": {},\n  \"adblock_enabled\": {},\n  \"permission_camera\": \"{}\",\n  \"permission_microphone\": \"{}\",\n  \"permission_notifications\": \"{}\",\n  \"permission_clipboard\": \"{}\",\n  \"ai_provider\": \"{}\",\n  \"ai_api_key\": \"{}\",\n  \"ai_model\": \"{}\",\n  \"ai_base_url\": \"{}\",\n  \"mcp_auth_token\": \"{}\",\n  \"auto_minimize_on_task\": {},\n  \"google_user\": \"{}\",\n  \"custom_shortcuts\": {},\n  \"pancake_api_key\": \"{}\",\n  \"pancake_shop_id\": \"{}\",\n  \"pancake_shop_name\": \"{}\",\n  \"tiktok_shop_name\": \"{}\",\n  \"bookmarks\": {},\n  \"boosts\": {},\n  \"context_menu_prefs\": {}\n}}",
+            "{{\n  \"ui_theme\": \"{}\",\n  \"active_workspace_id\": \"{}\",\n  \"workspaces\": [{}],\n  \"logo_style\": \"{}\",\n  \"startup_mode\": \"{}\",\n  \"background_mode\": {},\n  \"startup_boost\": {},\n  \"floating_omnibox\": {},\n  \"auto_hide_titlebar\": {},\n  \"sidebar_width\": {},\n  \"tab_orientation\": \"{}\",\n  \"sidebar_collapsed\": {},\n  \"compact_mode\": {},\n  \"tab_unload_minutes\": {},\n  \"tab_unload_whitelist\": \"{}\",\n  \"pinned_extensions\": {},\n  \"unpacked_extensions\": {},\n  \"disabled_extension_ids\": {},\n  \"allow_extensions_in_private\": {},\n  \"translate_target_lang\": \"{}\",\n  \"translate_auto_prompt\": {},\n  \"translate_never_domains\": \"{}\",\n  \"glance_trigger\": \"{}\",\n  \"glance_external_from_pinned\": {},\n  \"default_search_engine\": \"{}\",\n  \"auto_pip_on_switch\": {},\n  \"view_mode\": \"{}\",\n  \"ai_mode\": \"{}\",\n  \"ai_dock_width\": {},\n  \"window_width\": {},\n  \"window_height\": {},\n  \"show_unread_badges\": {},\n  \"always_show_floating_orbs\": {},\n  \"floating_orbs\": {},\n  \"adblock_enabled\": {},\n  \"permission_camera\": \"{}\",\n  \"permission_microphone\": \"{}\",\n  \"permission_notifications\": \"{}\",\n  \"permission_clipboard\": \"{}\",\n  \"ai_provider\": \"{}\",\n  \"ai_api_key\": \"{}\",\n  \"ai_model\": \"{}\",\n  \"ai_base_url\": \"{}\",\n  \"mcp_auth_token\": \"{}\",\n  \"auto_minimize_on_task\": {},\n  \"google_user\": \"{}\",\n  \"custom_shortcuts\": {},\n  \"pancake_api_key\": \"{}\",\n  \"pancake_shop_id\": \"{}\",\n  \"pancake_shop_name\": \"{}\",\n  \"tiktok_shop_name\": \"{}\",\n  \"bookmarks\": {},\n  \"boosts\": {},\n  \"context_menu_prefs\": {}\n}}",
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.active_workspace_id),
             workspaces_json,
@@ -6077,6 +6171,9 @@ impl TpBrowserApp {
             self.tab_unload_minutes,
             Self::escape_json(&self.tab_unload_whitelist),
             pinned_exts_json,
+            unpacked_exts_json,
+            disabled_exts_json,
+            self.allow_extensions_in_private,
             Self::escape_json(&self.translate_target_lang),
             self.translate_auto_prompt,
             Self::escape_json(&self.translate_never_domains),
@@ -6192,6 +6289,28 @@ impl TpBrowserApp {
                     self.pinned_extensions = loaded;
                 }
             }
+            if let Some(unpacked) = val.get("unpacked_extensions").and_then(|v| v.as_arr()) {
+                self.unpacked_extensions = unpacked
+                    .iter()
+                    .filter_map(|item| {
+                        let p = item.get("path").and_then(JsonVal::as_str)?.trim().to_string();
+                        if p.is_empty() {
+                            return None;
+                        }
+                        let enabled = item.get("enabled").and_then(JsonVal::as_bool).unwrap_or(true);
+                        Some(extensions::UnpackedExtensionEntry { path: p, enabled })
+                    })
+                    .collect();
+            }
+            if let Some(disabled) = val.get("disabled_extension_ids").and_then(|v| v.as_arr()) {
+                self.disabled_extension_ids = disabled
+                    .iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect();
+            }
+        }
+        if let Some(b) = Self::extract_bool(&raw, "allow_extensions_in_private") {
+            self.allow_extensions_in_private = b;
         }
         if let Some(b) = Self::extract_bool(&raw, "floating_omnibox") {
             self.floating_omnibox = b;
@@ -9056,6 +9175,41 @@ impl TpBrowserApp {
             let id = Self::extract_field_str(body, "id").unwrap_or_else(|| "ublock".to_string());
             let page = Self::extract_field_str(body, "page").filter(|s| !s.trim().is_empty());
             let _ = proxy.send_event(AppCmd::OpenExtensionPopup { id, page });
+        } else if body.contains("\"cmd\":\"pick_unpacked_extension\"") {
+            let _ = proxy.send_event(AppCmd::PickUnpackedExtensionFolder);
+        } else if body.contains("\"cmd\":\"pick_extension_archive\"") {
+            let _ = proxy.send_event(AppCmd::PickExtensionArchiveFile);
+        } else if body.contains("\"cmd\":\"install_unpacked_extension\"") {
+            if let Some(path) = Self::extract_field_str(body, "path") {
+                let _ = proxy.send_event(AppCmd::InstallUnpackedExtension { path });
+            }
+        } else if body.contains("\"cmd\":\"install_extension_archive\"") {
+            if let Some(path) = Self::extract_field_str(body, "path") {
+                let _ = proxy.send_event(AppCmd::InstallExtensionArchive { path });
+            }
+        } else if body.contains("\"cmd\":\"install_store_extension\"") {
+            if let Some(input) = Self::extract_field_str(body, "input") {
+                let _ = proxy.send_event(AppCmd::InstallStoreExtension { input });
+            }
+        } else if body.contains("\"cmd\":\"toggle_extension\"") {
+            if let Some(id) = Self::extract_field_str(body, "id") {
+                let enabled = parse_json(body)
+                    .ok()
+                    .and_then(|v| v.get("enabled").and_then(JsonVal::as_bool));
+                let _ = proxy.send_event(AppCmd::ToggleBrowserExtension { id, enabled });
+            }
+        } else if body.contains("\"cmd\":\"reload_extension\"") {
+            if let Some(id) = Self::extract_field_str(body, "id") {
+                let _ = proxy.send_event(AppCmd::ReloadBrowserExtension { id });
+            }
+        } else if body.contains("\"cmd\":\"remove_extension\"") {
+            if let Some(id) = Self::extract_field_str(body, "id") {
+                let _ = proxy.send_event(AppCmd::RemoveBrowserExtension { id });
+            }
+        } else if body.contains("\"cmd\":\"open_extension_folder\"") {
+            if let Some(id) = Self::extract_field_str(body, "id") {
+                let _ = proxy.send_event(AppCmd::OpenExtensionFolder { id });
+            }
         }
     }
 
@@ -9852,6 +10006,10 @@ impl TpBrowserApp {
                     }
                     "show_bookmarks_bar" => {
                         self.show_bookmarks_bar = Self::parse_bool_str(&value, true);
+                    }
+                    "allow_extensions_in_private" => {
+                        self.allow_extensions_in_private = Self::parse_bool_str(&value, false);
+                        self.save_config();
                     }
                     "background_mode" => {
                         self.background_mode = Self::parse_bool_str(&value, true);
@@ -12356,6 +12514,253 @@ impl TpBrowserApp {
             AppCmd::BrowserExtensionsLoaded(raw_exts) => {
                 self.apply_loaded_browser_extensions(raw_exts);
                 self.sync_all_ui();
+                if self.settings_open {
+                    self.sync_settings_modal(None);
+                }
+            }
+            AppCmd::RefreshBrowserExtensionsNow => {
+                self.refresh_browser_extensions();
+            }
+            AppCmd::PickUnpackedExtensionFolder => {
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(path) = extensions::pick_extension_folder_dialog() {
+                        let _ = proxy.send_event(AppCmd::InstallUnpackedExtension {
+                            path: path.to_string_lossy().to_string(),
+                        });
+                    }
+                });
+            }
+            AppCmd::PickExtensionArchiveFile => {
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(path) = extensions::pick_extension_archive_dialog() {
+                        let _ = proxy.send_event(AppCmd::InstallExtensionArchive {
+                            path: path.to_string_lossy().to_string(),
+                        });
+                    }
+                });
+            }
+            AppCmd::InstallUnpackedExtension { path } => {
+                let trimmed = path.trim().trim_matches('"').to_string();
+                let dir = PathBuf::from(&trimmed);
+                if !dir.is_dir() || !dir.join("manifest.json").exists() {
+                    self.extension_busy = false;
+                    self.extension_status_text =
+                        "Thư mục không hợp lệ (cần có file manifest.json bên trong).".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                }
+                let Some(info) = extensions::read_extension_manifest(&dir, Some("unpacked")) else {
+                    self.extension_busy = false;
+                    self.extension_status_text =
+                        "Không đọc được manifest.json trong thư mục vừa chọn.".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                };
+                if let Some(existing) = self
+                    .unpacked_extensions
+                    .iter_mut()
+                    .find(|u| u.path.eq_ignore_ascii_case(&trimmed))
+                {
+                    existing.enabled = true;
+                } else {
+                    self.unpacked_extensions.push(extensions::UnpackedExtensionEntry {
+                        path: trimmed.clone(),
+                        enabled: true,
+                    });
+                }
+                self.save_config();
+                self.add_extension_path_to_all_profiles(&dir, true);
+                self.extension_busy = false;
+                self.extension_status_text =
+                    format!("Đã nạp Extension tự tạo: {}", info.name);
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+            }
+            AppCmd::InstallExtensionArchive { path } => {
+                let trimmed = path.trim().trim_matches('"').to_string();
+                let archive_path = PathBuf::from(&trimmed);
+                let ext_dir = self.exe_dir.join("extensions");
+                self.extension_busy = true;
+                self.extension_status_text = "Đang giải nén và cài đặt gói Extension...".to_string();
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    match extensions::install_extension_from_archive(&archive_path, &ext_dir, "archive", "") {
+                        Ok(info) => {
+                            let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                ok: true,
+                                message: format!("Đã cài xong Extension: {}", info.name),
+                                folder_path: Some(info.folder_path),
+                            });
+                        }
+                        Err(err) => {
+                            let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                ok: false,
+                                message: err,
+                                folder_path: None,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::InstallStoreExtension { input } => {
+                let Some((store, ext_id)) = extensions::parse_store_extension_input(&input) else {
+                    self.extension_busy = false;
+                    self.extension_status_text =
+                        "Link hoặc ID Store không hợp lệ (cần URL Chrome Web Store / Edge Add-ons hoặc ID 32 ký tự).".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                };
+                let store_label = if store == "edge" { "Edge Add-ons" } else { "Chrome Web Store" };
+                self.extension_busy = true;
+                self.extension_status_text =
+                    format!("Đang tải Extension ({}) từ {}...", ext_id, store_label);
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                let ext_dir = self.exe_dir.join("extensions");
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    match extensions::download_and_install_store_extension(&store, &ext_id, &ext_dir) {
+                        Ok(info) => {
+                            let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                ok: true,
+                                message: format!("Đã cài xong {} từ {}", info.name, store_label),
+                                folder_path: Some(info.folder_path),
+                            });
+                        }
+                        Err(err) => {
+                            let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                ok: false,
+                                message: err,
+                                folder_path: None,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::ExtensionInstallFinished {
+                ok,
+                message,
+                folder_path,
+            } => {
+                self.extension_busy = false;
+                self.extension_status_text = message.clone();
+                if ok {
+                    if let Some(fp) = folder_path {
+                        self.add_extension_path_to_all_profiles(Path::new(&fp), true);
+                    } else {
+                        self.refresh_browser_extensions();
+                    }
+                }
+                self.sync_extension_ui_and_tabs(ok, &message);
+            }
+            AppCmd::ToggleBrowserExtension { id, enabled } => {
+                if id == "ai_cowork" {
+                    return;
+                }
+                let target_meta = self.loaded_extensions.iter().find(|e| {
+                    e.id.eq_ignore_ascii_case(&id) || (!e.ext_id.is_empty() && e.ext_id.eq_ignore_ascii_case(&id))
+                }).cloned();
+                let Some(meta) = target_meta else {
+                    return;
+                };
+                let next_enabled = enabled.unwrap_or(!meta.enabled);
+                if meta.id == "ublock" {
+                    self.adblock_enabled = next_enabled;
+                    ADBLOCK_ENABLED.store(next_enabled, Ordering::Relaxed);
+                }
+                if !meta.folder_path.is_empty() {
+                    for u in &mut self.unpacked_extensions {
+                        if u.path.eq_ignore_ascii_case(&meta.folder_path) {
+                            u.enabled = next_enabled;
+                        }
+                    }
+                }
+                let key = if !meta.ext_id.is_empty() {
+                    meta.ext_id.clone()
+                } else {
+                    meta.id.clone()
+                };
+                self.disabled_extension_ids.retain(|x| !x.eq_ignore_ascii_case(&key) && !x.eq_ignore_ascii_case(&meta.id));
+                if !next_enabled {
+                    self.disabled_extension_ids.push(key.clone());
+                }
+                self.save_config();
+                if !meta.ext_id.is_empty() {
+                    self.set_extension_enabled_on_profiles(&meta.ext_id, next_enabled);
+                }
+                for item in &mut self.loaded_extensions {
+                    if item.id == meta.id || (!meta.ext_id.is_empty() && item.ext_id == meta.ext_id) {
+                        item.enabled = next_enabled;
+                    }
+                }
+                self.extension_status_text = format!(
+                    "{}: {}",
+                    meta.name,
+                    if next_enabled { "Đã bật" } else { "Đã tắt" }
+                );
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+            }
+            AppCmd::ReloadBrowserExtension { id } => {
+                let target_meta = self.loaded_extensions.iter().find(|e| {
+                    e.id.eq_ignore_ascii_case(&id) || (!e.ext_id.is_empty() && e.ext_id.eq_ignore_ascii_case(&id))
+                }).cloned();
+                let Some(meta) = target_meta else {
+                    return;
+                };
+                if meta.folder_path.is_empty() || !Path::new(&meta.folder_path).exists() {
+                    self.extension_status_text = "Không tìm thấy thư mục nguồn để Reload.".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                }
+                self.extension_status_text = format!("Đang Reload {}...", meta.name);
+                if !meta.ext_id.is_empty() {
+                    self.remove_extension_from_profiles(&meta.ext_id, Some(PathBuf::from(&meta.folder_path)));
+                } else {
+                    self.add_extension_path_to_all_profiles(Path::new(&meta.folder_path), true);
+                }
+            }
+            AppCmd::RemoveBrowserExtension { id } => {
+                let target_meta = self.loaded_extensions.iter().find(|e| {
+                    e.id.eq_ignore_ascii_case(&id) || (!e.ext_id.is_empty() && e.ext_id.eq_ignore_ascii_case(&id))
+                }).cloned();
+                let Some(meta) = target_meta else {
+                    return;
+                };
+                if meta.id == "ai_cowork" || meta.id == "ublock" || meta.source == "builtin" {
+                    self.extension_status_text = "Không thể gỡ tiện ích lõi tích hợp sẵn (chỉ có thể Tắt).".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                }
+                self.pinned_extensions.retain(|p| !p.eq_ignore_ascii_case(&meta.id) && !p.eq_ignore_ascii_case(&meta.ext_id));
+                self.disabled_extension_ids.retain(|d| !d.eq_ignore_ascii_case(&meta.id) && !d.eq_ignore_ascii_case(&meta.ext_id));
+                if !meta.folder_path.is_empty() {
+                    self.unpacked_extensions.retain(|u| !u.path.eq_ignore_ascii_case(&meta.folder_path));
+                    let ext_root = self.exe_dir.join("extensions");
+                    let fp = PathBuf::from(&meta.folder_path);
+                    if fp.starts_with(&ext_root) {
+                        let _ = fs::remove_dir_all(&fp);
+                    }
+                }
+                self.save_config();
+                if !meta.ext_id.is_empty() {
+                    self.remove_extension_from_profiles(&meta.ext_id, None);
+                } else {
+                    self.refresh_browser_extensions();
+                }
+                self.extension_status_text = format!("Đã gỡ Extension: {}", meta.name);
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+            }
+            AppCmd::OpenExtensionFolder { id } => {
+                if let Some(meta) = self.loaded_extensions.iter().find(|e| {
+                    e.id.eq_ignore_ascii_case(&id) || (!e.ext_id.is_empty() && e.ext_id.eq_ignore_ascii_case(&id))
+                }) {
+                    if !meta.folder_path.is_empty() && Path::new(&meta.folder_path).exists() {
+                        let _ = std::process::Command::new("explorer.exe")
+                            .arg(&meta.folder_path)
+                            .spawn();
+                    }
+                }
             }
             AppCmd::OpenExtensionPopup { id, page } => {
                 if id == "ai_cowork" {
@@ -12399,89 +12804,235 @@ impl TpBrowserApp {
                             return;
                         }
                     }
-                    self.execute(AppCmd::OpenSettingsModal("privacy".to_string()));
+                    self.execute(AppCmd::OpenSettingsModal("extensions".to_string()));
                 }
             }
         }
     }
 
-    fn scan_extension_manifests(&self) -> Vec<(String, String, String, String)> {
+    fn sync_extension_ui_and_tabs(&self, ok: bool, message: &str) {
+        self.sync_all_ui();
+        if self.settings_open {
+            self.sync_settings_modal(None);
+        }
+        let payload = format!(
+            "{{\"ok\":{},\"busy\":{},\"message\":\"{}\",\"extensions\":{}}}",
+            ok,
+            self.extension_busy,
+            Self::escape_json(message),
+            self.extensions_state_json()
+        );
+        let js = format!(
+            "if (window.__tpOnExtensionInstallStatus) window.__tpOnExtensionInstallStatus({});",
+            payload
+        );
+        for tab in &self.tabs {
+            let _ = tab.webview.evaluate_script(&js);
+        }
+    }
+
+    fn collect_extension_profile_webviews(&self) -> Vec<&WebView> {
+        let mut seen = HashSet::new();
         let mut out = Vec::new();
-        let ext_dir = self.exe_dir.join("extensions");
-        let Ok(entries) = fs::read_dir(&ext_dir) else {
-            return out;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
+        seen.insert("default".to_string());
+        out.push(&self.tab_shell);
+        for tab in &self.tabs {
+            let is_priv = tab.container_id.starts_with("private_");
+            if is_priv && !self.allow_extensions_in_private {
                 continue;
             }
-            let dir_name = entry.file_name().to_string_lossy().to_string();
-            if dir_name.starts_with('.') {
-                continue;
+            if seen.insert(tab.profile_name.clone()) {
+                out.push(&tab.webview);
             }
-            let manifest_path = path.join("manifest.json");
-            let Ok(raw) = fs::read_to_string(&manifest_path) else {
-                continue;
-            };
-            let parsed = parse_json(&raw).ok();
-            let raw_name = parsed
-                .as_ref()
-                .and_then(|v| v.get("name").and_then(JsonVal::as_str))
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let friendly_name = if raw_name.is_empty() || raw_name.starts_with("__MSG_") {
-                if dir_name.to_ascii_lowercase().contains("ubo") {
-                    "uBlock Origin Lite + ABPVN".to_string()
-                } else {
-                    dir_name.clone()
-                }
-            } else {
-                raw_name
-            };
-            let mut popup_path = parsed
-                .as_ref()
-                .and_then(|v| {
-                    v.get("action")
-                        .or_else(|| v.get("browser_action"))
-                        .and_then(|a| a.get("default_popup"))
-                        .and_then(JsonVal::as_str)
-                })
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            if popup_path.is_empty() && path.join("popup.html").exists() {
-                popup_path = "popup.html".to_string();
-            }
-            let mut options_path = parsed
-                .as_ref()
-                .and_then(|v| {
-                    v.get("options_ui")
-                        .and_then(|o| o.get("page"))
-                        .or_else(|| v.get("options_page"))
-                        .and_then(JsonVal::as_str)
-                })
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            if options_path.is_empty() && path.join("dashboard.html").exists() {
-                options_path = "dashboard.html".to_string();
-            }
-            out.push((dir_name, friendly_name, popup_path, options_path));
         }
         out
     }
 
+    fn add_extension_path_to_webview(
+        wv: &WebView,
+        folder: &Path,
+        notify_proxy: Option<WindowProxy>,
+    ) {
+        #[cfg(target_os = "windows")]
+        {
+            let core = wv.webview();
+            let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
+                return;
+            };
+            let Ok(profile) = (unsafe { wv13.Profile() }) else {
+                return;
+            };
+            let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
+                return;
+            };
+            let path_hs = HSTRING::from(folder);
+            let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |err, _| {
+                if err.is_ok() {
+                    if let Some(p) = &notify_proxy {
+                        let _ = p.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                    }
+                }
+                Ok(())
+            }));
+            let _ = unsafe { profile7.AddBrowserExtension(&path_hs, &handler) };
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (wv, folder, notify_proxy);
+        }
+    }
+
+    fn add_extension_path_to_all_profiles(&self, folder: &Path, refresh_after: bool) {
+        let targets = self.collect_extension_profile_webviews();
+        for (idx, wv) in targets.into_iter().enumerate() {
+            let notify = if refresh_after && idx == 0 {
+                Some(self.proxy.clone())
+            } else {
+                None
+            };
+            Self::add_extension_path_to_webview(wv, folder, notify);
+        }
+    }
+
+    fn set_extension_enabled_on_profiles(&self, target_ext_id: &str, enabled: bool) {
+        #[cfg(target_os = "windows")]
+        {
+            let targets = self.collect_extension_profile_webviews();
+            for (idx, wv) in targets.into_iter().enumerate() {
+                let core = wv.webview();
+                let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
+                    continue;
+                };
+                let Ok(profile) = (unsafe { wv13.Profile() }) else {
+                    continue;
+                };
+                let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
+                    continue;
+                };
+                let wanted = target_ext_id.to_string();
+                let proxy = if idx == 0 { Some(self.proxy.clone()) } else { None };
+                let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |err, list| {
+                    if err.is_err() {
+                        return Ok(());
+                    }
+                    if let Some(list) = list {
+                        let mut count = 0u32;
+                        if unsafe { list.Count(&mut count) }.is_ok() {
+                            for i in 0..count {
+                                if let Ok(ext) = unsafe { list.GetValueAtIndex(i) } {
+                                    let mut id_ptr = PWSTR::null();
+                                    let id = if unsafe { ext.Id(&mut id_ptr) }.is_ok() {
+                                        take_pwstr(id_ptr)
+                                    } else {
+                                        String::new()
+                                    };
+                                    if id.eq_ignore_ascii_case(&wanted) {
+                                        let p_clone = proxy.clone();
+                                        let en_handler = BrowserExtensionEnableCompletedHandler::create(Box::new(move |_| {
+                                            if let Some(p) = &p_clone {
+                                                let _ = p.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                                            }
+                                            Ok(())
+                                        }));
+                                        let _ = unsafe { ext.Enable(enabled, &en_handler) };
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                }));
+                let _ = unsafe { profile7.GetBrowserExtensions(&handler) };
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (target_ext_id, enabled);
+        }
+    }
+
+    fn remove_extension_from_profiles(&self, target_ext_id: &str, readd_folder: Option<PathBuf>) {
+        #[cfg(target_os = "windows")]
+        {
+            let targets = self.collect_extension_profile_webviews();
+            for (idx, wv) in targets.into_iter().enumerate() {
+                let core = wv.webview();
+                let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
+                    continue;
+                };
+                let Ok(profile) = (unsafe { wv13.Profile() }) else {
+                    continue;
+                };
+                let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
+                    continue;
+                };
+                let wanted = target_ext_id.to_string();
+                let proxy = self.proxy.clone();
+                let readd = readd_folder.clone();
+                let is_primary = idx == 0;
+                let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |err, list| {
+                    if err.is_err() {
+                        return Ok(());
+                    }
+                    if let Some(list) = list {
+                        let mut count = 0u32;
+                        if unsafe { list.Count(&mut count) }.is_ok() {
+                            for i in 0..count {
+                                if let Ok(ext) = unsafe { list.GetValueAtIndex(i) } {
+                                    let mut id_ptr = PWSTR::null();
+                                    let id = if unsafe { ext.Id(&mut id_ptr) }.is_ok() {
+                                        take_pwstr(id_ptr)
+                                    } else {
+                                        String::new()
+                                    };
+                                    if id.eq_ignore_ascii_case(&wanted) {
+                                        let p_clone = proxy.clone();
+                                        let readd_clone = readd.clone();
+                                        let rm_handler = BrowserExtensionRemoveCompletedHandler::create(Box::new(move |_| {
+                                            if is_primary {
+                                                if let Some(folder) = &readd_clone {
+                                                    let _ = p_clone.send_event(AppCmd::InstallUnpackedExtension {
+                                                        path: folder.to_string_lossy().to_string(),
+                                                    });
+                                                } else {
+                                                    let _ = p_clone.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                                                }
+                                            }
+                                            Ok(())
+                                        }));
+                                        let _ = unsafe { ext.Remove(&rm_handler) };
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                }));
+                let _ = unsafe { profile7.GetBrowserExtensions(&handler) };
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (target_ext_id, readd_folder);
+        }
+    }
+
     fn apply_loaded_browser_extensions(&mut self, raw_exts: Vec<(String, String, bool)>) {
-        let manifests = self.scan_extension_manifests();
+        let mut manifests = extensions::scan_extension_dir(&self.exe_dir.join("extensions"));
+        for u in &self.unpacked_extensions {
+            if let Some(info) = extensions::read_extension_manifest(Path::new(&u.path), Some("unpacked")) {
+                manifests.push(info);
+            }
+        }
+
         let mut next = Vec::new();
         for (ext_id, com_name, enabled) in raw_exts {
             let lower = com_name.to_ascii_lowercase();
-            let matched = manifests.iter().find(|(dir_name, fname, _, _)| {
-                let dlow = dir_name.to_ascii_lowercase();
-                let flow = fname.to_ascii_lowercase();
-                lower == flow
+            let matched = manifests.iter().find(|m| {
+                let dlow = m.dir_name.to_ascii_lowercase();
+                let flow = m.name.to_ascii_lowercase();
+                (!m.store_id.is_empty() && m.store_id.eq_ignore_ascii_case(&ext_id))
+                    || lower == flow
                     || (lower.contains("ublock") && (dlow.contains("ubo") || flow.contains("ublock")))
                     || (!dlow.is_empty() && lower.contains(&dlow))
             });
@@ -12494,8 +13045,7 @@ impl TpBrowserApp {
             }
             let is_ublock = lower.contains("ublock")
                 || matched
-                    .as_ref()
-                    .is_some_and(|(d, _, _, _)| d.to_ascii_lowercase().contains("ubo"));
+                    .is_some_and(|m| m.dir_name.to_ascii_lowercase().contains("ubo"));
             let logical_id = if is_ublock {
                 "ublock".to_string()
             } else {
@@ -12503,18 +13053,23 @@ impl TpBrowserApp {
             };
             let name = if is_ublock {
                 "uBlock Origin Lite + ABPVN".to_string()
-            } else if com_name.trim().is_empty() {
-                matched.map(|(_, n, _, _)| n.clone()).unwrap_or_else(|| ext_id.clone())
-            } else {
+            } else if let Some(m) = matched {
+                m.name.clone()
+            } else if !com_name.trim().is_empty() {
                 com_name
+            } else {
+                ext_id.clone()
             };
             let desc = if is_ublock {
                 "Khiên chặn quảng cáo 3 lớp".to_string()
             } else {
-                "Tiện ích WebView2".to_string()
+                matched
+                    .map(|m| m.desc.clone())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "Tiện ích mở rộng WebView2".to_string())
             };
             let (popup_path, options_path) = matched
-                .map(|(_, _, p, o)| (p.clone(), o.clone()))
+                .map(|m| (m.popup_path.clone(), m.options_path.clone()))
                 .unwrap_or_else(|| {
                     if is_ublock {
                         ("popup.html".to_string(), "dashboard.html".to_string())
@@ -12522,39 +13077,76 @@ impl TpBrowserApp {
                         (String::new(), String::new())
                     }
                 });
+            let should_disable = self
+                .disabled_extension_ids
+                .iter()
+                .any(|d| d.eq_ignore_ascii_case(&ext_id) || d.eq_ignore_ascii_case(&logical_id));
+            if should_disable && enabled {
+                self.set_extension_enabled_on_profiles(&ext_id, false);
+            }
             next.push(LoadedExtensionMeta {
                 id: logical_id,
                 ext_id,
                 name,
+                version: matched.map(|m| m.version.clone()).unwrap_or_default(),
                 desc,
                 popup_path,
                 options_path,
-                enabled,
+                icon_data_url: matched.map(|m| m.icon_data_url.clone()).unwrap_or_default(),
+                source: matched
+                    .map(|m| m.source.clone())
+                    .unwrap_or_else(|| if is_ublock { "builtin".to_string() } else { "archive".to_string() }),
+                folder_path: matched.map(|m| m.folder_path.clone()).unwrap_or_default(),
+                store_id: matched.map(|m| m.store_id.clone()).unwrap_or_default(),
+                enabled: if should_disable { false } else { enabled },
             });
         }
         if !next.iter().any(|e| e.id == "ublock") {
-            if let Some((_, fname, p, o)) = manifests
-                .into_iter()
-                .find(|(d, _, _, _)| d.to_ascii_lowercase().contains("ubo"))
+            if let Some(m) = manifests
+                .iter()
+                .find(|m| m.dir_name.to_ascii_lowercase().contains("ubo"))
             {
                 next.push(LoadedExtensionMeta {
                     id: "ublock".to_string(),
                     ext_id: String::new(),
-                    name: fname,
+                    name: m.name.clone(),
+                    version: m.version.clone(),
                     desc: "Khiên chặn quảng cáo 3 lớp".to_string(),
-                    popup_path: p,
-                    options_path: o,
+                    popup_path: m.popup_path.clone(),
+                    options_path: m.options_path.clone(),
+                    icon_data_url: m.icon_data_url.clone(),
+                    source: "builtin".to_string(),
+                    folder_path: m.folder_path.clone(),
+                    store_id: m.store_id.clone(),
                     enabled: self.adblock_enabled,
                 });
+            }
+        }
+        if !self.initial_unpacked_synced {
+            self.initial_unpacked_synced = true;
+            for u in &self.unpacked_extensions {
+                if u.enabled {
+                    let already_loaded = next
+                        .iter()
+                        .any(|e| e.folder_path.eq_ignore_ascii_case(&u.path));
+                    if !already_loaded && Path::new(&u.path).join("manifest.json").exists() {
+                        self.add_extension_path_to_all_profiles(Path::new(&u.path), true);
+                    }
+                }
             }
         }
         next.push(LoadedExtensionMeta {
             id: "ai_cowork".to_string(),
             ext_id: String::new(),
             name: "TP AI Cowork".to_string(),
+            version: APP_FULL_VERSION.to_string(),
             desc: "Trợ lý tự động hóa tác vụ".to_string(),
             popup_path: String::new(),
             options_path: String::new(),
+            icon_data_url: String::new(),
+            source: "builtin".to_string(),
+            folder_path: String::new(),
+            store_id: String::new(),
             enabled: true,
         });
         self.loaded_extensions = next;
@@ -12563,7 +13155,7 @@ impl TpBrowserApp {
     fn extensions_state_json(&self) -> String {
         if self.loaded_extensions.is_empty() {
             return format!(
-                "[{{\"id\":\"ublock\",\"ext_id\":\"\",\"name\":\"uBlock Origin Lite + ABPVN\",\"desc\":\"Khiên chặn quảng cáo 3 lớp\",\"enabled\":{},\"has_popup\":false,\"has_options\":false}},{{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"enabled\":true,\"has_popup\":true,\"has_options\":false}}]",
+                "[{{\"id\":\"ublock\",\"ext_id\":\"\",\"name\":\"uBlock Origin Lite + ABPVN\",\"version\":\"\",\"desc\":\"Khiên chặn quảng cáo 3 lớp\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"enabled\":{},\"has_popup\":false,\"has_options\":false}},{{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"version\":\"\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"enabled\":true,\"has_popup\":true,\"has_options\":false}}]",
                 self.adblock_enabled
             );
         }
@@ -12572,11 +13164,16 @@ impl TpBrowserApp {
             .iter()
             .map(|e| {
                 format!(
-                    "{{\"id\":\"{}\",\"ext_id\":\"{}\",\"name\":\"{}\",\"desc\":\"{}\",\"enabled\":{},\"has_popup\":{},\"has_options\":{}}}",
+                    "{{\"id\":\"{}\",\"ext_id\":\"{}\",\"name\":\"{}\",\"version\":\"{}\",\"desc\":\"{}\",\"icon_data_url\":\"{}\",\"source\":\"{}\",\"folder_path\":\"{}\",\"store_id\":\"{}\",\"enabled\":{},\"has_popup\":{},\"has_options\":{}}}",
                     Self::escape_json(&e.id),
                     Self::escape_json(&e.ext_id),
                     Self::escape_json(&e.name),
+                    Self::escape_json(&e.version),
                     Self::escape_json(&e.desc),
+                    Self::escape_json(&e.icon_data_url),
+                    Self::escape_json(&e.source),
+                    Self::escape_json(&e.folder_path),
+                    Self::escape_json(&e.store_id),
                     e.enabled,
                     !e.popup_path.is_empty() || e.id == "ai_cowork",
                     !e.options_path.is_empty(),

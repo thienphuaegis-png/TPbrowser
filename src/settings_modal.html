@@ -612,6 +612,126 @@
     margin-top: 2px;
   }
 
+  /* Extension Manager */
+  .ext-install-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .ext-store-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ext-status-bar {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: var(--gold-soft);
+    border: 1px solid var(--gold-line);
+    color: var(--gold-bright);
+    display: none;
+  }
+  .ext-status-bar.show { display: block; }
+  .ext-list-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .ext-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-main);
+  }
+  .ext-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .ext-card-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+  .ext-ico-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid var(--gold-line);
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .ext-ico-box img {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    display: block;
+  }
+  .ext-meta-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .ext-ver {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .ext-src-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+    border: 1px solid var(--gold-line);
+  }
+  .ext-src-pill.unpacked {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+  .ext-src-pill.store {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.35);
+  }
+  .ext-desc-txt {
+    font-size: 11px;
+    color: var(--text-sub);
+    margin-top: 2px;
+    word-break: break-word;
+  }
+  .ext-card-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 7px;
+    border-top: 1px dashed var(--border-subtle);
+  }
+
   .g-profile-card {
     display: flex;
     align-items: center;
@@ -773,6 +893,10 @@
             <button type="button" class="zs-tab-btn" data-tab="side_panels" onclick="switchTab('side_panels')">
               <svg class="ui-ico" viewBox="0 0 16 16"><path d="M3 3.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H6l-3.2 2v-2H3A1.5 1.5 0 0 1 1.5 11V5A1.5 1.5 0 0 1 3 3.5Z"/></svg>
               <span>Chat &amp; Ngăn Ứng Dụng</span>
+            </button>
+            <button type="button" class="zs-tab-btn" data-tab="extensions" onclick="switchTab('extensions')">
+              <svg class="ui-ico" viewBox="0 0 16 16"><path d="M6.2 3a1.5 1.5 0 0 1 3 0v1h2.3a1 1 0 0 1 1 1v2.2h1a1.5 1.5 0 0 1 0 3h-1V12.5a1 1 0 0 1-1 1H9.2v-1a1.5 1.5 0 0 0-3 0v1H3.5a1 1 0 0 1-1-1V9.8h1a1.5 1.5 0 0 0 0-3h-1V5a1 1 0 0 1 1-1h2.7V3z"/></svg>
+              <span>Tiện Ích (Extensions)</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="privacy" onclick="switchTab('privacy')">
               <svg class="ui-ico" viewBox="0 0 16 16"><path d="M8 2L3 4.2v3.6c0 3.2 2.1 5.4 5 6.4 2.9-1 5-3.2 5-6.4V4.2L8 2Z"/><path d="M5.8 8.1l1.5 1.5 3-3.1"/></svg>
@@ -1344,6 +1468,45 @@
               <div class="group-eyebrow">Dữ Liệu Website</div>
               <div class="setting-row"><div class="setting-info"><b>Xóa dữ liệu website hiện tại</b><span>Xóa cookie, cache, localStorage và dữ liệu duyệt của tab đang mở.</span></div><button type="button" class="pill-btn" onclick="sendRust({cmd:'clear_site_data'})">Xóa dữ liệu</button></div>
             </div>
+          </div>
+
+          <!-- 5B. EXTENSIONS MANAGER -->
+          <div class="zs-pane" id="pane_extensions">
+            <div class="setting-group">
+              <div class="group-eyebrow">Cài Đặt Extension Mới</div>
+              <div class="ext-install-actions">
+                <button type="button" class="pill-btn cta" onclick="sendRust({cmd:'pick_unpacked_extension'})">+ Chọn thư mục (Unpacked)</button>
+                <button type="button" class="pill-btn" onclick="sendRust({cmd:'pick_extension_archive'})">+ Chọn file .crx / .zip</button>
+                <button type="button" class="pill-btn" onclick="openStoreUrl('https://chromewebstore.google.com')">Mở Chrome Web Store</button>
+                <button type="button" class="pill-btn" onclick="openStoreUrl('https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home')">Mở Edge Add-ons</button>
+              </div>
+              <div class="ext-store-row">
+                <input type="text" class="zs-input" id="inp_store_ext_url" placeholder="Dán link Chrome Web Store / Edge Add-ons hoặc Extension ID 32 ký tự..." onkeydown="if(event.key==='Enter'){event.preventDefault();installStoreExtFromInput();}" />
+                <button type="button" class="pill-btn cta" id="btn_install_store_ext" onclick="installStoreExtFromInput()">Tải &amp; Cài</button>
+              </div>
+              <div id="ext_status_bar" class="ext-status-bar"></div>
+            </div>
+
+            <div class="setting-group">
+              <div class="group-eyebrow">Phạm Vi Hoạt Động</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Cho phép chạy Extension trong Tab Riêng Tư</b>
+                  <span>Mặc định chỉ nạp cho các Space thường &amp; Tab cô lập. Bật tùy chọn này nếu anh muốn dùng extension cả ở Tab Riêng tư mới.</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch" id="sw_ext_private" onclick="toggleBoolSetting('allow_extensions_in_private')" aria-label="Allow extensions in private tabs"></button>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="group-eyebrow" id="lbl_ext_count">Extension Đang Nạp</div>
+              <div id="extensions_manager_list" class="ext-list-wrap"></div>
+              <div class="setting-info" style="margin-top:8px;">
+                <span>Mẹo: Extension tự tạo (Unpacked) giữ nguyên đường dẫn thư mục gốc trên máy — anh sửa code xong bấm <b>Reload</b> để nạp lại ngay. Một số API đặc thù chỉ có trên Chrome đầy đủ (như chrome.sidePanel, chrome.commands) có thể bị WebView2 bỏ qua.</span>
+              </div>
+            </div>
+          </div>
+
           <!-- 6. SHORTCUTS -->
           <div class="zs-pane" id="pane_shortcuts">
             <div class="setting-group">
@@ -1484,6 +1647,10 @@
         title: "Kênh Chat & Ngăn Ứng Dụng (Side Panels)",
         desc: "Tùy chỉnh kiểu hiển thị khung chat AI / Messenger / Zalo, cụm bong bóng góc phải và độ rộng ngăn phải."
       },
+      extensions: {
+        title: "Quản Lý Tiện Ích Mở Rộng (Extensions)",
+        desc: "Cài đặt Extension tự tạo (Unpacked), gói .crx / .zip bên thứ 3 hoặc trực tiếp từ Chrome Web Store & Microsoft Edge Add-ons."
+      },
       privacy: {
         title: "Bảo Mật & Chặn Quảng Cáo (uBlock + ABPVN)",
         desc: "Quản lý bộ lọc uBlock Origin Lite MV3, danh sách tiếng Việt ABPVN và khiên chặn quảng cáo 3 lớp."
@@ -1534,6 +1701,10 @@
       floating_orbs: DEFAULT_ORBS.slice(),
       ai_dock_width: 360,
       adblock_enabled: true,
+      allow_extensions_in_private: false,
+      extension_busy: false,
+      extension_status_text: "",
+      extensions: [],
       google_user: "",
       custom_shortcuts: {},
       app_version: "v0.5.6-browser-only",
@@ -1922,6 +2093,9 @@
       document.getElementById("rng_dock_width").value = String(Math.min(1000, Math.max(260, dw)));
       document.getElementById("lbl_dock_width").textContent = dw + " px";
 
+      setSwitchState("sw_ext_private", !!modalState.allow_extensions_in_private);
+      renderExtensionsManager();
+
       var adOn = modalState.adblock_enabled !== false;
       setSwitchState("sw_adblock", adOn);
       var bdgAd = document.getElementById("bdg_adblock_state");
@@ -1946,6 +2120,209 @@
           selEl.value = (pv === "allow" || pv === "deny") ? pv : "default";
         }
       }
+    }
+
+    function extSourceLabel(src) {
+      if (src === "unpacked") return { text: "Unpacked (Dev)", cls: "unpacked" };
+      if (src === "store_chrome") return { text: "Chrome Store", cls: "store" };
+      if (src === "store_edge") return { text: "Edge Add-ons", cls: "store" };
+      if (src === "builtin") return { text: "Tích hợp sẵn", cls: "" };
+      return { text: "Gói .crx / .zip", cls: "" };
+    }
+
+    function openStoreUrl(url) {
+      sendRust({ cmd: "new_tab", url: url, isolated: false });
+      requestCloseModal();
+    }
+
+    function installStoreExtFromInput() {
+      var inp = document.getElementById("inp_store_ext_url");
+      var val = inp ? String(inp.value || "").trim() : "";
+      if (!val) return;
+      sendRust({ cmd: "install_store_extension", input: val });
+    }
+
+    function renderExtensionsManager() {
+      var host = document.getElementById("extensions_manager_list");
+      var lbl = document.getElementById("lbl_ext_count");
+      var statusEl = document.getElementById("ext_status_bar");
+      var installBtn = document.getElementById("btn_install_store_ext");
+      if (!host) return;
+
+      if (statusEl) {
+        var st = String(modalState.extension_status_text || "").trim();
+        statusEl.textContent = st;
+        statusEl.classList.toggle("show", !!st);
+      }
+      if (installBtn) {
+        installBtn.disabled = !!modalState.extension_busy;
+        installBtn.textContent = modalState.extension_busy ? "Đang cài..." : "Tải & Cài";
+      }
+
+      var list = Array.isArray(modalState.extensions) ? modalState.extensions : [];
+      var realExts = list.filter(function (e) { return e && e.id !== "ai_cowork"; });
+      if (lbl) {
+        var activeCount = realExts.filter(function (e) { return e.enabled !== false; }).length;
+        lbl.textContent = "Extension Đang Nạp (" + activeCount + "/" + realExts.length + " đang bật)";
+      }
+
+      host.textContent = "";
+      if (!realExts.length) {
+        var empty = document.createElement("div");
+        empty.className = "setting-info";
+        var spEmpty = document.createElement("span");
+        spEmpty.textContent = "Chưa có extension nào được nạp ngoài tiện ích lõi.";
+        empty.appendChild(spEmpty);
+        host.appendChild(empty);
+        return;
+      }
+
+      var pinnedSet = {};
+      if (Array.isArray(modalState.pinned_extensions)) {
+        modalState.pinned_extensions.forEach(function (p) { pinnedSet[p] = true; });
+      }
+
+      realExts.forEach(function (ext) {
+        var card = document.createElement("div");
+        card.className = "ext-card";
+
+        var top = document.createElement("div");
+        top.className = "ext-card-top";
+
+        var left = document.createElement("div");
+        left.className = "ext-card-left";
+
+        var icoBox = document.createElement("div");
+        icoBox.className = "ext-ico-box";
+        if (ext.icon_data_url) {
+          var img = document.createElement("img");
+          img.alt = "";
+          img.src = ext.icon_data_url;
+          icoBox.appendChild(img);
+        } else {
+          icoBox.textContent = (ext.name || "EX").slice(0, 2).toUpperCase();
+        }
+        left.appendChild(icoBox);
+
+        var infoWrap = document.createElement("div");
+        infoWrap.style.cssText = "min-width:0; flex:1;";
+
+        var titleRow = document.createElement("div");
+        titleRow.className = "ext-meta-title";
+        var nm = document.createElement("span");
+        nm.textContent = ext.name || ext.id;
+        titleRow.appendChild(nm);
+
+        if (ext.version) {
+          var ver = document.createElement("span");
+          ver.className = "ext-ver";
+          ver.textContent = "v" + ext.version;
+          titleRow.appendChild(ver);
+        }
+
+        var srcMeta = extSourceLabel(ext.source);
+        var pill = document.createElement("span");
+        pill.className = "ext-src-pill " + srcMeta.cls;
+        pill.textContent = srcMeta.text;
+        titleRow.appendChild(pill);
+        infoWrap.appendChild(titleRow);
+
+        var desc = document.createElement("div");
+        desc.className = "ext-desc-txt";
+        desc.textContent = ext.folder_path && ext.source === "unpacked"
+          ? ext.folder_path
+          : (ext.desc || (ext.ext_id ? "ID: " + ext.ext_id : "WebView2 Extension"));
+        infoWrap.appendChild(desc);
+        left.appendChild(infoWrap);
+        top.appendChild(left);
+
+        var sw = document.createElement("button");
+        sw.type = "button";
+        sw.className = "pill-switch" + (ext.enabled !== false ? " checked" : "");
+        sw.setAttribute("role", "switch");
+        sw.setAttribute("aria-checked", String(ext.enabled !== false));
+        sw.setAttribute("aria-label", "Toggle " + (ext.name || ext.id));
+        sw.onclick = function () {
+          sendRust({ cmd: "toggle_extension", id: ext.ext_id || ext.id, enabled: !(ext.enabled !== false) });
+        };
+        top.appendChild(sw);
+        card.appendChild(top);
+
+        var actions = document.createElement("div");
+        actions.className = "ext-card-actions";
+
+        if (ext.has_popup) {
+          var bPop = document.createElement("button");
+          bPop.type = "button";
+          bPop.className = "pill-btn";
+          bPop.textContent = "Mở Popup";
+          bPop.onclick = function () {
+            sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" });
+          };
+          actions.appendChild(bPop);
+        }
+        if (ext.has_options) {
+          var bOpt = document.createElement("button");
+          bOpt.type = "button";
+          bOpt.className = "pill-btn";
+          bOpt.textContent = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
+          bOpt.onclick = function () {
+            sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "dashboard" });
+          };
+          actions.appendChild(bOpt);
+        }
+        if (ext.source === "unpacked") {
+          var bRel = document.createElement("button");
+          bRel.type = "button";
+          bRel.className = "pill-btn";
+          bRel.textContent = "Reload";
+          bRel.onclick = function () {
+            sendRust({ cmd: "reload_extension", id: ext.ext_id || ext.id });
+          };
+          actions.appendChild(bRel);
+        }
+        if (ext.folder_path) {
+          var bDir = document.createElement("button");
+          bDir.type = "button";
+          bDir.className = "pill-btn";
+          bDir.textContent = "Mở thư mục";
+          bDir.onclick = function () {
+            sendRust({ cmd: "open_extension_folder", id: ext.ext_id || ext.id });
+          };
+          actions.appendChild(bDir);
+        }
+
+        var pinKey = ext.id;
+        var isPinned = !!pinnedSet[pinKey];
+        var bPin = document.createElement("button");
+        bPin.type = "button";
+        bPin.className = "pill-btn" + (isPinned ? " cta" : "");
+        bPin.textContent = isPinned ? "Đã ghim" : "Ghim lên thanh trên";
+        bPin.onclick = function () {
+          var nextPinned = Object.keys(pinnedSet).filter(function (k) { return pinnedSet[k]; });
+          if (isPinned) {
+            nextPinned = nextPinned.filter(function (k) { return k !== pinKey; });
+          } else {
+            nextPinned.push(pinKey);
+          }
+          sendRust({ cmd: "save_setting", key: "pinned_extensions", value: JSON.stringify(nextPinned) });
+        };
+        actions.appendChild(bPin);
+
+        if (ext.id !== "ublock" && ext.source !== "builtin") {
+          var bRm = document.createElement("button");
+          bRm.type = "button";
+          bRm.className = "pill-btn danger";
+          bRm.textContent = "Gỡ";
+          bRm.onclick = function () {
+            sendRust({ cmd: "remove_extension", id: ext.ext_id || ext.id });
+          };
+          actions.appendChild(bRm);
+        }
+
+        card.appendChild(actions);
+        host.appendChild(card);
+      });
     }
 
     function renderBoostsManager() {

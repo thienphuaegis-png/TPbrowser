@@ -887,3 +887,28 @@ def test_extension_popup_and_dashboard_integration_contract():
     assert "popup.html" in native and "dashboard.html" in native
     assert "chrome-extension://" in native
     assert "mhjfbmdgcfjbbpaeojofohoefgiehjai" in native
+
+
+def test_extension_manager_and_store_installer_contract():
+    native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    ext_mod = (ROOT / "src/extensions.rs").read_text(encoding="utf-8")
+    settings = (ROOT / "src/settings_modal.html").read_text(encoding="utf-8")
+    titlebar = _titlebar()
+    agent = (ROOT / "src/content_agent.js").read_text(encoding="utf-8")
+
+    assert "ProfileAddBrowserExtensionCompletedHandler" in native
+    assert "BrowserExtensionEnableCompletedHandler" in native
+    assert "BrowserExtensionRemoveCompletedHandler" in native
+    assert "allow_extensions_in_private" in native and "allow_extensions_in_private" in settings
+    assert "install_store_extension" in native and "install_store_extension" in settings and "install_store_extension" in agent
+    assert "pick_unpacked_extension" in native and "pick_unpacked_extension" in settings
+    assert "pick_extension_archive" in native and "pick_extension_archive" in settings
+    assert "toggle_extension" in native and "toggle_extension" in titlebar and "toggle_extension" in settings
+    assert "reload_extension" in native and "reload_extension" in titlebar and "reload_extension" in settings
+    assert "remove_extension" in native and "remove_extension" in settings
+    assert "parse_store_extension_input" in ext_mod
+    assert "extract_zip_slice_from_crx" in ext_mod
+    assert 'section:\'extensions\'' in titlebar
+    assert "__tp_store_install_pill" in agent
+    assert ".innerHTML" not in agent and "insertAdjacentHTML" not in agent
+

@@ -1,6 +1,6 @@
 # STATE.md — TPbrowser (`D:\Projects_Hermes\TPbrowser`)
 
-**Checkpoint:** `v0.9.54-2026-11-25-zen-polish-extensions-verified` (2026-11-25)
+**Checkpoint:** `v0.9.55-2026-11-26-extension-manager-3sources` (2026-11-26)
 **Dự án:** `TPbrowser` — Trình duyệt cá nhân Rust (`tao` + `wry` / WebView2), giao diện **AURELIA**.
 
 ## 1. Phiên Hiện Tại (2026-11-25)
@@ -10,11 +10,13 @@
 - **Centered Command Bar & Ctrl+Tab MRU Switcher HUD (`src/main.rs`, `src/tab_shell.html`, `src/content_agent.js`)**: `tab_shell` dùng `.with_transparent(true)` làm host overlay trung tâm (`#command_bar_overlay` + `#ctrl_tab_hud_overlay`) cho cả tab dọc lẫn ngang; đồng bộ `step_mru_tab` / `commit_mru_tab` / `cancel_mru_tab`.
 - **Better Find Bar (`src/content_agent.js`, `src/main.rs`)**: Nâng cấp `#__tp_find_bar` hỗ trợ `obsidian-gold` & `carrara-light`, bộ đếm `x/y`, nút `Aa`, và `CSS.highlights` (`tp-find`/`tp-find-active`) không mất focus ô tìm kiếm.
 - **WebView2 Extension Popup & Dashboard (`src/main.rs`, `Cargo.toml`, `src/titlebar.html`, `src/tab_shell.html`)**: Query `ICoreWebView2Profile7::GetBrowserExtensions` lọc extension hệ thống Edge, mở `chrome-extension://<id>/popup.html` qua Zen Glance và `dashboard.html` qua tab mới; hết sạch `dead_code` warnings & 20 file `.bak_before_*`.
-- **Kiểm chứng live & test (`TPbrowser.exe`, SHA-256 `C0685547...`)**: `node --check` pass, `pytest -q tests/` **68/68**, `cargo test` **60/60**, `cargo build --release` **0 warnings**, MCP live smoke test xác nhận Extension ID `edginfnmgfcpgieinlabhlgholjccmee`, Command Bar `600px`, MRU HUD `760px`, Find Bar light/count và Split View.
+- **Extension Manager & 3-Source Installer (`src/extensions.rs`, `src/main.rs`, `src/settings_modal.html`, `src/titlebar.html`, `src/content_agent.js`, `tests/test_titlebar_split_contract.py`)**: Hỗ trợ cài **Extension tự tạo (Unpacked)** giữ nguyên thư mục gốc + nút `Reload`, **gói `.crx` / `.zip`** (tách header CRX2/CRX3 tới `PK\x03\x04` và giải nén vào `extensions/`), và **Chrome Web Store / Edge Add-ons** (pill nổi `"Cài vào TPbrowser"` an toàn Trusted Types trên trang Store + ô dán Link/ID tải CRX qua background `curl.exe` & nạp nóng `AddBrowserExtension`); bổ sung tab **Tiện Ích (Extensions)** trong `settings_modal.html`, Bật/Tắt (`Enable`), Gỡ (`Remove`), đồng bộ mọi Space thường/cô lập & công tắc `allow_extensions_in_private`, resolve `__MSG_*` i18n và icon base64 từ `manifest.json`.
+- **Kiểm chứng (`TPbrowser`)**: `node --check src/content_agent.js` pass, `tests/` **69/69** pass, `cargo test -- --skip mcp_server::tests` **60/60** pass (`mcp_server` socket tests cần chạy ngoài sandbox), `cargo build --release` **0 warnings**.
 
 ## 2. Việc Tiếp Theo
-- [ ] Chọn tính năng kế tiếp theo `/brainstorming` (Screenshot `CapturePreview`, Command Bar `@keyword`/Auto-Route Space, Zen Reader Mode v2, hoặc Extension Manager + Tab Folder UI).
-- [ ] Chạy `git commit` khóa mốc `v0.9.54` khi anh xác nhận.
+- [ ] Test live trên `TPbrowser.exe`: thử cài 1 extension Unpacked (Dev + Reload), 1 file `.crx`/`.zip`, và 1 extension trên Chrome Web Store / Edge Add-ons.
+- [ ] Chọn tính năng kế tiếp theo `/brainstorming` (Screenshot `CapturePreview`, Command Bar `@keyword`/Auto-Route Space, Zen Reader Mode v2, hoặc Tab Folder UI).
+- [ ] Chạy `git commit` khóa mốc khi anh xác nhận.
 
 ## 3. Rủi Ro & Thận Trọng
 - Tuyệt đối tuân thủ Trusted Types trong `src/content_agent.js` (zero `.innerHTML` / `insertAdjacentHTML`).

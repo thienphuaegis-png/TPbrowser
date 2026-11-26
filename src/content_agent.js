@@ -67,9 +67,102 @@
     return "";
   }
 
+  var storeInstallPillEl = null;
+  var storeInstallBusy = false;
+
+  function detectStoreExtensionDetail(rawUrl) {
+    try {
+      var u = new URL(rawUrl || window.location.href);
+      var host = (u.hostname || "").toLowerCase();
+      var store = "";
+      if (host === "chromewebstore.google.com" || (host === "chrome.google.com" && u.pathname.indexOf("/webstore/") === 0)) {
+        store = "Chrome Web Store";
+      } else if (host === "microsoftedge.microsoft.com" && u.pathname.indexOf("/addons/") === 0) {
+        store = "Edge Add-ons";
+      } else {
+        return null;
+      }
+      var parts = u.pathname.split("/").filter(Boolean);
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var seg = parts[i].toLowerCase();
+        if (/^[a-p]{32}$/.test(seg)) {
+          return { store: store, extId: seg, url: rawUrl || window.location.href };
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function syncStoreInstallPill() {
+    if (IS_INTERNAL_HTML_PAGE) return;
+    var info = detectStoreExtensionDetail(window.location.href);
+    if (!info) {
+      if (storeInstallPillEl && storeInstallPillEl.parentNode) {
+        storeInstallPillEl.parentNode.removeChild(storeInstallPillEl);
+      }
+      storeInstallPillEl = null;
+      return;
+    }
+    if (!document.body && !document.documentElement) return;
+    if (!storeInstallPillEl || !storeInstallPillEl.isConnected) {
+      var btn = domEl("button", {
+        type: "button",
+        id: "__tp_store_install_pill",
+        text: "Cài vào TPbrowser (" + info.store + ")",
+        style: [
+          "position:fixed",
+          "right:20px",
+          "bottom:74px",
+          "z-index:2147483645",
+          "padding:10px 16px",
+          "border-radius:999px",
+          "border:1.5px solid #D97706",
+          "background:#14110C",
+          "color:#FDE68A",
+          "font-family:Segoe UI,system-ui,sans-serif",
+          "font-size:13px",
+          "font-weight:700",
+          "cursor:pointer",
+          "box-shadow:0 10px 26px rgba(0,0,0,0.34)"
+        ].join(";")
+      });
+      btn.addEventListener("click", function () {
+        if (storeInstallBusy) return;
+        var cur = detectStoreExtensionDetail(window.location.href);
+        if (!cur) return;
+        storeInstallBusy = true;
+        btn.textContent = "Đang tải & cài vào TPbrowser...";
+        sendRust({ cmd: "install_store_extension", input: cur.url });
+      });
+      (document.body || document.documentElement).appendChild(btn);
+      storeInstallPillEl = btn;
+    } else if (!storeInstallBusy) {
+      storeInstallPillEl.textContent = "Cài vào TPbrowser (" + info.store + ")";
+    }
+  }
+
+  window.__tpOnExtensionInstallStatus = function (data) {
+    if (!data) return;
+    storeInstallBusy = !!data.busy;
+    if (storeInstallPillEl && storeInstallPillEl.isConnected) {
+      if (data.busy) {
+        storeInstallPillEl.textContent = data.message || "Đang cài vào TPbrowser...";
+      } else if (data.ok) {
+        storeInstallPillEl.textContent = data.message || "Đã cài vào TPbrowser";
+        storeInstallPillEl.style.setProperty("border-color", "#10B981", "important");
+        storeInstallPillEl.style.setProperty("color", "#A7F3D0", "important");
+      } else {
+        storeInstallPillEl.textContent = (data.message || "Lỗi cài đặt") + " (Thử lại)";
+        storeInstallPillEl.style.setProperty("border-color", "#EF4444", "important");
+        storeInstallPillEl.style.setProperty("color", "#FECACA", "important");
+      }
+    }
+  };
+
   var lastMetaSig = "";
   function reportTabMeta() {
     try {
+      syncStoreInstallPill();
       var u = window.location.href || "";
       if (!u || u === "about:blank" || u.startsWith("data:")) return;
       var t = (document.title || "").trim();

@@ -1,12 +1,12 @@
 {
   "project": "TPbrowser",
   "version": "0.1.0",
-  "git_commit": "ee6f224",
-  "updated_at": "2026-11-25 23:09:59",
+  "git_commit": "019321c",
+  "updated_at": "2026-11-26 00:09:04",
   "codegraph_ast": {
-    "files": 24,
-    "nodes": 1128,
-    "edges": 5355
+    "files": 23,
+    "nodes": 1120,
+    "edges": 5351
   },
   "codegraph_commands": {
     "callers": "codegraph callers <symbol>",
@@ -18,11 +18,12 @@
       "layer": "1. Rust Native Shell, Multi-WebView Orchestrator & Universal MCP",
       "files": [
         "src/main.rs",
+        "src/extensions.rs",
         "src/layout.rs",
         "src/json_mini.rs",
         "src/mcp_server.rs"
       ],
-      "responsibility": "Win32 borderless window management (tao), multi-WebView2 layout (tab_shell, content/private/warm-standby tabs, glance shells, ai_shell, fb_shell, zalo_shell, titlebar_shell, resizers, settings_shell), Universal MCP Server (:17777/mcp + stdio), Profile7 COM extension discovery & Glance popup launcher, multi-window recovery, and centralized JSON IPC."
+      "responsibility": "Win32 borderless window management (tao), multi-WebView2 layout (tab_shell, content/private/warm-standby tabs, glance shells, ai_shell, fb_shell, zalo_shell, titlebar_shell, resizers, settings_shell), Universal MCP Server (:17777/mcp + stdio), Profile7 COM extension manager (Unpacked/.crx/.zip/Chrome & Edge Store), multi-window recovery, and centralized JSON IPC."
     },
     {
       "layer": "2. AURELIA Minimalist Surfaces, Command Bar & Zen Settings",

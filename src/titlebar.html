@@ -1008,7 +1008,10 @@
         <div id="tb_ext_popover" class="tb-ext-popover tb-no-drag" role="dialog" aria-label="Tiện ích mở rộng">
           <div class="tb-ext-head">
             <span class="tb-ext-title">Tiện Ích (Extensions)</span>
-            <button type="button" class="tb-ext-pin-btn" onclick="closeExtensionMenu(); sendRust({cmd:'open_settings_modal', section:'privacy'})">Quản lý</button>
+            <div style="display:flex;gap:5px;align-items:center;">
+              <button type="button" class="tb-ext-pin-btn pinned" onclick="closeExtensionMenu(); sendRust({cmd:'open_settings_modal', section:'extensions'})">+ Cài mới</button>
+              <button type="button" class="tb-ext-pin-btn" onclick="closeExtensionMenu(); sendRust({cmd:'open_settings_modal', section:'extensions'})">Quản lý</button>
+            </div>
           </div>
           <div id="tb_ext_list" class="tb-ext-list"></div>
         </div>
@@ -1142,8 +1145,16 @@
           b.textContent = "AI";
           b.onclick = function() { sendRust({ cmd: "open_chat_channel", channel: "ai" }); };
         } else {
-          b.textContent = (ext.name || "E").slice(0, 2).toUpperCase();
-          b.onclick = function() { sendRust({ cmd: "open_extension", id: ext.id, page: "popup" }); };
+          if (ext.icon_data_url) {
+            var ico = document.createElement("img");
+            ico.alt = "";
+            ico.src = ext.icon_data_url;
+            ico.style.cssText = "width:14px;height:14px;border-radius:3px;object-fit:contain;display:block;";
+            b.appendChild(ico);
+          } else {
+            b.textContent = (ext.name || "E").slice(0, 2).toUpperCase();
+          }
+          b.onclick = function() { sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" }); };
         }
         zone.appendChild(b);
       });
@@ -1349,9 +1360,16 @@
           if (ext.id === "ai_cowork") {
             sendRust({ cmd: "open_chat_channel", channel: "ai" });
           } else {
-            sendRust({ cmd: "open_extension", id: ext.id, page: "popup" });
+            sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" });
           }
         };
+        if (ext.icon_data_url) {
+          var img = document.createElement("img");
+          img.alt = "";
+          img.src = ext.icon_data_url;
+          img.style.cssText = "width:18px;height:18px;border-radius:4px;object-fit:contain;flex-shrink:0;";
+          row.appendChild(img);
+        }
         var meta = document.createElement("div");
         meta.style.cssText = "min-width:0;flex:1;";
         var nm = document.createElement("div");
@@ -1359,22 +1377,48 @@
         nm.textContent = ext.name;
         var sub = document.createElement("div");
         sub.className = "tb-ext-sub";
-        sub.textContent = ext.desc || "";
+        sub.textContent = ext.source === "unpacked" ? "Unpacked (Dev)" : (ext.desc || "");
         meta.appendChild(nm);
         meta.appendChild(sub);
         row.appendChild(meta);
+
+        if (ext.source === "unpacked") {
+          var relBtn = document.createElement("button");
+          relBtn.type = "button";
+          relBtn.className = "tb-ext-pin-btn";
+          relBtn.title = "Reload extension tự tạo";
+          relBtn.textContent = "↻";
+          relBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            sendRust({ cmd: "reload_extension", id: ext.ext_id || ext.id });
+          };
+          row.appendChild(relBtn);
+        }
 
         if (ext.has_options) {
           var optBtn = document.createElement("button");
           optBtn.type = "button";
           optBtn.className = "tb-ext-pin-btn";
-          optBtn.textContent = "Bảng lọc";
+          optBtn.textContent = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
           optBtn.onclick = function(ev) {
             ev.stopPropagation();
             closeExtensionMenu();
-            sendRust({ cmd: "open_extension", id: ext.id, page: "dashboard" });
+            sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "dashboard" });
           };
           row.appendChild(optBtn);
+        }
+
+        if (ext.id !== "ai_cowork") {
+          var togBtn = document.createElement("button");
+          togBtn.type = "button";
+          var isOn = ext.enabled !== false;
+          togBtn.className = "tb-ext-pin-btn" + (isOn ? " pinned" : "");
+          togBtn.textContent = isOn ? "Bật" : "Tắt";
+          togBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            sendRust({ cmd: "toggle_extension", id: ext.ext_id || ext.id, enabled: !isOn });
+          };
+          row.appendChild(togBtn);
         }
 
         var pinBtn = document.createElement("button");

@@ -171,8 +171,9 @@
   </div>
 
   <script>
-    const ROADMAP_VERSION = "v0.9.54-2026-11-25-zen-polish-extensions";
+    const ROADMAP_VERSION = "v0.9.55-2026-11-26-extension-manager";
     const DEFAULT_TASKS = [
+      { id: "extension-manager-3sources", cat: "CORE", title: "Extension Manager & Cài đặt 3 nguồn (Unpacked / .crx-.zip / Chrome & Edge Store)", done: true, note: "Module src/extensions.rs + WebView2 COM AddBrowserExtension/Enable/Remove, giải nén CRX2/CRX3, tải Chrome Store/Edge Add-ons qua curl.exe, giữ nguyên folder Unpacked + nút Reload, đồng bộ mọi Space & allow_extensions_in_private, tab Extensions trong Settings + Popover + pill Store an toàn Trusted Types. Python tests 69/69, Rust non-socket 60/60, release 0 warnings." },
       { id: "extension-popup-dashboard-com", cat: "CORE", title: "WebView2 Extension Popup & Dashboard (uBlock Origin Lite)", done: true, note: "Query ICoreWebView2Profile7::GetBrowserExtensions, lọc extension hệ thống Edge, mở popup.html qua Zen Glance và dashboard.html qua tab mới; pytest 68/68, Rust 60/60, 0 warnings, MCP live verified (ext_id edginfnmgfcpgieinlabhlgholjccmee)." },
       { id: "better-find-bar-v2", cat: "UI", title: "Nâng cấp Better Find Bar (Ctrl+F) với đếm x/y, nút Aa và theme Sáng/Tối", done: true, note: "Đồng bộ obsidian-gold/carrara-light, đếm kết quả khớp trực tiếp không sửa DOM qua CSS.highlights (tp-find/tp-find-active) giữ nguyên focus ô gõ." },
       { id: "centered-command-bar-ctrl-tab-hud", cat: "UI", title: "Command Bar trung tâm (Ctrl+K) & Ctrl+Tab MRU Switcher HUD", done: true, note: "tab_shell dùng .with_transparent(true) làm host overlay toàn màn hình ở cả VerticalLeft lẫn HorizontalTop; chụp Ctrl+Tab/Shift+Tab và thả Ctrl nhất quán across shells/content." },
