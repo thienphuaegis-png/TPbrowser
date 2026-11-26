@@ -3545,6 +3545,119 @@
   }
 
   // ===== Zen Web Context Menu (Trusted Types safe, Shift+RightClick / Input / Img -> Native Edge Menu) =====
+  function findAutofillInputs(root, out) {
+    if (!root || !root.querySelectorAll) return;
+    var nodes = root.querySelectorAll("input, [contenteditable='true']");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el || el.disabled || el.readOnly) continue;
+      var tp = String(el.type || "").toLowerCase();
+      var ac = String(el.getAttribute && el.getAttribute("autocomplete") || "").toLowerCase();
+      var hint = (String(el.name || "") + " " + String(el.id || "") + " " + String(el.getAttribute && el.getAttribute("aria-label") || "")).toLowerCase();
+      var isAuth = tp === "password" || tp === "email"
+        || /username|current-password|new-password|one-time-code|email/.test(ac)
+        || /pass|pwd|password|user|login|email|otp|mfa|pin/.test(hint);
+      if (!isAuth) continue;
+      if (typeof el.getClientRects === "function" && el.getClientRects().length > 0) {
+        out.push(el);
+      }
+    }
+    var all = root.querySelectorAll("*");
+    for (var j = 0; j < all.length; j++) {
+      if (all[j].shadowRoot) findAutofillInputs(all[j].shadowRoot, out);
+    }
+  }
+
+  function showAutofillToast(msg) {
+    if (!document.body && !document.documentElement) return;
+    var old = document.getElementById("__tp_autofill_toast");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var t = domEl("div", {
+      id: "__tp_autofill_toast",
+      text: msg,
+      style: [
+        "position:fixed", "right:20px", "bottom:22px", "z-index:2147483647",
+        "padding:8px 14px", "border-radius:10px",
+        "background:#141720", "color:#F5F2EB", "border:1px solid rgba(226,190,104,0.45)",
+        "font-family:Segoe UI,system-ui,sans-serif", "font-size:12px", "font-weight:600",
+        "box-shadow:0 10px 28px rgba(0,0,0,0.42)", "pointer-events:none"
+      ].join(";")
+    });
+    (document.body || document.documentElement).appendChild(t);
+    setTimeout(function () {
+      if (t && t.parentNode) t.parentNode.removeChild(t);
+    }, 2400);
+  }
+
+  function nudgeAutofillForms(source) {
+    try {
+      var inputs = [];
+      findAutofillInputs(document, inputs);
+      var prevActive = document.activeElement;
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        try {
+          inp.dispatchEvent(new Event("pointerenter", { bubbles: true }));
+          inp.dispatchEvent(new Event("mouseover", { bubbles: true }));
+          inp.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          inp.dispatchEvent(new FocusEvent("focus", { bubbles: false }));
+          inp.setAttribute("data-tp-autofill-ping", String(Date.now()));
+        } catch (_) {}
+      }
+      if (inputs.length > 0) {
+        try {
+          inputs[0].focus({ preventScroll: true });
+          window.dispatchEvent(new Event("resize"));
+          if (prevActive && prevActive !== inputs[0] && typeof prevActive.focus === "function") {
+            setTimeout(function () {
+              try { prevActive.focus({ preventScroll: true }); } catch (_) {}
+            }, 60);
+          }
+        } catch (_) {}
+      }
+      if (source !== "auto") {
+        showAutofillToast(
+          inputs.length > 0
+            ? "⚡ Đã đánh thức Autofill cho " + inputs.length + " ô đăng nhập"
+            : "Chưa thấy ô mật khẩu hiển thị trên trang này"
+        );
+      }
+      return inputs.length;
+    } catch (_) {
+      return 0;
+    }
+  }
+  window.__tpNudgeAutofillForms = nudgeAutofillForms;
+
+  if (!IS_INTERNAL_HTML_PAGE && typeof MutationObserver === "function") {
+    var lastAutoPwdSig = "";
+    var autoPwdTimer = null;
+    var pwdObs = new MutationObserver(function () {
+      if (autoPwdTimer) return;
+      autoPwdTimer = setTimeout(function () {
+        autoPwdTimer = null;
+        try {
+          var pwds = document.querySelectorAll("input[type='password']");
+          if (!pwds.length) return;
+          var visCount = 0;
+          for (var i = 0; i < pwds.length; i++) {
+            if (pwds[i].getClientRects && pwds[i].getClientRects().length > 0 && !pwds[i].getAttribute("data-tp-autofill-ping")) {
+              visCount++;
+            }
+          }
+          var sig = window.location.href + "|" + pwds.length;
+          if (visCount > 0 && sig !== lastAutoPwdSig) {
+            lastAutoPwdSig = sig;
+            nudgeAutofillForms("auto");
+          }
+        } catch (_) {}
+      }, 650);
+    });
+    if (document.documentElement) {
+      pwdObs.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  }
+
   var webCtxStyleMounted = false;
   var webCtxMenuEl = null;
 
@@ -3754,6 +3867,9 @@
       addBtn(cleanCopy ? "Sao chép URL trang (Sạch)" : "Sao chép URL trang", function () {
         var href = window.location.href || "";
         sendRust({ cmd: "copy_to_clipboard", text: cleanCopy ? cleanWebTrackingUrl(href) : href });
+      });
+      addBtn("⚡ Quét ô mật khẩu (Autofill)", function () {
+        if (typeof window.__tpNudgeAutofillForms === "function") window.__tpNudgeAutofillForms("context_menu");
       });
       addBtn("⚡ Zap ẩn phần tử trên trang", function () {
         if (typeof window.__tpStartZapMode === "function") window.__tpStartZapMode();

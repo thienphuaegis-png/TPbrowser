@@ -2348,6 +2348,9 @@ enum AppCmd {
         image_b64: String,
         prompt: String,
     },
+    NudgeAutofillForms,
+    ToggleGlanceProfile,
+    CopyActiveHost,
 }
 
 #[derive(Clone, Debug)]
@@ -2659,7 +2662,8 @@ struct TpBrowserApp {
     custom_popup_url: String,
     glance_backdrop_shell: Option<WebView>,
     glance_header_shell: Option<WebView>,
-    glance_body_shell: Option<WebView>,
+    glance_body_shells: HashMap<String, WebView>,
+    glance_profile: String,
     glance_open: bool,
     glance_url: String,
     glance_title: String,
@@ -3621,7 +3625,8 @@ impl TpBrowserApp {
             custom_popup_url: String::new(),
             glance_backdrop_shell: None,
             glance_header_shell: None,
-            glance_body_shell: None,
+            glance_body_shells: HashMap::new(),
+            glance_profile: "default".to_string(),
             glance_open: false,
             glance_url: String::new(),
             glance_title: String::new(),
@@ -4028,19 +4033,42 @@ impl TpBrowserApp {
         }
     }
 
+    fn active_glance_body(&self) -> Option<&WebView> {
+        let key = if self.glance_profile.trim().is_empty() {
+            "default"
+        } else {
+            self.glance_profile.as_str()
+        };
+        self.glance_body_shells.get(key)
+    }
+
     fn ensure_glance_shells(&mut self, url: &str, title: &str) {
         self.glance_url = url.to_string();
         self.glance_title = title.to_string();
         let shared_env = self.tab_shell.environment();
+        let profile = if self.glance_profile.trim().is_empty() {
+            "default".to_string()
+        } else {
+            self.glance_profile.clone()
+        };
 
-        if let Some(body) = &self.glance_body_shell {
+        for (k, v) in &self.glance_body_shells {
+            if k != &profile {
+                let _ = v.set_visible(false);
+            }
+        }
+
+        if let Some(body) = self.glance_body_shells.get(&profile) {
             let _ = body.load_url(url);
         } else {
             let proxy_body = self.proxy.clone();
-            if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            let is_priv = profile.starts_with("container_private_");
+            let allow_exts = !is_priv || self.allow_extensions_in_private;
+            let needs_ext_init = allow_exts && !self.initialized_ext_profiles.contains(&profile);
+            let mut builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env.clone())
-                .with_browser_extensions_enabled(true)
-                .with_profile_name("default".to_string())
+                .with_browser_extensions_enabled(allow_exts)
+                .with_profile_name(profile.clone())
                 .with_user_agent(CHROME_USER_AGENT)
                 .with_autoplay(true)
                 .with_clipboard(true)
@@ -4054,11 +4082,21 @@ impl TpBrowserApp {
                 .with_bounds(Rect {
                     position: LogicalPosition::new(0, 0).into(),
                     size: LogicalSize::new(600, 400).into(),
-                })
-                .build_as_child(&self.window)
-            {
+                });
+            if needs_ext_init {
+                builder = builder.with_extensions_path(self.exe_dir.join("extensions"));
+            }
+            if let Ok(wv) = builder.build_as_child(&self.window) {
+                if needs_ext_init {
+                    self.initialized_ext_profiles.insert(profile.clone());
+                    for u in &self.unpacked_extensions {
+                        if u.enabled {
+                            Self::add_extension_path_to_webview(&wv, Path::new(&u.path), None);
+                        }
+                    }
+                }
                 let _ = wv.set_memory_usage_level(MemoryUsageLevel::Normal);
-                self.glance_body_shell = Some(wv);
+                self.glance_body_shells.insert(profile, wv);
             }
         }
 
@@ -5197,14 +5235,23 @@ impl TpBrowserApp {
                 #[cfg(target_os = "windows")]
                 Self::bring_webview_to_front(hdr);
             }
-            if let Some(body) = &self.glance_body_shell {
-                let _ = body.set_visible(true);
-                let _ = body.set_bounds(Rect {
-                    position: LogicalPosition::new(body_r.x, body_r.y).into(),
-                    size: LogicalSize::new(body_r.width.max(1), body_r.height.max(1)).into(),
-                });
-                #[cfg(target_os = "windows")]
-                Self::bring_webview_to_front(body);
+            let active_prof = if self.glance_profile.trim().is_empty() {
+                "default"
+            } else {
+                self.glance_profile.as_str()
+            };
+            for (prof, body) in &self.glance_body_shells {
+                if prof == active_prof {
+                    let _ = body.set_visible(true);
+                    let _ = body.set_bounds(Rect {
+                        position: LogicalPosition::new(body_r.x, body_r.y).into(),
+                        size: LogicalSize::new(body_r.width.max(1), body_r.height.max(1)).into(),
+                    });
+                    #[cfg(target_os = "windows")]
+                    Self::bring_webview_to_front(body);
+                } else {
+                    let _ = body.set_visible(false);
+                }
             }
         } else {
             if let Some(bd) = &self.glance_backdrop_shell {
@@ -5213,7 +5260,7 @@ impl TpBrowserApp {
             if let Some(hdr) = &self.glance_header_shell {
                 let _ = hdr.set_visible(false);
             }
-            if let Some(body) = &self.glance_body_shell {
+            for body in self.glance_body_shells.values() {
                 let _ = body.set_visible(false);
             }
         }
@@ -5978,6 +6025,9 @@ impl TpBrowserApp {
 
         if self.settings_open {
             self.sync_settings_modal(None);
+        }
+        if self.glance_open {
+            self.sync_glance_view();
         }
 
         // 3. Cập nhật tiêu đề cửa sổ chính
@@ -6777,16 +6827,47 @@ impl TpBrowserApp {
         }
     }
 
+    fn active_tab_host(&self) -> String {
+        let Some(tab) = self.tabs.get(self.active_idx) else {
+            return String::new();
+        };
+        let low = tab.url.trim();
+        let after_scheme = if let Some(rest) = low.strip_prefix("https://") {
+            rest
+        } else if let Some(rest) = low.strip_prefix("http://") {
+            rest
+        } else {
+            return String::new();
+        };
+        let host_port = after_scheme.split('/').next().unwrap_or("");
+        let host = host_port.split(':').next().unwrap_or("").trim();
+        host.strip_prefix("www.").unwrap_or(host).to_string()
+    }
+
     fn sync_glance_view(&self) {
         if let Some(hdr) = &self.glance_header_shell {
+            let active_domain = self.active_tab_host();
+            let tab_profile = self
+                .tabs
+                .get(self.active_idx)
+                .map(|t| t.profile_name.as_str())
+                .unwrap_or("default");
+            let popup_profile = if self.glance_profile.trim().is_empty() {
+                "default"
+            } else {
+                self.glance_profile.as_str()
+            };
             let js = format!(
-                "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{}}}}}));",
+                "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{},\"active_domain\":\"{}\",\"tab_profile\":\"{}\",\"popup_profile\":\"{}\"}}}}));",
                 Self::escape_json(&self.ui_theme),
                 Self::escape_json(&self.glance_title),
                 Self::escape_json(&self.glance_url),
                 self.glance_is_popup,
                 self.glance_pinned,
                 self.glance_popup_wide,
+                Self::escape_json(&active_domain),
+                Self::escape_json(tab_profile),
+                Self::escape_json(popup_profile),
             );
             let _ = hdr.evaluate_script(&js);
         }
@@ -8737,6 +8818,12 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::ToggleGlancePin);
         } else if body.contains("\"cmd\":\"toggle_glance_popup_size\"") {
             let _ = proxy.send_event(AppCmd::ToggleGlancePopupSize);
+        } else if body.contains("\"cmd\":\"nudge_autofill_forms\"") {
+            let _ = proxy.send_event(AppCmd::NudgeAutofillForms);
+        } else if body.contains("\"cmd\":\"toggle_glance_profile\"") {
+            let _ = proxy.send_event(AppCmd::ToggleGlanceProfile);
+        } else if body.contains("\"cmd\":\"copy_active_host\"") {
+            let _ = proxy.send_event(AppCmd::CopyActiveHost);
         } else if body.contains("\"cmd\":\"tab_media_state\"") {
             if let Ok(val) = parse_json(body) {
                 let playing = val.get("playing").and_then(JsonVal::as_bool).unwrap_or(false);
@@ -10961,6 +11048,7 @@ impl TpBrowserApp {
                 } else {
                     title
                 };
+                self.glance_profile = "default".to_string();
                 self.ensure_glance_shells(&norm_url, &display_title);
                 self.glance_is_popup = false;
                 self.glance_pinned = false;
@@ -12511,17 +12599,17 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::GlanceNavBack => {
-                if let Some(body) = &self.glance_body_shell {
+                if let Some(body) = self.active_glance_body() {
                     let _ = body.evaluate_script("window.history.back();");
                 }
             }
             AppCmd::GlanceNavForward => {
-                if let Some(body) = &self.glance_body_shell {
+                if let Some(body) = self.active_glance_body() {
                     let _ = body.evaluate_script("window.history.forward();");
                 }
             }
             AppCmd::GlanceReload => {
-                if let Some(body) = &self.glance_body_shell {
+                if let Some(body) = self.active_glance_body() {
                     let _ = body.reload();
                 }
             }
@@ -13297,6 +13385,7 @@ impl TpBrowserApp {
                             if want_dashboard {
                                 self.add_tab(&url, false);
                             } else {
+                                self.glance_profile = "default".to_string();
                                 self.ensure_glance_shells(&url, &ext.name);
                                 self.glance_is_popup = true;
                                 self.glance_popup_w = ext.popup_width;
@@ -13622,6 +13711,41 @@ impl TpBrowserApp {
                         b64_lit, prompt_lit
                     );
                     let _ = ai_wv.evaluate_script(&js);
+                }
+            }
+            AppCmd::NudgeAutofillForms => {
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let _ = tab.webview.evaluate_script(
+                        "if (window.__tpNudgeAutofillForms) window.__tpNudgeAutofillForms('command');",
+                    );
+                }
+            }
+            AppCmd::ToggleGlanceProfile => {
+                if self.glance_open && self.glance_is_popup && !self.glance_url.is_empty() {
+                    let tab_prof = self
+                        .tabs
+                        .get(self.active_idx)
+                        .map(|t| t.profile_name.clone())
+                        .unwrap_or_else(|| "default".to_string());
+                    let next_prof = if self.glance_profile != "default" {
+                        "default".to_string()
+                    } else if tab_prof != "default" && !tab_prof.is_empty() {
+                        tab_prof
+                    } else {
+                        "default".to_string()
+                    };
+                    self.glance_profile = next_prof;
+                    let u = self.glance_url.clone();
+                    let t = self.glance_title.clone();
+                    self.ensure_glance_shells(&u, &t);
+                    self.relayout();
+                    self.sync_glance_view();
+                }
+            }
+            AppCmd::CopyActiveHost => {
+                let host = self.active_tab_host();
+                if !host.is_empty() {
+                    Self::copy_text_to_clipboard(&host);
                 }
             }
         }
@@ -15660,7 +15784,7 @@ impl WindowRegistry {
             app.custom_popup_shell = None;
             app.glance_backdrop_shell = None;
             app.glance_header_shell = None;
-            app.glance_body_shell = None;
+            app.glance_body_shells.clear();
             true
         } else {
             false

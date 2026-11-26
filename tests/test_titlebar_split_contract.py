@@ -437,7 +437,7 @@ def test_secondary_staging_is_hidden_lightweight_and_cleanup_is_explicit():
         assert prohibited_staging_service in protected
 
     cleanup = native.split('fn close_secondary(&mut self, window_id: WindowId) -> bool {', 1)[1].split('fn begin_detach', 1)[0]
-    for cleanup_step in ('app.remove_system_tray();', 'app.tabs.clear();', 'app.fb_shell = None;', 'app.glance_body_shell = None;'):
+    for cleanup_step in ('app.remove_system_tray();', 'app.tabs.clear();', 'app.fb_shell = None;', 'app.glance_body_shells.clear();'):
         assert cleanup_step in cleanup
     assert 'target.window.set_visible(true);' in native
 

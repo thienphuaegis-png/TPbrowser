@@ -124,6 +124,23 @@
   body:not(.is-ext-popup) .gl-ext-only {
     display: none;
   }
+  .gl-domain-pill {
+    max-width: 145px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border-col);
+    background: var(--bg-pill-hover);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .gl-domain-pill:hover { color: var(--gold-bright); }
+  .gl-domain-pill.copied { color: var(--ok-fg); border-color: var(--ok-fg); }
   .gl-ico-btn svg {
     width: 13px;
     height: 13px;
@@ -146,10 +163,17 @@
   <div class="gl-title">
     <span class="gl-dot"></span>
     <span class="gl-lbl" id="gl_title_lbl">Xem Nhanh</span>
+    <button type="button" class="gl-domain-pill gl-ext-only" id="gl_domain_pill" onclick="copyActiveDomain()" title="Bấm để sao chép tên miền hiện tại tìm nhanh trong Extension" style="display:none;"></button>
   </div>
 
   <div class="gl-actions">
     <span class="gl-esc-hint">ESC để đóng</span>
+    <button type="button" class="gl-ico-btn gl-pin-btn gl-ext-only" id="btn_gl_vault" onclick="sendRust({cmd:'toggle_glance_profile'})" title="Chuyển giữa Vault Default và Profile Container của tab hiện tại" style="display:none;">
+      <span id="gl_vault_lbl">Vault: Default</span>
+    </button>
+    <button type="button" class="gl-ico-btn gl-pin-btn gl-ext-only" id="btn_gl_autofill" onclick="sendRust({cmd:'nudge_autofill_forms'})" title="Quét lại & đánh thức ô mật khẩu (Autofill) trên trang hiện tại">
+      <span>⚡ Quét form</span>
+    </button>
     <button type="button" class="gl-ico-btn gl-pin-btn" id="btn_gl_pin" onclick="sendRust({cmd:'toggle_glance_pin'})" title="Ghim popup (click ra ngoài không bị đóng)">
       <span>📌</span><span id="gl_pin_lbl">Ghim</span>
     </button>
@@ -197,6 +221,20 @@
       setTimeout(function () { btn.classList.remove("copied"); }, 1100);
     }
 
+    function copyActiveDomain() {
+      sendRust({ cmd: "copy_active_host" });
+      var pill = document.getElementById("gl_domain_pill");
+      if (!pill) return;
+      var orig = pill.textContent;
+      pill.textContent = "✓ Đã chép";
+      pill.classList.add("copied");
+      setTimeout(function () {
+        pill.classList.remove("copied");
+        if (pill.getAttribute("data-host")) pill.textContent = pill.getAttribute("data-host");
+        else pill.textContent = orig;
+      }, 1100);
+    }
+
     window.__tpSyncGlanceHeader = function (st) {
       if (!st) return;
       if (st.ui_theme) {
@@ -215,6 +253,26 @@
       var sizeBtn = document.getElementById("btn_gl_size");
       if (sizeBtn) {
         sizeBtn.classList.toggle("pinned", !!st.wide);
+      }
+      var domPill = document.getElementById("gl_domain_pill");
+      if (domPill) {
+        var host = (st.active_domain || "").trim();
+        domPill.setAttribute("data-host", host);
+        domPill.textContent = host;
+        domPill.style.display = (st.is_popup && host) ? "inline-flex" : "none";
+      }
+      var vaultBtn = document.getElementById("btn_gl_vault");
+      var vaultLbl = document.getElementById("gl_vault_lbl");
+      if (vaultBtn && vaultLbl) {
+        var tabProf = (st.tab_profile || "default").trim();
+        var curProf = (st.popup_profile || "default").trim();
+        var showVault = !!st.is_popup && !!tabProf && tabProf !== "default";
+        vaultBtn.style.display = showVault ? "inline-flex" : "none";
+        var labelFor = function(p) {
+          return p === "default" ? "Default" : p.replace(/^container_/, "");
+        };
+        vaultLbl.textContent = "Vault: " + labelFor(curProf);
+        vaultBtn.classList.toggle("pinned", curProf !== "default");
       }
       var lbl = document.getElementById("gl_title_lbl");
       if (lbl && typeof st.title === "string") {
