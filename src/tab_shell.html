@@ -276,6 +276,38 @@
     color: var(--accent-text);
   }
   .url-go-btn:active { transform: scale(0.92); }
+  .v-shot-popover {
+    display: none;
+    position: absolute;
+    z-index: 82;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    padding: 5px;
+    border: 1px solid var(--border-col);
+    border-radius: 10px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-card);
+    flex-direction: column;
+    gap: 2px;
+  }
+  .v-shot-popover.open { display: flex; }
+  .v-shot-item {
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-primary);
+    padding: 6px 8px;
+    text-align: left;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v-shot-item:hover { background: var(--accent-soft); color: var(--accent-text); }
   /* Vertical URL dropdown overlays the tab rail; it never changes rail layout. */
   .v-url-wrap { position: relative; min-width: 0; }
   .v-url-dropdown {
@@ -1319,6 +1351,188 @@
     overflow-y: auto;
   }
 
+  /* Extension Dock Row in Vertical Sidebar */
+  .v-ext-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding-top: 2px;
+  }
+  .v-ext-pinned {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .v-ext-pinned::-webkit-scrollbar { display: none; }
+  .v-ext-pin-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 700;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s var(--ease-ui);
+  }
+  .v-ext-pin-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-col);
+    transform: translateY(-1px);
+  }
+  .v-ext-pin-btn img {
+    width: 15px;
+    height: 15px;
+    object-fit: contain;
+    display: block;
+    border-radius: 3px;
+  }
+  .v-ext-pin-btn.disabled { opacity: 0.45; }
+  .v-ext-more-btn {
+    position: relative;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 7px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+  .v-ext-more-btn:hover,
+  .v-ext-more-btn.open {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .v-ext-count {
+    font-size: 9.5px;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .v-ext-popover {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    z-index: 35;
+    padding: 8px;
+    border: 1px solid var(--border-col);
+    border-radius: 12px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-card);
+  }
+  .v-ext-popover.open { display: block; }
+  .v-ext-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 0 2px 6px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .v-ext-pop-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .v-ext-pop-actions {
+    display: flex;
+    gap: 3px;
+  }
+  .v-ext-mini-btn {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .v-ext-mini-btn:hover {
+    background: var(--bg-hover);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+  .v-ext-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 230px;
+    overflow-y: auto;
+  }
+  .v-ext-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .v-ext-item:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-subtle);
+  }
+  .v-ext-item-info {
+    min-width: 0;
+    flex: 1;
+  }
+  .v-ext-item-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v-ext-item-sub {
+    font-size: 9.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v-ext-chip {
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 5px;
+    padding: 2px 5px;
+    font-size: 9.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .v-ext-chip:hover { color: var(--text-primary); border-color: var(--border-col); }
+  .v-ext-chip.active {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+
   /* Context Menus */
   .vertical-context-menu {
     display: none;
@@ -1647,11 +1861,20 @@
         <div class="url-form">
           <svg class="ui-ico url-leading-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
           <input id="v_url_input" autocomplete="off" spellcheck="false" placeholder="Tìm kiếm, URL hoặc @ai..." aria-label="Địa chỉ trang" aria-autocomplete="list" aria-controls="v_url_dropdown" />
+          <button class="url-go-btn" id="v_shot_btn" type="button" onclick="toggleVerticalShotMenu(event)" title="Chụp ảnh màn hình (Ctrl+Shift+S / X / F)" aria-label="Chụp ảnh màn hình">
+            <svg class="ui-ico" viewBox="0 0 16 16"><path d="M2.5 5.2h2l1.1-1.7h4.8l1.1 1.7h2a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V6.2a1 1 0 0 1 1-1z"/><circle cx="8" cy="9" r="2.2"/></svg>
+          </button>
           <button class="url-go-btn" type="submit" title="Mở địa chỉ" aria-label="Mở địa chỉ">
             <svg class="ui-ico" viewBox="0 0 16 16"><path d="M3.5 8h9M9 4.5L12.5 8 9 11.5"/></svg>
           </button>
         </div>
         <div id="v_url_dropdown" class="v-url-dropdown" role="listbox" aria-label="Gợi ý địa chỉ"></div>
+        <div id="v_shot_popover" class="v-shot-popover" role="menu" aria-label="Chụp ảnh màn hình">
+          <button type="button" class="v-shot-item" onclick="closeVerticalShotMenu(); sendRust({cmd:'capture_screenshot', mode:'viewport', copy_clipboard:true, save_file:true})">📸 Chụp khung xem (Ctrl+Shift+S)</button>
+          <button type="button" class="v-shot-item" onclick="closeVerticalShotMenu(); sendRust({cmd:'start_area_screenshot'})">✂ Chụp vùng chọn (Ctrl+Shift+X)</button>
+          <button type="button" class="v-shot-item" onclick="closeVerticalShotMenu(); sendRust({cmd:'capture_screenshot', mode:'full', copy_clipboard:true, save_file:true})">📜 Chụp toàn trang (Ctrl+Shift+F)</button>
+          <button type="button" class="v-shot-item" onclick="closeVerticalShotMenu(); sendRust({cmd:'open_screenshots_folder'})">📁 Mở thư mục ảnh</button>
+        </div>
       </div>
     </form>
 
@@ -1763,6 +1986,24 @@
           </div>
         </div>
       </div>
+
+      <div class="v-ext-row" id="v_ext_row">
+        <div id="v_ext_pinned" class="v-ext-pinned" aria-label="Tiện ích đã ghim"></div>
+        <button type="button" class="v-ext-more-btn" id="v_ext_toggle" onclick="toggleVerticalExtensionMenu(event)" aria-haspopup="true" aria-expanded="false" title="Tiện ích mở rộng (Extensions)">
+          <span>🧩</span>
+          <span class="v-ext-count" id="v_ext_count">0</span>
+        </button>
+        <div class="v-ext-popover" id="v_ext_popover" role="dialog" aria-label="Tiện ích mở rộng">
+          <div class="v-ext-pop-head">
+            <span class="v-ext-pop-title">Tiện ích mở rộng</span>
+            <div class="v-ext-pop-actions">
+              <button type="button" class="v-ext-mini-btn" title="Kiểm tra bản cập nhật mới" onclick="closeVerticalExtensionMenu(); sendRust({cmd:'check_extension_updates'})">↻</button>
+              <button type="button" class="v-ext-mini-btn" onclick="closeVerticalExtensionMenu(); sendRust({cmd:'open_settings_modal', section:'extensions'})">⚙ Quản lý</button>
+            </div>
+          </div>
+          <div id="v_ext_list" class="v-ext-pop-list"></div>
+        </div>
+      </div>
     </div>
 
     <section class="tab-section worker-section hide-when-collapsed" id="v_worker_section" hidden>
@@ -1777,6 +2018,10 @@
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "nav_back" }); closeVerticalContextMenu();'>Quay lại</button>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "nav_forward" }); closeVerticalContextMenu();'>Đi tới</button>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "reload" }); closeVerticalContextMenu();'>Tải lại</button>
+      <div class="tab-context-sep"></div>
+      <button type="button" role="menuitem" onclick='sendRust({ cmd: "capture_screenshot", mode: "viewport", copy_clipboard: true, save_file: true }); closeVerticalContextMenu();'>📸 Chụp khung xem</button>
+      <button type="button" role="menuitem" onclick='sendRust({ cmd: "start_area_screenshot" }); closeVerticalContextMenu();'>✂ Chụp vùng chọn</button>
+      <button type="button" role="menuitem" onclick='sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true }); closeVerticalContextMenu();'>📜 Chụp toàn trang</button>
       <div class="tab-context-sep"></div>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "toggle_compact_mode" }); closeVerticalContextMenu();'>⇄ Bật/Tắt Compact Mode</button>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "new_window" }); closeVerticalContextMenu();'>Cửa sổ mới</button>
@@ -2527,9 +2772,201 @@
       closeSpacePicker();
       sendRust({ cmd: "create_workspace", name: name });
     };
+    function closeVerticalShotMenu() {
+      var pop = document.getElementById("v_shot_popover");
+      if (pop) pop.classList.remove("open");
+    }
+    function toggleVerticalShotMenu(ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      var pop = document.getElementById("v_shot_popover");
+      if (!pop) return;
+      pop.classList.toggle("open");
+    }
+
+    function closeVerticalExtensionMenu() {
+      var pop = document.getElementById("v_ext_popover");
+      var btn = document.getElementById("v_ext_toggle");
+      if (pop) pop.classList.remove("open");
+      if (btn) {
+        btn.classList.remove("open");
+        btn.setAttribute("aria-expanded", "false");
+      }
+    }
+    function toggleVerticalExtensionMenu(ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      var pop = document.getElementById("v_ext_popover");
+      var btn = document.getElementById("v_ext_toggle");
+      if (!pop) return;
+      var open = !pop.classList.contains("open");
+      if (open) {
+        closeSpacePicker();
+        closeVerticalShotMenu();
+        renderVerticalExtensions(lastShellState || {});
+      }
+      pop.classList.toggle("open", open);
+      if (btn) {
+        btn.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", String(open));
+      }
+    }
+    function getVerticalExtensions(state) {
+      var list = (state && Array.isArray(state.extensions) && state.extensions.length)
+        ? state.extensions
+        : [
+            { id: "ublock", name: "uBlock Origin Lite + ABPVN", desc: "Khiên chặn quảng cáo 3 lớp", enabled: true, has_popup: true, has_options: true },
+            { id: "ai_cowork", name: "TP AI Cowork", desc: "Trợ lý tự động hóa tác vụ", enabled: true, has_popup: true, has_options: false }
+          ];
+      return list;
+    }
+    function getPinnedExtMap(state) {
+      var m = {};
+      var arr = state && Array.isArray(state.pinned_extensions) ? state.pinned_extensions : ["ublock", "ai_cowork"];
+      arr.forEach(function(id) { if (id) m[id] = true; });
+      return m;
+    }
+    function renderVerticalExtensions(state) {
+      var pinnedHost = document.getElementById("v_ext_pinned");
+      var countEl = document.getElementById("v_ext_count");
+      var listHost = document.getElementById("v_ext_list");
+      var exts = getVerticalExtensions(state);
+      var pinnedMap = getPinnedExtMap(state);
+      var activeExts = exts.filter(function(e) { return e && e.id !== "ai_cowork" && e.enabled !== false; }).length;
+      if (countEl) countEl.textContent = String(activeExts);
+      if (pinnedHost) {
+        pinnedHost.replaceChildren();
+        exts.forEach(function(ext) {
+          if (!ext || (!pinnedMap[ext.id] && !(ext.ext_id && pinnedMap[ext.ext_id]))) return;
+          if (ext.id !== "ai_cowork" && ext.enabled === false) return;
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "v-ext-pin-btn" + (ext.enabled === false ? " disabled" : "");
+          b.title = ext.name || ext.id;
+          if (ext.icon_data_url) {
+            var img = document.createElement("img");
+            img.alt = "";
+            img.src = ext.icon_data_url;
+            b.appendChild(img);
+          } else {
+            b.textContent = ext.id === "ublock" ? "UB" : (ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase());
+          }
+          b.onclick = function() {
+            if (ext.id === "ai_cowork") {
+              sendRust({ cmd: "open_chat_channel", channel: "ai" });
+            } else {
+              sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" });
+            }
+          };
+          pinnedHost.appendChild(b);
+        });
+      }
+      if (listHost) {
+        listHost.replaceChildren();
+        exts.forEach(function(ext) {
+          if (!ext) return;
+          var row = document.createElement("div");
+          row.className = "v-ext-item";
+          row.onclick = function() {
+            closeVerticalExtensionMenu();
+            if (ext.id === "ai_cowork") {
+              sendRust({ cmd: "open_chat_channel", channel: "ai" });
+            } else {
+              sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" });
+            }
+          };
+          var ico = document.createElement("span");
+          ico.className = "v-ext-pin-btn";
+          ico.style.pointerEvents = "none";
+          if (ext.icon_data_url) {
+            var img = document.createElement("img");
+            img.alt = "";
+            img.src = ext.icon_data_url;
+            ico.appendChild(img);
+          } else {
+            ico.textContent = ext.id === "ublock" ? "UB" : (ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase());
+          }
+          row.appendChild(ico);
+
+          var info = document.createElement("div");
+          info.className = "v-ext-item-info";
+          var nm = document.createElement("div");
+          nm.className = "v-ext-item-name";
+          nm.textContent = ext.name || ext.id;
+          var sub = document.createElement("div");
+          sub.className = "v-ext-item-sub";
+          sub.textContent = (ext.version ? "v" + ext.version + " • " : "") + (ext.source === "unpacked" ? "Unpacked" : (ext.desc || ""));
+          info.appendChild(nm);
+          info.appendChild(sub);
+          row.appendChild(info);
+
+          if (ext.latest_version && ext.latest_version !== ext.version) {
+            var upd = document.createElement("button");
+            upd.type = "button";
+            upd.className = "v-ext-chip active";
+            upd.title = "Cập nhật lên v" + ext.latest_version;
+            upd.textContent = "↻ v" + ext.latest_version;
+            upd.onclick = function(ev) {
+              ev.stopPropagation();
+              closeVerticalExtensionMenu();
+              sendRust({ cmd: "update_extension", id: ext.ext_id || ext.id });
+            };
+            row.appendChild(upd);
+          }
+          if (ext.has_options) {
+            var opt = document.createElement("button");
+            opt.type = "button";
+            opt.className = "v-ext-chip";
+            opt.textContent = "⚙";
+            opt.title = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
+            opt.onclick = function(ev) {
+              ev.stopPropagation();
+              closeVerticalExtensionMenu();
+              sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "dashboard" });
+            };
+            row.appendChild(opt);
+          }
+          if (ext.id !== "ai_cowork") {
+            var isOn = ext.enabled !== false;
+            var tog = document.createElement("button");
+            tog.type = "button";
+            tog.className = "v-ext-chip" + (isOn ? " active" : "");
+            tog.textContent = isOn ? "Bật" : "Tắt";
+            tog.onclick = function(ev) {
+              ev.stopPropagation();
+              sendRust({ cmd: "toggle_extension", id: ext.ext_id || ext.id, enabled: !isOn });
+            };
+            row.appendChild(tog);
+          }
+          var isPinned = !!(pinnedMap[ext.id] || (ext.ext_id && pinnedMap[ext.ext_id]));
+          var pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "v-ext-chip" + (isPinned ? " active" : "");
+          pin.title = isPinned ? "Bỏ ghim" : "Ghim ra thanh dưới";
+          pin.textContent = isPinned ? "★" : "☆";
+          pin.onclick = function(ev) {
+            ev.stopPropagation();
+            var nextMap = Object.assign({}, pinnedMap);
+            nextMap[ext.id] = !isPinned;
+            var nextArr = Object.keys(nextMap).filter(function(k) { return nextMap[k]; });
+            sendRust({ cmd: "save_setting", key: "pinned_extensions", value: JSON.stringify(nextArr) });
+          };
+          row.appendChild(pin);
+          listHost.appendChild(row);
+        });
+      }
+    }
+
     document.addEventListener("pointerdown", function(event) {
       var picker = document.querySelector(".space-switcher");
       if (picker && !picker.contains(event.target)) closeSpacePicker();
+      var extRow = document.getElementById("v_ext_row");
+      if (extRow && !extRow.contains(event.target)) closeVerticalExtensionMenu();
+      var shotPop = document.getElementById("v_shot_popover");
+      var shotBtn = document.getElementById("v_shot_btn");
+      if (shotPop && shotPop.classList.contains("open")) {
+        if (!shotPop.contains(event.target) && (!shotBtn || !shotBtn.contains(event.target))) {
+          closeVerticalShotMenu();
+        }
+      }
     });
 
     var commandBarFocus = null, commandBarItems = [], commandBarSelected = 0;
@@ -2642,6 +3079,37 @@
         return { label: (w.icon ? w.icon + " " : "") + (w.name || w.id), detail: "Space", id: w.id, cmd: "set_active_workspace" };
       });
       var activeTab = (s.tabs || [])[s.active_idx || 0];
+      var extsCmds = [];
+      getVerticalExtensions(s).forEach(function(ext) {
+        if (!ext || ext.enabled === false) return;
+        if (ext.id === "ai_cowork") return;
+        if (ext.has_popup) {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Popup)",
+            detail: "Tiện ích",
+            cmd: "open_extension",
+            id: ext.ext_id || ext.id,
+            page: "popup"
+          });
+        }
+        if (ext.has_options) {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + (ext.id === "ublock" ? " (Dashboard)" : " (Tùy chọn)"),
+            detail: "Tiện ích",
+            cmd: "open_extension",
+            id: ext.ext_id || ext.id,
+            page: "dashboard"
+          });
+        }
+        if (ext.source === "unpacked") {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Reload)",
+            detail: "Tiện ích",
+            cmd: "reload_extension",
+            id: ext.ext_id || ext.id
+          });
+        }
+      });
       var cs = [
         { label: "Mở Tab mới (Ctrl+T)", cmd: "new_tab" },
         { label: "Mở Tab riêng tư (Alt+P)", cmd: "new_private_tab" },
@@ -2656,17 +3124,21 @@
         { label: "Chuyển giao diện Sáng / Tối", cmd: "toggle_ui_theme" },
         { label: "Lịch sử duyệt web (Ctrl+H)", cmd: "open_history" },
         { label: "Mở Cài đặt (Alt+,)", cmd: "toggle_settings_modal" },
+        { label: "Tiện ích: Quản lý & Cài Extension", cmd: "open_extensions_settings" },
+        { label: "Tiện ích: Kiểm tra bản cập nhật mới", cmd: "check_extension_updates" },
         { label: "Khôi phục phiên / cửa sổ trước", cmd: "recover_windows" },
         { label: "Đồng bộ kích thước cửa sổ", cmd: "sync_window_geometry" },
-        { label: "Tiện ích: uBlock Origin Lite (Popup)", cmd: "open_extension", id: "ublock", page: "popup" },
-        { label: "Tiện ích: uBlock Origin Lite (Dashboard)", cmd: "open_extension", id: "ublock", page: "dashboard" },
         { label: "Zen Boosts: Tùy biến CSS trang này", cmd: "open_boosts_panel" },
         { label: "Zen Boosts: Zap ẩn phần tử rác", cmd: "start_zap_mode" },
+        { label: "Chụp ảnh khung trang (Ctrl+Shift+S)", cmd: "capture_screenshot" },
+        { label: "Chụp vùng chọn (Ctrl+Shift+X)", cmd: "start_area_screenshot" },
+        { label: "Chụp toàn trang (Ctrl+Shift+F)", cmd: "capture_full_screenshot" },
+        { label: "Mở thư mục ảnh chụp màn hình", cmd: "open_screenshots_folder" },
         { label: "Quay lại (Back)", cmd: "nav_back" },
         { label: "Đi tới (Forward)", cmd: "nav_forward" },
         { label: "Tải lại (Reload)", cmd: "reload" },
         { label: "Đóng Tab hiện tại (Ctrl+W)", cmd: "close_tab_by_id", id: activeTab && activeTab.id }
-      ].map(function(x) { x.detail = "Lệnh"; return x; });
+      ].map(function(x) { x.detail = "Lệnh"; return x; }).concat(extsCmds);
 
       var direct = [];
       if (rawQ) {
@@ -2722,8 +3194,14 @@
         sendRust({ cmd: "set_ui_theme", theme: currentTheme === "carrara-light" ? "obsidian-gold" : "carrara-light" });
       } else if (x.cmd === "open_extension") {
         sendRust({ cmd: "open_extension", id: x.id, page: x.page || "popup" });
+      } else if (x.cmd === "reload_extension") {
+        sendRust({ cmd: "reload_extension", id: x.id });
+      } else if (x.cmd === "open_extensions_settings") {
+        sendRust({ cmd: "open_settings_modal", section: "extensions" });
       } else if (x.cmd === "navigate_active") {
         sendRust({ cmd: "navigate_active", url: x.value });
+      } else if (x.cmd === "capture_full_screenshot") {
+        sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true });
       } else if (x.cmd === "run_ai_prompt") {
         sendRust({ cmd: "open_chat_channel", channel: "ai" });
         sendRust({ cmd: "run_ai_prompt", prompt: x.value });
@@ -3329,6 +3807,7 @@
       var activeIdx = state.active_idx || 0;
       renderSpaces(state);
       renderSpaceIconStrip(state);
+      renderVerticalExtensions(state);
 
       var workerTabs = tabs.filter(isWorkerTab);
       var pinnedTabs = tabs.filter(function(t) { return !isWorkerTab(t) && !!t.pinned; });

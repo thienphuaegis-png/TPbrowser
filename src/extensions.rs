@@ -24,10 +24,14 @@ pub struct ExtensionManifestInfo {
     pub desc: String,
     pub popup_path: String,
     pub options_path: String,
+    pub popup_width: u32,
+    pub popup_height: u32,
     pub icon_data_url: String,
     pub source: String,
     pub store_id: String,
     pub manifest_version: u64,
+    pub permissions: Vec<String>,
+    pub compat_warnings: Vec<String>,
 }
 
 pub fn is_valid_chromium_ext_id(s: &str) -> bool {
@@ -241,6 +245,43 @@ fn pick_best_icon_data_url(root: &Path, manifest: &JsonVal) -> String {
     format!("data:{};base64,{}", mime, encode_base64(&bytes))
 }
 
+fn extract_css_px_value(raw: &str, key: &str) -> Option<u32> {
+    let idx = raw.find(key)?;
+    let after = &raw[idx + key.len()..];
+    let colon_pos = after.find(':')?;
+    let val_part = after[colon_pos + 1..].trim_start();
+    let digits: String = val_part.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let after_digits = &val_part[digits.len()..];
+    if !after_digits.trim_start().to_ascii_lowercase().starts_with("px") {
+        return None;
+    }
+    digits.parse::<u32>().ok()
+}
+
+fn detect_popup_dimensions(dir: &Path, popup_path: &str) -> (u32, u32) {
+    if popup_path.trim().is_empty() {
+        return (0, 0);
+    }
+    let clean_rel = popup_path.trim().trim_start_matches('/');
+    let full = dir.join(clean_rel);
+    let Ok(html) = fs::read_to_string(&full) else {
+        return (0, 0);
+    };
+    let lower = html.to_ascii_lowercase();
+    let w = extract_css_px_value(&lower, "--popup-width")
+        .or_else(|| extract_css_px_value(&lower, "width"))
+        .filter(|&v| (280..=800).contains(&v))
+        .unwrap_or(0);
+    let h = extract_css_px_value(&lower, "--popup-height")
+        .or_else(|| extract_css_px_value(&lower, "height"))
+        .filter(|&v| (200..=720).contains(&v))
+        .unwrap_or(0);
+    (w, h)
+}
+
 pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Option<ExtensionManifestInfo> {
     let manifest_path = dir.join("manifest.json");
     let raw = fs::read_to_string(&manifest_path).ok()?;
@@ -343,7 +384,38 @@ pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Opt
         .and_then(|v| v.get("store_id").and_then(JsonVal::as_str).map(|s| s.to_string()))
         .unwrap_or_default();
 
+    let (popup_width, popup_height) = detect_popup_dimensions(dir, &popup_path);
     let icon_data_url = pick_best_icon_data_url(dir, &parsed);
+    let mut permissions: Vec<String> = Vec::new();
+    if let Some(arr) = parsed.get("permissions").and_then(JsonVal::as_arr) {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                let p = s.trim();
+                if !p.is_empty() && !permissions.iter().any(|x| x == p) {
+                    permissions.push(p.to_string());
+                }
+            }
+        }
+    }
+    if let Some(host_arr) = parsed.get("host_permissions").and_then(JsonVal::as_arr) {
+        if !host_arr.is_empty() {
+            permissions.push(format!("hosts ({})", host_arr.len()));
+        }
+    }
+
+    let mut compat_warnings: Vec<String> = Vec::new();
+    if parsed.get("commands").is_some() {
+        compat_warnings.push("Phím tắt extension (commands) không tự kích hoạt trong WebView2 — hãy mở qua Sidebar/Ctrl+K.".to_string());
+    }
+    if parsed.get("side_panel").is_some() || permissions.iter().any(|p| p == "sidePanel") {
+        compat_warnings.push("sidePanel API không có sẵn trên WebView2 (hãy dùng Popup hoặc Mở thành Tab).".to_string());
+    }
+    if permissions.iter().any(|p| p == "offscreen") {
+        compat_warnings.push("offscreen API có thể bị hạn chế một phần trên WebView2.".to_string());
+    }
+    if permissions.iter().any(|p| p == "identity" || p == "tabGroups") {
+        compat_warnings.push("API identity/tabGroups của Chrome không hoạt động đầy đủ trên WebView2.".to_string());
+    }
 
     Some(ExtensionManifestInfo {
         dir_name,
@@ -353,10 +425,14 @@ pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Opt
         desc,
         popup_path,
         options_path,
+        popup_width,
+        popup_height,
         icon_data_url,
         source,
         store_id,
         manifest_version,
+        permissions,
+        compat_warnings,
     })
 }
 
@@ -526,12 +602,28 @@ pub fn install_extension_from_archive(
 
     let _ = fs::create_dir_all(extensions_dir);
     let target_dir = extensions_dir.join(&raw_slug);
-    if target_dir.exists() {
-        let _ = fs::remove_dir_all(&target_dir);
+    let backup_dir = extensions_dir.join(format!(".bak_{}_{}", raw_slug, stamp));
+    let had_existing = target_dir.exists();
+    if had_existing {
+        if let Err(err) = fs::rename(&target_dir, &backup_dir) {
+            let _ = fs::remove_dir_all(&work_dir);
+            return Err(format!(
+                "Thư mục extension đang được WebView2 giữ khóa ({}). Hãy bấm Tắt/Gỡ rồi thử cài lại: {}",
+                target_dir.display(),
+                err
+            ));
+        }
     }
     if let Err(err) = copy_dir_recursive(&ext_root, &target_dir) {
+        let _ = fs::remove_dir_all(&target_dir);
+        if had_existing && backup_dir.exists() {
+            let _ = fs::rename(&backup_dir, &target_dir);
+        }
         let _ = fs::remove_dir_all(&work_dir);
         return Err(format!("Không thể chép extension vào thư mục cài đặt: {}", err));
+    }
+    if backup_dir.exists() {
+        let _ = fs::remove_dir_all(&backup_dir);
     }
 
     let meta_json = JsonVal::obj(vec![
@@ -547,11 +639,7 @@ pub fn install_extension_from_archive(
         .ok_or_else(|| "Cài đặt xong nhưng không đọc lại được manifest.json.".to_string())
 }
 
-pub fn download_and_install_store_extension(
-    store: &str,
-    ext_id: &str,
-    extensions_dir: &Path,
-) -> Result<ExtensionManifestInfo, String> {
+fn download_store_crx_temp(store: &str, ext_id: &str) -> Result<PathBuf, String> {
     if !is_valid_chromium_ext_id(ext_id) {
         return Err("Extension ID không hợp lệ (cần đúng 32 ký tự a-p).".to_string());
     }
@@ -585,6 +673,85 @@ pub fn download_and_install_store_extension(
             format!("Lỗi tải từ Store: {}", stderr)
         });
     }
+    Ok(tmp_crx)
+}
+
+pub fn compare_ext_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    let pa: Vec<u64> = a
+        .split('.')
+        .map(|s| s.trim().parse::<u64>().unwrap_or(0))
+        .collect();
+    let pb: Vec<u64> = b
+        .split('.')
+        .map(|s| s.trim().parse::<u64>().unwrap_or(0))
+        .collect();
+    let max_len = pa.len().max(pb.len());
+    for idx in 0..max_len {
+        let va = *pa.get(idx).unwrap_or(&0);
+        let vb = *pb.get(idx).unwrap_or(&0);
+        match va.cmp(&vb) {
+            std::cmp::Ordering::Equal => continue,
+            non_eq => return non_eq,
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// Kiểm tra phiên bản mới nhất trên Chrome Web Store / Edge Add-ons.
+/// Trả về `Ok(Some(remote_version))` nếu bản Store mới hơn `current_version`.
+pub fn check_store_extension_update(
+    store: &str,
+    ext_id: &str,
+    current_version: &str,
+) -> Result<Option<String>, String> {
+    let tmp_crx = download_store_crx_temp(store, ext_id)?;
+    let bytes = match fs::read(&tmp_crx) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_crx);
+            return Err(e.to_string());
+        }
+    };
+    let _ = fs::remove_file(&tmp_crx);
+    let zip_slice = extract_zip_slice_from_crx(&bytes)?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let work_dir = std::env::temp_dir().join(format!("tp_verchk_{}_{}", ext_id, stamp));
+    let zip_tmp = work_dir.join("payload.zip");
+    let unpack_dir = work_dir.join("out");
+    fs::create_dir_all(&unpack_dir).map_err(|e| e.to_string())?;
+    fs::write(&zip_tmp, zip_slice).map_err(|e| {
+        let _ = fs::remove_dir_all(&work_dir);
+        e.to_string()
+    })?;
+    let res = extract_zip_file_to_dir(&zip_tmp, &unpack_dir);
+    if let Err(err) = res {
+        let _ = fs::remove_dir_all(&work_dir);
+        return Err(err);
+    }
+    let remote_ver = find_manifest_root(&unpack_dir)
+        .and_then(|root| fs::read_to_string(root.join("manifest.json")).ok())
+        .and_then(|raw| parse_json(&raw).ok())
+        .and_then(|v| v.get("version").and_then(JsonVal::as_str).map(|s| s.trim().to_string()))
+        .unwrap_or_default();
+    let _ = fs::remove_dir_all(&work_dir);
+    if !remote_ver.is_empty()
+        && compare_ext_versions(&remote_ver, current_version) == std::cmp::Ordering::Greater
+    {
+        Ok(Some(remote_ver))
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn download_and_install_store_extension(
+    store: &str,
+    ext_id: &str,
+    extensions_dir: &Path,
+) -> Result<ExtensionManifestInfo, String> {
+    let tmp_crx = download_store_crx_temp(store, ext_id)?;
 
     let source_label = if store == "edge" {
         "store_edge"
@@ -738,6 +905,53 @@ mod tests {
         assert_eq!(info.source, "unpacked");
         assert!(info.icon_data_url.starts_with("data:image/png;base64,"));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compares_versions_and_detects_compat_warnings() {
+        assert_eq!(compare_ext_versions("1.44.0", "1.43.9"), std::cmp::Ordering::Greater);
+        assert_eq!(compare_ext_versions("2.0", "2.0.0"), std::cmp::Ordering::Equal);
+        assert_eq!(compare_ext_versions("1.9.10", "1.10.0"), std::cmp::Ordering::Less);
+
+        let dir = std::env::temp_dir().join(format!("tp_ext_compat_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{
+                "manifest_version": 3,
+                "name": "Compat Ext",
+                "version": "1.0.0",
+                "permissions": ["storage", "offscreen"],
+                "host_permissions": ["<all_urls>"],
+                "commands": { "_execute_action": {} }
+            }"#,
+        )
+        .unwrap();
+        let info = read_extension_manifest(&dir, Some("store_chrome")).unwrap();
+        assert!(info.permissions.contains(&"storage".to_string()));
+        assert!(info.permissions.contains(&"hosts (1)".to_string()));
+        assert!(info.compat_warnings.len() >= 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_css_popup_dimensions_from_popup_html() {
+        let dir = std::env::temp_dir().join(format!("tp_ext_dim_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{"manifest_version":3,"name":"Wide Ext","version":"1.0","action":{"default_popup":"popup.html"}}"#,
+        ).unwrap();
+        fs::write(
+            dir.join("popup.html"),
+            "<!doctype html><html><head><style>:root{--popup-width:600px;--popup-height:430px;}</style></head><body></body></html>",
+        ).unwrap();
+        let info = read_extension_manifest(&dir, Some("store_chrome")).unwrap();
+        assert_eq!(info.popup_width, 600);
+        assert_eq!(info.popup_height, 430);
         let _ = fs::remove_dir_all(&dir);
     }
 }

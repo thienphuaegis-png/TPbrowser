@@ -4,6 +4,7 @@ mod extensions;
 mod json_mini;
 mod layout;
 mod mcp_server;
+mod screenshot;
 mod shopee_discovery;
 
 use std::{
@@ -146,11 +147,14 @@ use wry::{
 #[cfg(target_os = "windows")]
 use webview2_com::{
     BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
+    CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler,
     ContentLoadingEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
     take_pwstr,
     Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2, ICoreWebView2Profile, ICoreWebView2Profile7, ICoreWebView2_13,
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2, ICoreWebView2Profile,
+        ICoreWebView2Profile7, ICoreWebView2_13,
     },
 };
 #[cfg(target_os = "windows")]
@@ -237,7 +241,9 @@ extern "system" {
     fn EmptyClipboard() -> i32;
     fn SetClipboardData(u_format: u32, h_mem: isize) -> isize;
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
+    fn BringWindowToTop(hwnd: isize) -> i32;
     fn SetForegroundWindow(hwnd: isize) -> i32;
+    fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
     fn CreatePopupMenu() -> isize;
     fn AppendMenuW(hmenu: isize, uflags: u32, uidnewitem: usize, lpnewitem: *const u16) -> i32;
     fn TrackPopupMenu(hmenu: isize, uflags: u32, x: i32, y: i32, nreserved: i32, hwnd: isize, prc_rect: *const std::ffi::c_void) -> i32;
@@ -1370,6 +1376,12 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "focus_url_bar" });
       } else if (code === "KeyC" && e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "copy_active_url" });
+      } else if (code === "KeyS" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "capture_screenshot", mode: "viewport" });
+      } else if (code === "KeyX" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "start_area_screenshot" });
+      } else if (code === "KeyF" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true });
       } else if (code === "KeyK" && !e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "open_command_bar" });
       } else if (code === "KeyD" && !e.shiftKey) {
@@ -2260,8 +2272,24 @@ enum AppCmd {
     InstallExtensionArchive {
         path: String,
     },
+    InstallExtensionArchiveBytes {
+        filename: String,
+        data_b64: String,
+    },
     InstallStoreExtension {
         input: String,
+    },
+    CheckExtensionUpdates,
+    ExtensionUpdatesChecked {
+        ok: bool,
+        message: String,
+        updates: HashMap<String, String>,
+    },
+    UpdateBrowserExtension {
+        id: String,
+    },
+    FinalizeExtensionFolderRemoval {
+        folder: PathBuf,
     },
     ExtensionInstallFinished {
         ok: bool,
@@ -2285,6 +2313,49 @@ enum AppCmd {
         id: String,
         page: Option<String>,
     },
+    ToggleGlancePin,
+    ToggleGlancePopupSize,
+    CaptureScreenshot {
+        mode: String,
+        copy_clipboard: bool,
+        save_file: bool,
+        area: Option<screenshot::CaptureArea>,
+        open_editor: bool,
+        ask_ai: bool,
+    },
+    StartAreaScreenshot,
+    ScreenshotFinished {
+        ok: bool,
+        message: String,
+        path: Option<String>,
+        copied: bool,
+        width: u32,
+        height: u32,
+        image_b64: Option<String>,
+        open_editor: bool,
+        ask_ai: bool,
+        tab_id: u64,
+    },
+    OpenScreenshotsFolder(Option<String>),
+    SaveAnnotatedScreenshot {
+        data_url: String,
+        copy_clipboard: bool,
+        save_file: bool,
+        ask_ai: bool,
+    },
+    OpenScreenshotFile(Option<String>),
+    AskAiWithScreenshot {
+        image_b64: String,
+        prompt: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+enum PostRemoveAction {
+    None,
+    ReaddFolder(PathBuf),
+    InstallStore(String),
+    DeleteFolder(PathBuf),
 }
 
 #[derive(Clone, Debug)]
@@ -2296,10 +2367,15 @@ struct LoadedExtensionMeta {
     desc: String,
     popup_path: String,
     options_path: String,
+    popup_width: u32,
+    popup_height: u32,
     icon_data_url: String,
     source: String,
     folder_path: String,
     store_id: String,
+    manifest_version: u64,
+    permissions: Vec<String>,
+    compat_warnings: Vec<String>,
     enabled: bool,
 }
 
@@ -2350,15 +2426,17 @@ struct AltKeyState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CustomShortcutCommand {
     CompactMode, CommandBar, Settings, Glance, SplitView, PrevWorkspace,
-    NextWorkspace, CopyUrl, AiPanel, SidebarCollapse,
+    NextWorkspace, CopyUrl, AiPanel, SidebarCollapse, Screenshot, ScreenshotArea, ScreenshotFull,
 }
 
-const CUSTOM_SHORTCUT_DEFAULTS: [(&str, &str); 10] = [
+const CUSTOM_SHORTCUT_DEFAULTS: [(&str, &str); 13] = [
     ("compact_mode", "Ctrl+Alt+C"), ("command_bar", "Ctrl+K"),
     ("settings", "Alt+Comma"), ("glance", "Alt+G"),
     ("split_view", "Alt+M"), ("prev_workspace", "Ctrl+Alt+ArrowLeft"),
     ("next_workspace", "Ctrl+Alt+ArrowRight"), ("copy_url", "Ctrl+Shift+C"),
     ("ai_panel", "Alt+A"), ("sidebar_collapse", "Alt+S"),
+    ("screenshot", "Ctrl+Shift+S"), ("screenshot_area", "Ctrl+Shift+X"),
+    ("screenshot_full", "Ctrl+Shift+F"),
 ];
 
 impl AltKeyState {
@@ -2613,8 +2691,14 @@ struct TpBrowserApp {
     allow_extensions_in_private: bool,
     extension_status_text: String,
     extension_busy: bool,
+    extension_updates: HashMap<String, String>,
     initialized_ext_profiles: HashSet<String>,
     initial_unpacked_synced: bool,
+    glance_is_popup: bool,
+    glance_pinned: bool,
+    glance_popup_w: u32,
+    glance_popup_h: u32,
+    glance_popup_wide: bool,
     translate_target_lang: String,
     translate_auto_prompt: bool,
     translate_never_domains: String,
@@ -2637,6 +2721,7 @@ struct TpBrowserApp {
     zoom_pct: u32,
     closed_tabs: Vec<String>,
     downloads: Vec<DownloadEntry>,
+    last_screenshot_path: Option<String>,
     history_json: String,
     view_mode: ContentViewMode,
     split_paired_tab_id: Option<u64>,
@@ -3287,15 +3372,20 @@ impl TpBrowserApp {
         self.window.set_visible(true);
         let _ = self.window.set_skip_taskbar(false);
         self.window.set_minimized(false);
-        self.window.set_focus();
+        let _ = clamp_live_window_to_monitor(&self.window);
         #[cfg(target_os = "windows")]
         {
             let hwnd = self.window.hwnd() as isize;
             unsafe {
-                ShowWindow(hwnd, 9); // SW_RESTORE
+                let cmd_show = if IsIconic(hwnd) != 0 { 9 } else { 5 }; // SW_RESTORE : SW_SHOW
+                ShowWindow(hwnd, cmd_show);
+                BringWindowToTop(hwnd);
+                SetWindowPos(hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
+                SetWindowPos(hwnd, -2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
                 SetForegroundWindow(hwnd);
             }
         }
+        self.window.set_focus();
         if let Some(t) = self.tabs.get_mut(self.active_idx) {
             if !t.is_loaded {
                 t.is_loaded = true;
@@ -3561,8 +3651,14 @@ impl TpBrowserApp {
             allow_extensions_in_private: false,
             extension_status_text: String::new(),
             extension_busy: false,
+            extension_updates: HashMap::new(),
             initialized_ext_profiles: HashSet::from(["default".to_string()]),
             initial_unpacked_synced: false,
+            glance_is_popup: false,
+            glance_pinned: false,
+            glance_popup_w: 0,
+            glance_popup_h: 0,
+            glance_popup_wide: false,
             translate_target_lang: "vi".to_string(),
             translate_auto_prompt: true,
             translate_never_domains: "shopee.vn,seller-vn.tiktok.com,chat.zalo.me".to_string(),
@@ -3585,6 +3681,7 @@ impl TpBrowserApp {
             zoom_pct: 100,
             closed_tabs: Vec::new(),
             downloads: Vec::new(),
+            last_screenshot_path: None,
             history_json: "[]".to_string(),
             view_mode: ContentViewMode::SingleTab,
             split_paired_tab_id: None,
@@ -4224,6 +4321,7 @@ impl TpBrowserApp {
         let is_private_profile = profile_name.starts_with("container_private_");
         let allow_exts = !is_private_profile || self.allow_extensions_in_private;
         let needs_profile_ext_init = allow_exts && !self.initialized_ext_profiles.contains(profile_name);
+        let exts_seed = self.installed_extensions_compact_json();
 
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_environment(shared_env)
@@ -4298,10 +4396,11 @@ impl TpBrowserApp {
                 self.context_menu_prefs_json.clone()
             };
             let init_js = format!(
-                "{}window.__tpBoostsMap = {};\nwindow.__tpContextMenuPrefs = {};\n{}\n{}",
+                "{}window.__tpBoostsMap = {};\nwindow.__tpContextMenuPrefs = {};\nwindow.__tpInstalledExtensions = {};\n{}\n{}",
                 worker_guard,
                 boost_seed,
                 ctx_seed,
+                exts_seed,
                 CONTENT_AGENT_JS.replace("__TAB_ID__", &tab_id.to_string()),
                 ""
             );
@@ -5050,15 +5149,44 @@ impl TpBrowserApp {
         }
 
         if self.glance_open {
-            let (bd_r, hdr_r, body_r) = compute_glance_rects(logical.width, logical.height);
+            let (bd_r, hdr_r, body_r) = if self.glance_is_popup {
+                let (pw, ph) = if self.glance_popup_wide {
+                    if self.glance_popup_w >= 540 {
+                        (416, 520)
+                    } else {
+                        (616, 500)
+                    }
+                } else {
+                    (
+                        if self.glance_popup_w > 0 { self.glance_popup_w } else { 384 },
+                        if self.glance_popup_h > 0 { self.glance_popup_h } else { 500 },
+                    )
+                };
+                let anchor_bottom_left = self.tab_orientation == TabOrientation::VerticalLeft;
+                let effective_sb = if self.sidebar_collapsed { 62 } else { self.sidebar_width };
+                layout::compute_extension_popup_rects(
+                    logical.width,
+                    logical.height,
+                    pw,
+                    ph,
+                    anchor_bottom_left,
+                    effective_sb,
+                )
+            } else {
+                compute_glance_rects(logical.width, logical.height)
+            };
             if let Some(bd) = &self.glance_backdrop_shell {
-                let _ = bd.set_visible(true);
-                let _ = bd.set_bounds(Rect {
-                    position: LogicalPosition::new(bd_r.x, bd_r.y).into(),
-                    size: LogicalSize::new(bd_r.width.max(1), bd_r.height.max(1)).into(),
-                });
-                #[cfg(target_os = "windows")]
-                Self::bring_webview_to_front(bd);
+                if self.glance_pinned {
+                    let _ = bd.set_visible(false);
+                } else {
+                    let _ = bd.set_visible(true);
+                    let _ = bd.set_bounds(Rect {
+                        position: LogicalPosition::new(bd_r.x, bd_r.y).into(),
+                        size: LogicalSize::new(bd_r.width.max(1), bd_r.height.max(1)).into(),
+                    });
+                    #[cfg(target_os = "windows")]
+                    Self::bring_webview_to_front(bd);
+                }
             }
             if let Some(hdr) = &self.glance_header_shell {
                 let _ = hdr.set_visible(true);
@@ -5737,7 +5865,7 @@ impl TpBrowserApp {
             .collect::<Vec<_>>()
             .join(",");
         let shell_state = format!(
-            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"adblock_enabled\":{},\"context_menu_prefs\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
+            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"adblock_enabled\":{},\"context_menu_prefs\":{},\"pinned_extensions\":{},\"extensions\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
             self.tab_orientation.as_str(),
             self.sidebar_collapsed,
             self.sidebar_width,
@@ -5754,6 +5882,8 @@ impl TpBrowserApp {
             Self::escape_json(&self.logo_style),
             self.adblock_enabled,
             ctx_raw,
+            pinned_exts_json,
+            extensions_arr,
             downloads_json,
             tabs_arr_str,
             folders_json
@@ -6650,9 +6780,13 @@ impl TpBrowserApp {
     fn sync_glance_view(&self) {
         if let Some(hdr) = &self.glance_header_shell {
             let js = format!(
-                "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\"}}}}));",
+                "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{}}}}}));",
                 Self::escape_json(&self.ui_theme),
-                Self::escape_json(&self.glance_title)
+                Self::escape_json(&self.glance_title),
+                Self::escape_json(&self.glance_url),
+                self.glance_is_popup,
+                self.glance_pinned,
+                self.glance_popup_wide,
             );
             let _ = hdr.evaluate_script(&js);
         }
@@ -8292,6 +8426,9 @@ impl TpBrowserApp {
                 "copy_url" => CustomShortcutCommand::CopyUrl,
                 "ai_panel" => CustomShortcutCommand::AiPanel,
                 "sidebar_collapse" => CustomShortcutCommand::SidebarCollapse,
+                "screenshot" => CustomShortcutCommand::Screenshot,
+                "screenshot_area" => CustomShortcutCommand::ScreenshotArea,
+                "screenshot_full" => CustomShortcutCommand::ScreenshotFull,
                 _ => continue,
             };
             matches.push(command);
@@ -8315,6 +8452,23 @@ impl TpBrowserApp {
             CustomShortcutCommand::CopyUrl => self.execute(AppCmd::CopyActiveUrl),
             CustomShortcutCommand::AiPanel => self.execute(AppCmd::ToggleChatChannel(ChatChannel::Ai)),
             CustomShortcutCommand::SidebarCollapse => self.execute(AppCmd::ToggleSidebarCollapse),
+            CustomShortcutCommand::Screenshot => self.execute(AppCmd::CaptureScreenshot {
+                mode: "viewport".to_string(),
+                copy_clipboard: true,
+                save_file: true,
+                area: None,
+                open_editor: false,
+                ask_ai: false,
+            }),
+            CustomShortcutCommand::ScreenshotArea => self.execute(AppCmd::StartAreaScreenshot),
+            CustomShortcutCommand::ScreenshotFull => self.execute(AppCmd::CaptureScreenshot {
+                mode: "full".to_string(),
+                copy_clipboard: true,
+                save_file: true,
+                area: None,
+                open_editor: false,
+                ask_ai: false,
+            }),
         }
     }
 
@@ -8579,6 +8733,10 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::GlanceReload);
         } else if body.contains("\"cmd\":\"glance_copy_url\"") {
             let _ = proxy.send_event(AppCmd::GlanceCopyUrl);
+        } else if body.contains("\"cmd\":\"toggle_glance_pin\"") {
+            let _ = proxy.send_event(AppCmd::ToggleGlancePin);
+        } else if body.contains("\"cmd\":\"toggle_glance_popup_size\"") {
+            let _ = proxy.send_event(AppCmd::ToggleGlancePopupSize);
         } else if body.contains("\"cmd\":\"tab_media_state\"") {
             if let Ok(val) = parse_json(body) {
                 let playing = val.get("playing").and_then(JsonVal::as_bool).unwrap_or(false);
@@ -9210,6 +9368,126 @@ impl TpBrowserApp {
             if let Some(id) = Self::extract_field_str(body, "id") {
                 let _ = proxy.send_event(AppCmd::OpenExtensionFolder { id });
             }
+        } else if body.contains("\"cmd\":\"install_extension_archive_bytes\"") {
+            if let Ok(val) = parse_json(body) {
+                let filename = val
+                    .get("filename")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("extension.crx")
+                    .to_string();
+                let data_b64 = val
+                    .get("data_b64")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if !data_b64.is_empty() {
+                    let _ = proxy.send_event(AppCmd::InstallExtensionArchiveBytes {
+                        filename,
+                        data_b64,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"check_extension_updates\"") {
+            let _ = proxy.send_event(AppCmd::CheckExtensionUpdates);
+        } else if body.contains("\"cmd\":\"update_extension\"") {
+            if let Some(id) = Self::extract_field_str(body, "id") {
+                let _ = proxy.send_event(AppCmd::UpdateBrowserExtension { id });
+            }
+        } else if body.contains("\"cmd\":\"capture_screenshot\"") {
+            let parsed = parse_json(body).ok();
+            let mode = parsed
+                .as_ref()
+                .and_then(|v| v.get("mode").and_then(JsonVal::as_str))
+                .unwrap_or("viewport")
+                .to_string();
+            let copy_clipboard = parsed
+                .as_ref()
+                .and_then(|v| v.get("copy_clipboard").and_then(JsonVal::as_bool))
+                .unwrap_or(true);
+            let save_file = parsed
+                .as_ref()
+                .and_then(|v| v.get("save_file").and_then(JsonVal::as_bool))
+                .unwrap_or(true);
+            let open_editor = parsed
+                .as_ref()
+                .and_then(|v| v.get("open_editor").and_then(JsonVal::as_bool))
+                .unwrap_or(false);
+            let ask_ai = parsed
+                .as_ref()
+                .and_then(|v| v.get("ask_ai").and_then(JsonVal::as_bool))
+                .unwrap_or(false);
+            let area = parsed.as_ref().and_then(|v| v.get("area")).and_then(|a| {
+                let x = a.get("x").and_then(JsonVal::as_f64)?.round() as i32;
+                let y = a.get("y").and_then(JsonVal::as_f64)?.round() as i32;
+                let width = a.get("width").and_then(JsonVal::as_f64)?.round() as i32;
+                let height = a.get("height").and_then(JsonVal::as_f64)?.round() as i32;
+                Some(screenshot::CaptureArea {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+            });
+            let _ = proxy.send_event(AppCmd::CaptureScreenshot {
+                mode,
+                copy_clipboard,
+                save_file,
+                area,
+                open_editor,
+                ask_ai,
+            });
+        } else if body.contains("\"cmd\":\"start_area_screenshot\"") {
+            let _ = proxy.send_event(AppCmd::StartAreaScreenshot);
+        } else if body.contains("\"cmd\":\"open_screenshots_folder\"") {
+            let path = Self::extract_field_str(body, "path").filter(|s| !s.trim().is_empty());
+            let _ = proxy.send_event(AppCmd::OpenScreenshotsFolder(path));
+        } else if body.contains("\"cmd\":\"open_screenshot_file\"") {
+            let path = Self::extract_field_str(body, "path").filter(|s| !s.trim().is_empty());
+            let _ = proxy.send_event(AppCmd::OpenScreenshotFile(path));
+        } else if body.contains("\"cmd\":\"save_annotated_screenshot\"") {
+            if let Ok(val) = parse_json(body) {
+                let data_url = val
+                    .get("data_url")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if !data_url.is_empty() {
+                    let copy_clipboard = val
+                        .get("copy_clipboard")
+                        .and_then(JsonVal::as_bool)
+                        .unwrap_or(true);
+                    let save_file = val
+                        .get("save_file")
+                        .and_then(JsonVal::as_bool)
+                        .unwrap_or(true);
+                    let ask_ai = val
+                        .get("ask_ai")
+                        .and_then(JsonVal::as_bool)
+                        .unwrap_or(false);
+                    let _ = proxy.send_event(AppCmd::SaveAnnotatedScreenshot {
+                        data_url,
+                        copy_clipboard,
+                        save_file,
+                        ask_ai,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"ask_ai_with_screenshot\"") {
+            if let Ok(val) = parse_json(body) {
+                let image_b64 = val
+                    .get("image_b64")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let prompt = val
+                    .get("prompt")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("Phân tích nội dung trong ảnh chụp màn hình này giúp anh.")
+                    .to_string();
+                if !image_b64.is_empty() {
+                    let _ = proxy.send_event(AppCmd::AskAiWithScreenshot { image_b64, prompt });
+                }
+            }
         }
     }
 
@@ -9704,6 +9982,7 @@ impl TpBrowserApp {
                 favicon,
             } => {
                 let mut changed = false;
+                let mut store_sync_tab = false;
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
                     let clean_u = url.trim();
                     if !clean_u.is_empty() && (clean_u.starts_with("http://") || clean_u.starts_with("https://")) {
@@ -9712,6 +9991,10 @@ impl TpBrowserApp {
                             changed = true;
                         }
                     }
+                    let u_low = tab.url.to_ascii_lowercase();
+                    store_sync_tab = u_low.contains("chromewebstore.google.com")
+                        || u_low.contains("chrome.google.com/webstore")
+                        || u_low.contains("microsoftedge.microsoft.com/addons");
                     if tab.url.starts_with("http://") || tab.url.starts_with("https://") {
                         let clean_t = title.trim();
                         if !clean_t.is_empty() && tab.title != clean_t {
@@ -9723,6 +10006,15 @@ impl TpBrowserApp {
                             tab.favicon_url = clean_f.to_string();
                             changed = true;
                         }
+                    }
+                }
+                if store_sync_tab {
+                    if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                        let js = format!(
+                            "window.__tpInstalledExtensions={};if(window.__tpSyncStorePillNow)window.__tpSyncStorePillNow();",
+                            self.installed_extensions_compact_json()
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
                     }
                 }
                 if changed {
@@ -9789,6 +10081,8 @@ impl TpBrowserApp {
                     self.sync_history_view();
                 } else if shell == "workspace" {
                     self.sync_workspace_view();
+                } else if shell == "glance_header" {
+                    self.sync_glance_view();
                 } else if shell == "boot_settle" {
                     self.relayout();
                     self.sync_all_ui();
@@ -10668,6 +10962,9 @@ impl TpBrowserApp {
                     title
                 };
                 self.ensure_glance_shells(&norm_url, &display_title);
+                self.glance_is_popup = false;
+                self.glance_pinned = false;
+                self.glance_popup_wide = false;
                 self.glance_open = true;
                 self.relayout();
                 self.sync_glance_view();
@@ -10675,10 +10972,27 @@ impl TpBrowserApp {
             AppCmd::CloseGlance => {
                 if self.glance_open {
                     self.glance_open = false;
+                    self.glance_pinned = false;
+                    self.glance_is_popup = false;
+                    self.glance_popup_wide = false;
                     self.relayout();
                     if let Some(t) = self.tabs.get(self.active_idx) {
                         let _ = t.webview.focus();
                     }
+                }
+            }
+            AppCmd::ToggleGlancePin => {
+                if self.glance_open {
+                    self.glance_pinned = !self.glance_pinned;
+                    self.relayout();
+                    self.sync_glance_view();
+                }
+            }
+            AppCmd::ToggleGlancePopupSize => {
+                if self.glance_open && self.glance_is_popup {
+                    self.glance_popup_wide = !self.glance_popup_wide;
+                    self.relayout();
+                    self.sync_glance_view();
                 }
             }
             AppCmd::GlanceOpenInTab => {
@@ -11842,6 +12156,19 @@ impl TpBrowserApp {
                     self.sync_workspace_view();
                 }
                 self.sync_ai_config_to_panel(false);
+                let url_low = url.to_ascii_lowercase();
+                if url_low.contains("chromewebstore.google.com")
+                    || url_low.contains("chrome.google.com/webstore")
+                    || url_low.contains("microsoftedge.microsoft.com/addons")
+                {
+                    if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                        let js = format!(
+                            "window.__tpInstalledExtensions={};if(window.__tpSyncStorePillNow)window.__tpSyncStorePillNow();",
+                            self.installed_extensions_compact_json()
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
+                    }
+                }
                 self.sync_all_ui();
                 if !is_private {
                     self.save_session();
@@ -12514,6 +12841,7 @@ impl TpBrowserApp {
             AppCmd::BrowserExtensionsLoaded(raw_exts) => {
                 self.apply_loaded_browser_extensions(raw_exts);
                 self.sync_all_ui();
+                self.push_installed_extensions_to_store_tabs();
                 if self.settings_open {
                     self.sync_settings_modal(None);
                 }
@@ -12604,6 +12932,56 @@ impl TpBrowserApp {
                     }
                 });
             }
+            AppCmd::InstallExtensionArchiveBytes { filename, data_b64 } => {
+                let ext_dir = self.exe_dir.join("extensions");
+                let safe_ext = if filename.to_ascii_lowercase().ends_with(".zip") {
+                    "zip"
+                } else {
+                    "crx"
+                };
+                match screenshot::decode_base64(&data_b64) {
+                    Ok(bytes) if !bytes.is_empty() => {
+                        self.extension_busy = true;
+                        self.extension_status_text = format!("Đang cài {}...", filename);
+                        self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                        let proxy = self.proxy.clone();
+                        std::thread::spawn(move || {
+                            let stamp = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(0);
+                            let tmp_file = std::env::temp_dir().join(format!("tp_drop_{}_{}.{}", std::process::id(), stamp, safe_ext));
+                            let res = if let Err(e) = fs::write(&tmp_file, &bytes) {
+                                Err(format!("Không ghi được tệp tạm: {}", e))
+                            } else {
+                                let r = extensions::install_extension_from_archive(&tmp_file, &ext_dir, "archive", "");
+                                let _ = fs::remove_file(&tmp_file);
+                                r
+                            };
+                            match res {
+                                Ok(info) => {
+                                    let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                        ok: true,
+                                        message: format!("Đã cài xong Extension: {}", info.name),
+                                        folder_path: Some(info.folder_path),
+                                    });
+                                }
+                                Err(err) => {
+                                    let _ = proxy.send_event(AppCmd::ExtensionInstallFinished {
+                                        ok: false,
+                                        message: err,
+                                        folder_path: None,
+                                    });
+                                }
+                            }
+                        });
+                    }
+                    _ => {
+                        self.extension_status_text = "Không giải mã được dữ liệu tệp .crx/.zip vừa kéo thả.".to_string();
+                        self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    }
+                }
+            }
             AppCmd::InstallStoreExtension { input } => {
                 let Some((store, ext_id)) = extensions::parse_store_extension_input(&input) else {
                     self.extension_busy = false;
@@ -12638,6 +13016,112 @@ impl TpBrowserApp {
                     }
                 });
             }
+            AppCmd::CheckExtensionUpdates => {
+                let targets: Vec<(String, String, String, String)> = self
+                    .loaded_extensions
+                    .iter()
+                    .filter_map(|e| {
+                        let sid = if !e.store_id.is_empty() {
+                            e.store_id.clone()
+                        } else if extensions::is_valid_chromium_ext_id(&e.ext_id)
+                            && (e.source == "store_chrome" || e.source == "store_edge")
+                        {
+                            e.ext_id.clone()
+                        } else {
+                            return None;
+                        };
+                        let store = if e.source == "store_edge" { "edge" } else { "chrome" };
+                        Some((sid, store.to_string(), e.version.clone(), e.name.clone()))
+                    })
+                    .collect();
+                if targets.is_empty() {
+                    self.extension_status_text = "Không có extension Store nào để kiểm tra cập nhật.".to_string();
+                    self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                    return;
+                }
+                self.extension_busy = true;
+                self.extension_status_text = format!("Đang kiểm tra cập nhật cho {} extension Store...", targets.len());
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let mut updates: HashMap<String, String> = HashMap::new();
+                    let mut checked_ok = 0usize;
+                    let mut last_err = String::new();
+                    for (sid, store, cur_ver, _) in targets {
+                        match extensions::check_store_extension_update(&store, &sid, &cur_ver) {
+                            Ok(Some(new_ver)) => {
+                                checked_ok += 1;
+                                updates.insert(sid.to_ascii_lowercase(), new_ver);
+                            }
+                            Ok(None) => {
+                                checked_ok += 1;
+                            }
+                            Err(err) => {
+                                last_err = err;
+                            }
+                        }
+                    }
+                    let msg = if !updates.is_empty() {
+                        format!("Tìm thấy {} bản cập nhật extension mới!", updates.len())
+                    } else if checked_ok > 0 {
+                        "Tất cả extension Store đều đang ở phiên bản mới nhất.".to_string()
+                    } else {
+                        format!("Không kiểm tra được cập nhật: {}", last_err)
+                    };
+                    let _ = proxy.send_event(AppCmd::ExtensionUpdatesChecked {
+                        ok: checked_ok > 0,
+                        message: msg,
+                        updates,
+                    });
+                });
+            }
+            AppCmd::ExtensionUpdatesChecked { ok, message, updates } => {
+                self.extension_busy = false;
+                self.extension_updates = updates;
+                self.extension_status_text = message.clone();
+                self.sync_extension_ui_and_tabs(ok, &message);
+            }
+            AppCmd::UpdateBrowserExtension { id } => {
+                let target_meta = self.loaded_extensions.iter().find(|e| {
+                    e.id.eq_ignore_ascii_case(&id) || (!e.ext_id.is_empty() && e.ext_id.eq_ignore_ascii_case(&id))
+                }).cloned();
+                let Some(meta) = target_meta else {
+                    return;
+                };
+                let sid = if !meta.store_id.is_empty() {
+                    meta.store_id.clone()
+                } else {
+                    meta.ext_id.clone()
+                };
+                if !extensions::is_valid_chromium_ext_id(&sid) {
+                    self.extension_status_text = "Extension này không cài từ Store nên chưa hỗ trợ tự cập nhật.".to_string();
+                    self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
+                    return;
+                }
+                let store_spec = format!(
+                    "{}:{}",
+                    if meta.source == "store_edge" { "edge" } else { "chrome" },
+                    sid
+                );
+                self.extension_busy = true;
+                self.extension_status_text = format!("Đang cập nhật {}...", meta.name);
+                self.sync_extension_ui_and_tabs(true, &self.extension_status_text.clone());
+                if !meta.ext_id.is_empty() {
+                    self.remove_extension_from_profiles(
+                        &meta.ext_id,
+                        PostRemoveAction::InstallStore(store_spec),
+                    );
+                } else {
+                    self.execute(AppCmd::InstallStoreExtension { input: store_spec });
+                }
+            }
+            AppCmd::FinalizeExtensionFolderRemoval { folder } => {
+                let ext_root = self.exe_dir.join("extensions");
+                if folder.starts_with(&ext_root) && folder.exists() {
+                    let _ = fs::remove_dir_all(&folder);
+                }
+                self.refresh_browser_extensions();
+            }
             AppCmd::ExtensionInstallFinished {
                 ok,
                 message,
@@ -12646,6 +13130,11 @@ impl TpBrowserApp {
                 self.extension_busy = false;
                 self.extension_status_text = message.clone();
                 if ok {
+                    if let Some(fp) = &folder_path {
+                        if let Some(dir_name) = Path::new(fp).file_name().and_then(|n| n.to_str()) {
+                            self.extension_updates.remove(&dir_name.to_ascii_lowercase());
+                        }
+                    }
                     if let Some(fp) = folder_path {
                         self.add_extension_path_to_all_profiles(Path::new(&fp), true);
                     } else {
@@ -12715,7 +13204,10 @@ impl TpBrowserApp {
                 }
                 self.extension_status_text = format!("Đang Reload {}...", meta.name);
                 if !meta.ext_id.is_empty() {
-                    self.remove_extension_from_profiles(&meta.ext_id, Some(PathBuf::from(&meta.folder_path)));
+                    self.remove_extension_from_profiles(
+                        &meta.ext_id,
+                        PostRemoveAction::ReaddFolder(PathBuf::from(&meta.folder_path)),
+                    );
                 } else {
                     self.add_extension_path_to_all_profiles(Path::new(&meta.folder_path), true);
                 }
@@ -12734,18 +13226,27 @@ impl TpBrowserApp {
                 }
                 self.pinned_extensions.retain(|p| !p.eq_ignore_ascii_case(&meta.id) && !p.eq_ignore_ascii_case(&meta.ext_id));
                 self.disabled_extension_ids.retain(|d| !d.eq_ignore_ascii_case(&meta.id) && !d.eq_ignore_ascii_case(&meta.ext_id));
+                self.extension_updates.retain(|k, _| !k.eq_ignore_ascii_case(&meta.store_id) && !k.eq_ignore_ascii_case(&meta.ext_id));
+                let ext_root = self.exe_dir.join("extensions");
+                let mut managed_folder: Option<PathBuf> = None;
                 if !meta.folder_path.is_empty() {
                     self.unpacked_extensions.retain(|u| !u.path.eq_ignore_ascii_case(&meta.folder_path));
-                    let ext_root = self.exe_dir.join("extensions");
                     let fp = PathBuf::from(&meta.folder_path);
                     if fp.starts_with(&ext_root) {
-                        let _ = fs::remove_dir_all(&fp);
+                        managed_folder = Some(fp);
                     }
                 }
                 self.save_config();
                 if !meta.ext_id.is_empty() {
-                    self.remove_extension_from_profiles(&meta.ext_id, None);
+                    self.loaded_extensions.retain(|e| e.ext_id != meta.ext_id);
+                    let action = managed_folder
+                        .map(PostRemoveAction::DeleteFolder)
+                        .unwrap_or(PostRemoveAction::None);
+                    self.remove_extension_from_profiles(&meta.ext_id, action);
                 } else {
+                    if let Some(fp) = managed_folder {
+                        let _ = fs::remove_dir_all(&fp);
+                    }
                     self.refresh_browser_extensions();
                 }
                 self.extension_status_text = format!("Đã gỡ Extension: {}", meta.name);
@@ -12796,10 +13297,15 @@ impl TpBrowserApp {
                             if want_dashboard {
                                 self.add_tab(&url, false);
                             } else {
-                                self.execute(AppCmd::OpenGlance {
-                                    url,
-                                    title: ext.name.clone(),
-                                });
+                                self.ensure_glance_shells(&url, &ext.name);
+                                self.glance_is_popup = true;
+                                self.glance_popup_w = ext.popup_width;
+                                self.glance_popup_h = ext.popup_height;
+                                self.glance_popup_wide = false;
+                                self.glance_pinned = false;
+                                self.glance_open = true;
+                                self.relayout();
+                                self.sync_glance_view();
                             }
                             return;
                         }
@@ -12807,6 +13313,416 @@ impl TpBrowserApp {
                     self.execute(AppCmd::OpenSettingsModal("extensions".to_string()));
                 }
             }
+            AppCmd::CaptureScreenshot {
+                mode,
+                copy_clipboard,
+                save_file,
+                area,
+                open_editor,
+                ask_ai,
+            } => {
+                if mode == "area" && area.is_none() {
+                    self.execute(AppCmd::StartAreaScreenshot);
+                    return;
+                }
+                let Some(tab) = self.tabs.get(self.active_idx) else {
+                    return;
+                };
+                let tab_id = tab.id;
+                let proxy = self.proxy.clone();
+                let is_full = mode == "full";
+                let handle_bytes = move |res: Result<Vec<u8>, String>| match res {
+                    Ok(raw_bytes) => {
+                        std::thread::spawn(move || {
+                            let target_path = if save_file {
+                                screenshot::resolve_safe_save_path(
+                                    None,
+                                    &screenshot::screenshots_dir(),
+                                    "png",
+                                )
+                                .ok()
+                            } else {
+                                None
+                            };
+                            match screenshot::process_captured_image(
+                                raw_bytes,
+                                "png",
+                                area,
+                                target_path.as_deref(),
+                                copy_clipboard,
+                            ) {
+                                Ok(done) => {
+                                    let file_label = done
+                                        .saved_path
+                                        .as_deref()
+                                        .and_then(|p| Path::new(p).file_name())
+                                        .and_then(|n| n.to_str())
+                                        .unwrap_or("screenshot.png");
+                                    let prefix = if is_full { "📜" } else { "📸" };
+                                    let msg = match (done.copied_to_clipboard, done.saved_path.is_some()) {
+                                        (true, true) => format!("{} Đã copy ảnh & lưu {}", prefix, file_label),
+                                        (true, false) => format!("{} Đã copy ảnh vào Clipboard", prefix),
+                                        (false, true) => format!("{} Đã lưu {}", prefix, file_label),
+                                        (false, false) => format!("{} Đã chụp màn hình", prefix),
+                                    };
+                                    let b64 = if done.bytes.len() <= 12 * 1024 * 1024 {
+                                        Some(screenshot::encode_base64(&done.bytes))
+                                    } else {
+                                        None
+                                    };
+                                    let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                                        ok: true,
+                                        message: msg,
+                                        path: done.saved_path,
+                                        copied: done.copied_to_clipboard,
+                                        width: done.width,
+                                        height: done.height,
+                                        image_b64: b64,
+                                        open_editor,
+                                        ask_ai,
+                                        tab_id,
+                                    });
+                                }
+                                Err(err) => {
+                                    let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                                        ok: false,
+                                        message: format!("Lỗi xử lý ảnh: {}", err),
+                                        path: None,
+                                        copied: false,
+                                        width: 0,
+                                        height: 0,
+                                        image_b64: None,
+                                        open_editor: false,
+                                        ask_ai: false,
+                                        tab_id,
+                                    });
+                                }
+                            }
+                        });
+                    }
+                    Err(err) => {
+                        let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                            ok: false,
+                            message: format!("Không chụp được trang: {}", err),
+                            path: None,
+                            copied: false,
+                            width: 0,
+                            height: 0,
+                            image_b64: None,
+                            open_editor: false,
+                            ask_ai: false,
+                            tab_id,
+                        });
+                    }
+                };
+                if is_full {
+                    Self::capture_webview_full_page(&tab.webview, "png", handle_bytes);
+                } else {
+                    Self::capture_webview_preview(&tab.webview, "png", handle_bytes);
+                }
+            }
+            AppCmd::StartAreaScreenshot => {
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let _ = tab.webview.focus();
+                    let _ = tab.webview.evaluate_script(
+                        "if (window.__tpStartAreaScreenshot) window.__tpStartAreaScreenshot();",
+                    );
+                }
+            }
+            AppCmd::ScreenshotFinished {
+                ok,
+                message,
+                path,
+                copied,
+                width,
+                height,
+                image_b64,
+                open_editor,
+                ask_ai,
+                tab_id,
+            } => {
+                if ok {
+                    if let Some(p) = &path {
+                        self.last_screenshot_path = Some(p.clone());
+                    }
+                }
+                if ok && ask_ai {
+                    if let Some(b64) = image_b64 {
+                        self.execute(AppCmd::AskAiWithScreenshot {
+                            image_b64: b64,
+                            prompt: "Phân tích và tóm tắt nội dung trong ảnh chụp màn hình này giúp anh.".to_string(),
+                        });
+                        return;
+                    }
+                }
+                let target_tab = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .or_else(|| self.tabs.get(self.active_idx));
+                if let Some(tab) = target_tab {
+                    let payload = JsonVal::obj(vec![
+                        ("ok", JsonVal::Bool(ok)),
+                        ("message", JsonVal::Str(message.clone())),
+                        ("path", JsonVal::Str(path.unwrap_or_default())),
+                        ("copied", JsonVal::Bool(copied)),
+                        ("width", JsonVal::Num(width as f64)),
+                        ("height", JsonVal::Num(height as f64)),
+                        ("b64", JsonVal::Str(image_b64.unwrap_or_default())),
+                    ])
+                    .to_json();
+                    let js = if ok && open_editor {
+                        format!(
+                            "if (window.__tpOpenScreenshotEditor) window.__tpOpenScreenshotEditor({});",
+                            payload
+                        )
+                    } else {
+                        format!(
+                            "if (window.__tpOnScreenshotCaptured) {{ window.__tpOnScreenshotCaptured({}); }} else if (window.__tpShowToast) {{ window.__tpShowToast({}); }}",
+                            payload,
+                            JsonVal::Str(message).to_json()
+                        )
+                    };
+                    let _ = tab.webview.evaluate_script(&js);
+                }
+            }
+            AppCmd::OpenScreenshotsFolder(path) => {
+                let dir = screenshot::screenshots_dir();
+                let _ = fs::create_dir_all(&dir);
+                let resolved = path
+                    .or_else(|| self.last_screenshot_path.clone())
+                    .filter(|s| Path::new(s).exists());
+                #[cfg(target_os = "windows")]
+                {
+                    if let Some(p) = resolved {
+                        let _ = std::process::Command::new("explorer.exe")
+                            .arg(format!("/select,{}", p))
+                            .spawn();
+                    } else {
+                        let _ = std::process::Command::new("explorer.exe")
+                            .arg(&dir)
+                            .spawn();
+                    }
+                }
+            }
+            AppCmd::SaveAnnotatedScreenshot {
+                data_url,
+                copy_clipboard,
+                save_file,
+                ask_ai,
+            } => {
+                let tab_id = self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0);
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || match screenshot::decode_data_url_png(&data_url) {
+                    Ok(raw_bytes) => {
+                        let target_path = if save_file {
+                            screenshot::resolve_safe_save_path(
+                                None,
+                                &screenshot::screenshots_dir(),
+                                "png",
+                            )
+                            .ok()
+                        } else {
+                            None
+                        };
+                        match screenshot::process_captured_image(
+                            raw_bytes,
+                            "png",
+                            None,
+                            target_path.as_deref(),
+                            copy_clipboard,
+                        ) {
+                            Ok(done) => {
+                                let file_label = done
+                                    .saved_path
+                                    .as_deref()
+                                    .and_then(|p| Path::new(p).file_name())
+                                    .and_then(|n| n.to_str())
+                                    .unwrap_or("screenshot.png");
+                                let msg = match (done.copied_to_clipboard, done.saved_path.is_some()) {
+                                    (true, true) => format!("✏️ Đã copy & lưu {}", file_label),
+                                    (true, false) => "✏️ Đã copy ảnh đã chú thích".to_string(),
+                                    (false, true) => format!("✏️ Đã lưu {}", file_label),
+                                    (false, false) => "✏️ Đã xử lý ảnh".to_string(),
+                                };
+                                let b64 = if done.bytes.len() <= 12 * 1024 * 1024 {
+                                    Some(screenshot::encode_base64(&done.bytes))
+                                } else {
+                                    None
+                                };
+                                let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                                    ok: true,
+                                    message: msg,
+                                    path: done.saved_path,
+                                    copied: done.copied_to_clipboard,
+                                    width: done.width,
+                                    height: done.height,
+                                    image_b64: b64,
+                                    open_editor: false,
+                                    ask_ai,
+                                    tab_id,
+                                });
+                            }
+                            Err(err) => {
+                                let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                                    ok: false,
+                                    message: format!("Lỗi lưu chú thích: {}", err),
+                                    path: None,
+                                    copied: false,
+                                    width: 0,
+                                    height: 0,
+                                    image_b64: None,
+                                    open_editor: false,
+                                    ask_ai: false,
+                                    tab_id,
+                                });
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        let _ = proxy.send_event(AppCmd::ScreenshotFinished {
+                            ok: false,
+                            message: format!("Dữ liệu ảnh không hợp lệ: {}", err),
+                            path: None,
+                            copied: false,
+                            width: 0,
+                            height: 0,
+                            image_b64: None,
+                            open_editor: false,
+                            ask_ai: false,
+                            tab_id,
+                        });
+                    }
+                });
+            }
+            AppCmd::OpenScreenshotFile(path) => {
+                let target = path
+                    .or_else(|| self.last_screenshot_path.clone())
+                    .filter(|s| Path::new(s).exists());
+                if let Some(p) = target {
+                    #[cfg(target_os = "windows")]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        let _ = std::process::Command::new("cmd.exe")
+                            .args(["/C", "start", "", &p])
+                            .creation_flags(0x0800_0000)
+                            .spawn();
+                    }
+                } else {
+                    self.execute(AppCmd::OpenScreenshotsFolder(None));
+                }
+            }
+            AppCmd::AskAiWithScreenshot { image_b64, prompt } => {
+                self.execute(AppCmd::OpenChatChannel(ChatChannel::Ai));
+                if let Some(ai_wv) = &self.ai_shell {
+                    let b64_lit = JsonVal::Str(image_b64).to_json();
+                    let prompt_lit = JsonVal::Str(prompt).to_json();
+                    let js = format!(
+                        "if (window.triggerCoworkWithImage) window.triggerCoworkWithImage({}, {});",
+                        b64_lit, prompt_lit
+                    );
+                    let _ = ai_wv.evaluate_script(&js);
+                }
+            }
+        }
+    }
+
+    fn capture_webview_full_page<F>(wv: &WebView, format: &str, callback: F)
+    where
+        F: FnOnce(Result<Vec<u8>, String>) + 'static,
+    {
+        #[cfg(target_os = "windows")]
+        {
+            let core = wv.webview();
+            let fmt = if format.eq_ignore_ascii_case("jpg") || format.eq_ignore_ascii_case("jpeg") {
+                "jpeg"
+            } else {
+                "png"
+            };
+            let params = format!(
+                "{{\"format\":\"{}\",\"captureBeyondViewport\":true,\"fromSurface\":true}}",
+                fmt
+            );
+            let method_hs = HSTRING::from("Page.captureScreenshot");
+            let params_hs = HSTRING::from(params);
+            let cb_cell: std::rc::Rc<std::cell::RefCell<Option<Box<dyn FnOnce(Result<Vec<u8>, String>)>>>> =
+                std::rc::Rc::new(std::cell::RefCell::new(Some(Box::new(callback))));
+            let cb_handler = std::rc::Rc::clone(&cb_cell);
+            let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                move |hr, raw_json| {
+                    if let Some(cb) = cb_handler.borrow_mut().take() {
+                        if let Err(err) = hr {
+                            cb(Err(format!("CDP Page.captureScreenshot failed: {}", err)));
+                        } else {
+                            match parse_json(&raw_json).ok().and_then(|v| {
+                                v.get("data")
+                                    .and_then(JsonVal::as_str)
+                                    .map(ToString::to_string)
+                            }) {
+                                Some(b64) => cb(screenshot::decode_base64(&b64)),
+                                None => cb(Err("CDP Page.captureScreenshot returned no image data".to_string())),
+                            }
+                        }
+                    }
+                    Ok(())
+                },
+            ));
+            if let Err(e) = unsafe { core.CallDevToolsProtocolMethod(&method_hs, &params_hs, &handler) } {
+                if let Some(cb) = cb_cell.borrow_mut().take() {
+                    cb(Err(format!("CallDevToolsProtocolMethod failed: {}", e)));
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (wv, format);
+            callback(Err("Full-page capture is only supported on Windows".to_string()));
+        }
+    }
+
+    fn capture_webview_preview<F>(wv: &WebView, format: &str, callback: F)
+    where
+        F: FnOnce(Result<Vec<u8>, String>) + 'static,
+    {
+        #[cfg(target_os = "windows")]
+        {
+            let stream = match screenshot::create_memory_stream() {
+                Ok(s) => s,
+                Err(e) => {
+                    callback(Err(e));
+                    return;
+                }
+            };
+            let img_fmt = if format.eq_ignore_ascii_case("jpg") || format.eq_ignore_ascii_case("jpeg") {
+                COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG
+            } else {
+                COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG
+            };
+            let core = wv.webview();
+            let stream_cb = stream.clone();
+            let cb_cell: std::rc::Rc<std::cell::RefCell<Option<Box<dyn FnOnce(Result<Vec<u8>, String>)>>>> =
+                std::rc::Rc::new(std::cell::RefCell::new(Some(Box::new(callback))));
+            let cb_handler = std::rc::Rc::clone(&cb_cell);
+            let handler = CapturePreviewCompletedHandler::create(Box::new(move |hr| {
+                if let Some(cb) = cb_handler.borrow_mut().take() {
+                    if let Err(err) = hr {
+                        cb(Err(format!("CapturePreview failed: {}", err)));
+                    } else {
+                        cb(screenshot::read_stream_bytes(&stream_cb));
+                    }
+                }
+                Ok(())
+            }));
+            if let Err(e) = unsafe { core.CapturePreview(img_fmt, &stream, &handler) } {
+                if let Some(cb) = cb_cell.borrow_mut().take() {
+                    cb(Err(format!("CapturePreview dispatch failed: {}", e)));
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (wv, format);
+            callback(Err("CapturePreview is only supported on Windows".to_string()));
         }
     }
 
@@ -12820,7 +13736,7 @@ impl TpBrowserApp {
             ok,
             self.extension_busy,
             Self::escape_json(message),
-            self.extensions_state_json()
+            self.installed_extensions_compact_json()
         );
         let js = format!(
             "if (window.__tpOnExtensionInstallStatus) window.__tpOnExtensionInstallStatus({});",
@@ -12951,10 +13867,11 @@ impl TpBrowserApp {
         }
     }
 
-    fn remove_extension_from_profiles(&self, target_ext_id: &str, readd_folder: Option<PathBuf>) {
+    fn remove_extension_from_profiles(&self, target_ext_id: &str, post_action: PostRemoveAction) {
         #[cfg(target_os = "windows")]
         {
             let targets = self.collect_extension_profile_webviews();
+            let mut dispatched_any = false;
             for (idx, wv) in targets.into_iter().enumerate() {
                 let core = wv.webview();
                 let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
@@ -12966,14 +13883,41 @@ impl TpBrowserApp {
                 let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
                     continue;
                 };
+                dispatched_any = true;
                 let wanted = target_ext_id.to_string();
                 let proxy = self.proxy.clone();
-                let readd = readd_folder.clone();
+                let act = post_action.clone();
                 let is_primary = idx == 0;
                 let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |err, list| {
+                    let trigger_post = |p: &WindowProxy, a: &PostRemoveAction| {
+                        match a {
+                            PostRemoveAction::ReaddFolder(folder) => {
+                                let _ = p.send_event(AppCmd::InstallUnpackedExtension {
+                                    path: folder.to_string_lossy().to_string(),
+                                });
+                            }
+                            PostRemoveAction::InstallStore(input) => {
+                                let _ = p.send_event(AppCmd::InstallStoreExtension {
+                                    input: input.clone(),
+                                });
+                            }
+                            PostRemoveAction::DeleteFolder(folder) => {
+                                let _ = p.send_event(AppCmd::FinalizeExtensionFolderRemoval {
+                                    folder: folder.clone(),
+                                });
+                            }
+                            PostRemoveAction::None => {
+                                let _ = p.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                            }
+                        }
+                    };
                     if err.is_err() {
+                        if is_primary {
+                            trigger_post(&proxy, &act);
+                        }
                         return Ok(());
                     }
+                    let mut removed = false;
                     if let Some(list) = list {
                         let mut count = 0u32;
                         if unsafe { list.Count(&mut count) }.is_ok() {
@@ -12986,16 +13930,30 @@ impl TpBrowserApp {
                                         String::new()
                                     };
                                     if id.eq_ignore_ascii_case(&wanted) {
+                                        removed = true;
                                         let p_clone = proxy.clone();
-                                        let readd_clone = readd.clone();
+                                        let act_clone = act.clone();
                                         let rm_handler = BrowserExtensionRemoveCompletedHandler::create(Box::new(move |_| {
                                             if is_primary {
-                                                if let Some(folder) = &readd_clone {
-                                                    let _ = p_clone.send_event(AppCmd::InstallUnpackedExtension {
-                                                        path: folder.to_string_lossy().to_string(),
-                                                    });
-                                                } else {
-                                                    let _ = p_clone.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                                                match &act_clone {
+                                                    PostRemoveAction::ReaddFolder(folder) => {
+                                                        let _ = p_clone.send_event(AppCmd::InstallUnpackedExtension {
+                                                            path: folder.to_string_lossy().to_string(),
+                                                        });
+                                                    }
+                                                    PostRemoveAction::InstallStore(input) => {
+                                                        let _ = p_clone.send_event(AppCmd::InstallStoreExtension {
+                                                            input: input.clone(),
+                                                        });
+                                                    }
+                                                    PostRemoveAction::DeleteFolder(folder) => {
+                                                        let _ = p_clone.send_event(AppCmd::FinalizeExtensionFolderRemoval {
+                                                            folder: folder.clone(),
+                                                        });
+                                                    }
+                                                    PostRemoveAction::None => {
+                                                        let _ = p_clone.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                                                    }
                                                 }
                                             }
                                             Ok(())
@@ -13006,14 +13964,35 @@ impl TpBrowserApp {
                             }
                         }
                     }
+                    if !removed && is_primary {
+                        trigger_post(&proxy, &act);
+                    }
                     Ok(())
                 }));
                 let _ = unsafe { profile7.GetBrowserExtensions(&handler) };
             }
+            if !dispatched_any {
+                match post_action {
+                    PostRemoveAction::ReaddFolder(folder) => {
+                        let _ = self.proxy.send_event(AppCmd::InstallUnpackedExtension {
+                            path: folder.to_string_lossy().to_string(),
+                        });
+                    }
+                    PostRemoveAction::InstallStore(input) => {
+                        let _ = self.proxy.send_event(AppCmd::InstallStoreExtension { input });
+                    }
+                    PostRemoveAction::DeleteFolder(folder) => {
+                        let _ = self.proxy.send_event(AppCmd::FinalizeExtensionFolderRemoval { folder });
+                    }
+                    PostRemoveAction::None => {
+                        let _ = self.proxy.send_event(AppCmd::RefreshBrowserExtensionsNow);
+                    }
+                }
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let _ = (target_ext_id, readd_folder);
+            let _ = (target_ext_id, post_action);
         }
     }
 
@@ -13092,12 +14071,17 @@ impl TpBrowserApp {
                 desc,
                 popup_path,
                 options_path,
+                popup_width: matched.map(|m| m.popup_width).unwrap_or(0),
+                popup_height: matched.map(|m| m.popup_height).unwrap_or(0),
                 icon_data_url: matched.map(|m| m.icon_data_url.clone()).unwrap_or_default(),
                 source: matched
                     .map(|m| m.source.clone())
                     .unwrap_or_else(|| if is_ublock { "builtin".to_string() } else { "archive".to_string() }),
                 folder_path: matched.map(|m| m.folder_path.clone()).unwrap_or_default(),
                 store_id: matched.map(|m| m.store_id.clone()).unwrap_or_default(),
+                manifest_version: matched.map(|m| m.manifest_version).unwrap_or(3),
+                permissions: matched.map(|m| m.permissions.clone()).unwrap_or_default(),
+                compat_warnings: matched.map(|m| m.compat_warnings.clone()).unwrap_or_default(),
                 enabled: if should_disable { false } else { enabled },
             });
         }
@@ -13114,10 +14098,15 @@ impl TpBrowserApp {
                     desc: "Khiên chặn quảng cáo 3 lớp".to_string(),
                     popup_path: m.popup_path.clone(),
                     options_path: m.options_path.clone(),
+                    popup_width: m.popup_width,
+                    popup_height: m.popup_height,
                     icon_data_url: m.icon_data_url.clone(),
                     source: "builtin".to_string(),
                     folder_path: m.folder_path.clone(),
                     store_id: m.store_id.clone(),
+                    manifest_version: m.manifest_version,
+                    permissions: m.permissions.clone(),
+                    compat_warnings: m.compat_warnings.clone(),
                     enabled: self.adblock_enabled,
                 });
             }
@@ -13143,19 +14132,87 @@ impl TpBrowserApp {
             desc: "Trợ lý tự động hóa tác vụ".to_string(),
             popup_path: String::new(),
             options_path: String::new(),
+            popup_width: 0,
+            popup_height: 0,
             icon_data_url: String::new(),
             source: "builtin".to_string(),
             folder_path: String::new(),
             store_id: String::new(),
+            manifest_version: 3,
+            permissions: Vec::new(),
+            compat_warnings: Vec::new(),
             enabled: true,
         });
         self.loaded_extensions = next;
     }
 
+    fn json_str_array(items: &[String]) -> String {
+        let joined = items
+            .iter()
+            .map(|s| format!("\"{}\"", Self::escape_json(s)))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("[{}]", joined)
+    }
+
+    fn latest_update_for_ext(&self, ext: &LoadedExtensionMeta) -> &str {
+        if !ext.store_id.is_empty() {
+            if let Some(v) = self.extension_updates.get(&ext.store_id.to_ascii_lowercase()) {
+                return v.as_str();
+            }
+        }
+        if !ext.ext_id.is_empty() {
+            if let Some(v) = self.extension_updates.get(&ext.ext_id.to_ascii_lowercase()) {
+                return v.as_str();
+            }
+        }
+        ""
+    }
+
+    fn installed_extensions_compact_json(&self) -> String {
+        let items: Vec<String> = self
+            .loaded_extensions
+            .iter()
+            .filter(|e| e.id != "ai_cowork")
+            .map(|e| {
+                format!(
+                    "{{\"id\":\"{}\",\"ext_id\":\"{}\",\"store_id\":\"{}\",\"name\":\"{}\",\"version\":\"{}\",\"latest_version\":\"{}\",\"enabled\":{},\"has_popup\":{},\"has_options\":{}}}",
+                    Self::escape_json(&e.id),
+                    Self::escape_json(&e.ext_id),
+                    Self::escape_json(&e.store_id),
+                    Self::escape_json(&e.name),
+                    Self::escape_json(&e.version),
+                    Self::escape_json(self.latest_update_for_ext(e)),
+                    e.enabled,
+                    !e.popup_path.is_empty(),
+                    !e.options_path.is_empty(),
+                )
+            })
+            .collect();
+        format!("[{}]", items.join(","))
+    }
+
+    fn push_installed_extensions_to_store_tabs(&self) {
+        let compact = self.installed_extensions_compact_json();
+        let js = format!(
+            "window.__tpInstalledExtensions={};if(window.__tpSyncStorePillNow)window.__tpSyncStorePillNow();",
+            compact
+        );
+        for tab in &self.tabs {
+            let low = tab.url.to_ascii_lowercase();
+            if low.contains("chromewebstore.google.com")
+                || low.contains("chrome.google.com/webstore")
+                || low.contains("microsoftedge.microsoft.com/addons")
+            {
+                let _ = tab.webview.evaluate_script(&js);
+            }
+        }
+    }
+
     fn extensions_state_json(&self) -> String {
         if self.loaded_extensions.is_empty() {
             return format!(
-                "[{{\"id\":\"ublock\",\"ext_id\":\"\",\"name\":\"uBlock Origin Lite + ABPVN\",\"version\":\"\",\"desc\":\"Khiên chặn quảng cáo 3 lớp\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"enabled\":{},\"has_popup\":false,\"has_options\":false}},{{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"version\":\"\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"enabled\":true,\"has_popup\":true,\"has_options\":false}}]",
+                "[{{\"id\":\"ublock\",\"ext_id\":\"\",\"name\":\"uBlock Origin Lite + ABPVN\",\"version\":\"\",\"latest_version\":\"\",\"desc\":\"Khiên chặn quảng cáo 3 lớp\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"manifest_version\":3,\"permissions\":[],\"compat_warnings\":[],\"enabled\":{},\"has_popup\":false,\"has_options\":false}},{{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"version\":\"\",\"latest_version\":\"\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"manifest_version\":3,\"permissions\":[],\"compat_warnings\":[],\"enabled\":true,\"has_popup\":true,\"has_options\":false}}]",
                 self.adblock_enabled
             );
         }
@@ -13164,16 +14221,20 @@ impl TpBrowserApp {
             .iter()
             .map(|e| {
                 format!(
-                    "{{\"id\":\"{}\",\"ext_id\":\"{}\",\"name\":\"{}\",\"version\":\"{}\",\"desc\":\"{}\",\"icon_data_url\":\"{}\",\"source\":\"{}\",\"folder_path\":\"{}\",\"store_id\":\"{}\",\"enabled\":{},\"has_popup\":{},\"has_options\":{}}}",
+                    "{{\"id\":\"{}\",\"ext_id\":\"{}\",\"name\":\"{}\",\"version\":\"{}\",\"latest_version\":\"{}\",\"desc\":\"{}\",\"icon_data_url\":\"{}\",\"source\":\"{}\",\"folder_path\":\"{}\",\"store_id\":\"{}\",\"manifest_version\":{},\"permissions\":{},\"compat_warnings\":{},\"enabled\":{},\"has_popup\":{},\"has_options\":{}}}",
                     Self::escape_json(&e.id),
                     Self::escape_json(&e.ext_id),
                     Self::escape_json(&e.name),
                     Self::escape_json(&e.version),
+                    Self::escape_json(self.latest_update_for_ext(e)),
                     Self::escape_json(&e.desc),
                     Self::escape_json(&e.icon_data_url),
                     Self::escape_json(&e.source),
                     Self::escape_json(&e.folder_path),
                     Self::escape_json(&e.store_id),
+                    e.manifest_version,
+                    Self::json_str_array(&e.permissions),
+                    Self::json_str_array(&e.compat_warnings),
                     e.enabled,
                     !e.popup_path.is_empty() || e.id == "ai_cowork",
                     !e.options_path.is_empty(),
@@ -13760,6 +14821,118 @@ impl TpBrowserApp {
                             ("drafted_chars", JsonVal::Num(text.chars().count() as f64)),
                         ])
                         .to_json()));
+                    }
+                    "tp_screenshot" => {
+                        let target = args
+                            .get("target")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| args.get("target").and_then(|v| v.as_u64()).map(|n| n.to_string()))
+                            .unwrap_or_else(|| "active".to_string());
+                        let format = args
+                            .get("format")
+                            .and_then(|v| v.as_str())
+                            .map(|s| {
+                                if s.eq_ignore_ascii_case("jpg") || s.eq_ignore_ascii_case("jpeg") {
+                                    "jpeg".to_string()
+                                } else {
+                                    "png".to_string()
+                                }
+                            })
+                            .unwrap_or_else(|| "png".to_string());
+                        let return_base64 = args
+                            .get("return_base64")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let copy_clipboard = args
+                            .get("copy_clipboard")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let full_page = args
+                            .get("full_page")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let save_raw = args
+                            .get("save_path")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+                        let resolved_path = match screenshot::resolve_safe_save_path(
+                            save_raw.as_deref(),
+                            &screenshot::screenshots_dir(),
+                            &format,
+                        ) {
+                            Ok(p) => p,
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                                return;
+                            }
+                        };
+                        let wv = match self.resolve_mcp_webview(&target) {
+                            Ok(w) => w,
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                                return;
+                            }
+                        };
+                        let format_for_thread = format.clone();
+                        let target_for_thread = target.clone();
+                        let on_captured = move |res: Result<Vec<u8>, String>| match res {
+                            Ok(raw_bytes) => {
+                                std::thread::spawn(move || {
+                                    match screenshot::process_captured_image(
+                                        raw_bytes,
+                                        &format_for_thread,
+                                        None,
+                                        Some(resolved_path.as_path()),
+                                        copy_clipboard,
+                                    ) {
+                                        Ok(done) => {
+                                            let mime = if format_for_thread == "jpeg" {
+                                                "image/jpeg"
+                                            } else {
+                                                "image/png"
+                                            };
+                                            let mut fields = vec![
+                                                ("ok", JsonVal::Bool(true)),
+                                                ("target", JsonVal::Str(target_for_thread)),
+                                                ("format", JsonVal::Str(format_for_thread)),
+                                                ("full_page", JsonVal::Bool(full_page)),
+                                                ("mime_type", JsonVal::Str(mime.to_string())),
+                                                ("width", JsonVal::Num(done.width as f64)),
+                                                ("height", JsonVal::Num(done.height as f64)),
+                                                ("bytes", JsonVal::Num(done.bytes.len() as f64)),
+                                                (
+                                                    "path",
+                                                    JsonVal::Str(done.saved_path.unwrap_or_default()),
+                                                ),
+                                                (
+                                                    "copied_to_clipboard",
+                                                    JsonVal::Bool(done.copied_to_clipboard),
+                                                ),
+                                            ];
+                                            if return_base64 {
+                                                fields.push((
+                                                    "base64",
+                                                    JsonVal::Str(screenshot::encode_base64(&done.bytes)),
+                                                ));
+                                            }
+                                            let _ = reply.send(Ok(JsonVal::obj(fields).to_json()));
+                                        }
+                                        Err(err) => {
+                                            let _ = reply.send(Err(err));
+                                        }
+                                    }
+                                });
+                            }
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
+                        };
+                        if full_page {
+                            Self::capture_webview_full_page(wv, &format, on_captured);
+                        } else {
+                            Self::capture_webview_preview(wv, &format, on_captured);
+                        }
                     }
                     _ => {
                         let _ = reply.send(Err(format!("Unknown tool: {}", tool)));
@@ -14621,17 +15794,48 @@ fn main() -> wry::Result<()> {
         unsafe {
             let handle = CreateMutexA(std::ptr::null_mut(), 0, mutex_name.as_ptr());
             if handle != 0 && GetLastError() == 183 {
-                // A mutex is authoritative: a failed /wake may mean the existing
-                // instance is still starting, but must never permit a second host.
-                if let Ok(mut stream) = std::net::TcpStream::connect("127.0.0.1:17777") {
-                    let _ = stream.write_all(b"POST /wake HTTP/1.1
-\nHost: 127.0.0.1:17777
-\nContent-Length: 0
-\nConnection: close
-\n
-\n");
-                    let mut buf = [0u8; 128];
-                    let _ = stream.read(&mut buf);
+                // Allow existing instance to bring its window to foreground on wake.
+                AllowSetForegroundWindow(u32::MAX);
+                let port = mcp_server::mcp_port();
+                let auth_tok = mcp_server::active_auth_token().or_else(|| {
+                    let exe_dir = env::current_exe()
+                        .ok()
+                        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    fs::read_to_string(exe_dir.join("config.json"))
+                        .ok()
+                        .and_then(|raw| parse_json(&raw).ok())
+                        .and_then(|v| v.get("mcp_auth_token").and_then(JsonVal::as_str).map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty())
+                });
+                let auth_hdr = auth_tok
+                    .map(|t| format!("Authorization: Bearer {}\r\n", t))
+                    .unwrap_or_default();
+                let req = format!(
+                    "POST /wake HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+                    port, auth_hdr
+                );
+                let addr = format!("127.0.0.1:{}", port);
+                for attempt in 0..5 {
+                    if let Ok(mut stream) = std::net::TcpStream::connect("127.0.0.1:17777") {
+                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+                        let _ = stream.write_all(req.as_bytes());
+                        let mut buf = [0u8; 128];
+                        let _ = stream.read(&mut buf);
+                        break;
+                    }
+                    if port != 17777 {
+                        if let Ok(mut stream) = std::net::TcpStream::connect(&addr) {
+                            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+                            let _ = stream.write_all(req.as_bytes());
+                            let mut buf = [0u8; 128];
+                            let _ = stream.read(&mut buf);
+                            break;
+                        }
+                    }
+                    if attempt < 4 {
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                    }
                 }
                 std::process::exit(0);
             }
@@ -14888,6 +16092,29 @@ fn main() -> wry::Result<()> {
                             }
                             KeyCode::KeyC if modifiers.shift_key() => {
                                 app.execute(AppCmd::CopyActiveUrl)
+                            }
+                            KeyCode::KeyS if modifiers.shift_key() => {
+                                app.execute(AppCmd::CaptureScreenshot {
+                                    mode: "viewport".to_string(),
+                                    copy_clipboard: true,
+                                    save_file: true,
+                                    area: None,
+                                    open_editor: false,
+                                    ask_ai: false,
+                                })
+                            }
+                            KeyCode::KeyX if modifiers.shift_key() => {
+                                app.execute(AppCmd::StartAreaScreenshot)
+                            }
+                            KeyCode::KeyF if modifiers.shift_key() => {
+                                app.execute(AppCmd::CaptureScreenshot {
+                                    mode: "full".to_string(),
+                                    copy_clipboard: true,
+                                    save_file: true,
+                                    area: None,
+                                    open_editor: false,
+                                    ask_ai: false,
+                                })
                             }
                             KeyCode::KeyK if !modifiers.shift_key() => {
                                 app.execute(AppCmd::OpenCommandBar)

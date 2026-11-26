@@ -1029,6 +1029,31 @@
       <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'print_active'})" title="In hoặc lưu PDF (Ctrl+P)">
         <svg viewBox="0 0 16 16"><path d="M4 6V2.8h8V6M4 11H2.5V6.5h11V11H12"/><path d="M4 9.5h8v3.7H4z"/></svg>
       </button>
+      <div style="position:relative;">
+        <button type="button" class="tb-ico-btn" id="btn_screenshot" onclick="toggleScreenshotMenu(event)" title="Chụp ảnh màn hình (Ctrl+Shift+S)" aria-label="Chụp ảnh màn hình">
+          <svg viewBox="0 0 16 16"><path d="M2.5 5.2h2l1.1-1.7h4.8l1.1 1.7h2a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V6.2a1 1 0 0 1 1-1z"/><circle cx="8" cy="9" r="2.2"/></svg>
+        </button>
+        <div id="tb_screenshot_popover" class="tb-ext-popover tb-no-drag" role="dialog" aria-label="Chụp ảnh màn hình">
+          <div class="tb-ext-head">
+            <span class="tb-ext-title">Chụp Màn Hình</span>
+            <span style="font-size:10px;color:var(--tb-sub);">Ctrl+Shift+S</span>
+          </div>
+          <div class="tb-ext-list">
+            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'capture_screenshot', mode:'viewport', copy_clipboard:true, save_file:true})">
+              <span class="tb-ext-name">📸 Chụp khung đang xem (Copy + Lưu)</span>
+            </button>
+            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'start_area_screenshot'})">
+              <span class="tb-ext-name">✂ Chụp vùng chọn (Ctrl+Shift+X)</span>
+            </button>
+            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'capture_screenshot', mode:'full', copy_clipboard:true, save_file:true})">
+              <span class="tb-ext-name">📜 Chụp toàn trang (Ctrl+Shift+F)</span>
+            </button>
+            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'open_screenshots_folder'})">
+              <span class="tb-ext-name">📁 Mở thư mục ảnh chụp</span>
+            </button>
+          </div>
+        </div>
+      </div>
       <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'reader_mode'})" title="Chế độ đọc">
         <svg viewBox="0 0 16 16"><path d="M3 3.2h10v9.6H3z"/><path d="M5.2 6h5.6M5.2 8.2h5.6M5.2 10.4h3.8"/></svg>
       </button>
@@ -1251,6 +1276,7 @@
       if (!m) return;
       var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
       var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
+      var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
       m.replaceChildren();
       var prefs = getZenContextPrefs();
       m.classList.toggle("compact", prefs.hide_separators);
@@ -1343,8 +1369,38 @@
       var box = document.getElementById("tb_download_popover");
       if (!box) return;
       var open = box.classList.toggle("open");
-      if (open) renderDownloads();
+      if (open) {
+        renderDownloads();
+        sendRust({ cmd: "open_titlebar_popover" });
+      } else {
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
       var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
+      var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
+    }
+
+    function toggleScreenshotMenu(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      var pop = document.getElementById("tb_screenshot_popover");
+      if (!pop) return;
+      var open = !pop.classList.contains("open");
+      if (open) {
+        closeUrlDropdown();
+        var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
+        var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
+        sendRust({ cmd: "open_titlebar_popover" });
+      } else {
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
+      pop.classList.toggle("open", open);
+    }
+
+    function closeScreenshotMenu() {
+      var pop = document.getElementById("tb_screenshot_popover");
+      if (pop && pop.classList.contains("open")) {
+        pop.classList.remove("open");
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
     }
 
     function renderExtensionMenu() {
@@ -1381,6 +1437,19 @@
         meta.appendChild(nm);
         meta.appendChild(sub);
         row.appendChild(meta);
+
+        if (ext.latest_version && ext.latest_version !== ext.version) {
+          var updBtn = document.createElement("button");
+          updBtn.type = "button";
+          updBtn.className = "tb-ext-pin-btn pinned";
+          updBtn.title = "Cập nhật lên v" + ext.latest_version;
+          updBtn.textContent = "↻ v" + ext.latest_version;
+          updBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            sendRust({ cmd: "update_extension", id: ext.ext_id || ext.id });
+          };
+          row.appendChild(updBtn);
+        }
 
         if (ext.source === "unpacked") {
           var relBtn = document.createElement("button");
@@ -1446,6 +1515,8 @@
       var open = !pop.classList.contains("open");
       if (open) {
         closeUrlDropdown();
+        var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
+        var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
         renderExtensionMenu();
         sendRust({ cmd: "open_titlebar_popover" });
       } else {
@@ -1468,6 +1539,13 @@
       if (pop && pop.classList.contains("open")) {
         if (!e.target || (!pop.contains(e.target) && (!btn || !btn.contains(e.target)))) {
           closeExtensionMenu();
+        }
+      }
+      var shotPop = document.getElementById("tb_screenshot_popover");
+      var shotBtn = document.getElementById("btn_screenshot");
+      if (shotPop && shotPop.classList.contains("open")) {
+        if (!e.target || (!shotPop.contains(e.target) && (!shotBtn || !shotBtn.contains(e.target)))) {
+          closeScreenshotMenu();
         }
       }
       var drop = document.getElementById("tb_url_dropdown");
@@ -1791,6 +1869,37 @@
         return { label: (w.icon ? w.icon + " " : "") + (w.name || w.id), detail: "Space", id: w.id, cmd: "set_active_workspace" };
       });
       var activeTab = (s.tabs || [])[s.active_idx || 0];
+      var extsCmds = [];
+      getExtensionsList().forEach(function(ext) {
+        if (!ext || ext.enabled === false) return;
+        if (ext.id === "ai_cowork") return;
+        if (ext.has_popup) {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Popup)",
+            detail: "Tiện ích",
+            cmd: "open_extension",
+            id: ext.ext_id || ext.id,
+            page: "popup"
+          });
+        }
+        if (ext.has_options) {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + (ext.id === "ublock" ? " (Dashboard)" : " (Tùy chọn)"),
+            detail: "Tiện ích",
+            cmd: "open_extension",
+            id: ext.ext_id || ext.id,
+            page: "dashboard"
+          });
+        }
+        if (ext.source === "unpacked") {
+          extsCmds.push({
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Reload)",
+            detail: "Tiện ích",
+            cmd: "reload_extension",
+            id: ext.ext_id || ext.id
+          });
+        }
+      });
       var cs = [
         { label: "Sao chép URL (Ctrl+Shift+C)", cmd: "copy_active_url" },
         { label: "Ghim / Bỏ ghim Tab", cmd: "toggle_tab_pinned" },
@@ -1798,14 +1907,20 @@
         { label: "Chia khung: Đổi chế độ (Alt+M)", cmd: "cycle_view_mode" },
         { label: "Chia khung: Đảo vị trí", cmd: "swap_split_tabs" },
         { label: "Chia khung: Hủy chia", cmd: "unsplit" },
+        { label: "Tiện ích: Quản lý & Cài Extension", cmd: "open_extensions_settings" },
+        { label: "Tiện ích: Kiểm tra bản cập nhật mới", cmd: "check_extension_updates" },
         { label: "Zen Boosts: Tùy biến CSS trang này", cmd: "open_boosts_panel" },
         { label: "Zen Boosts: Zap ẩn phần tử rác", cmd: "start_zap_mode" },
+        { label: "Chụp ảnh khung trang (Ctrl+Shift+S)", cmd: "capture_screenshot" },
+        { label: "Chụp vùng chọn (Ctrl+Shift+X)", cmd: "start_area_screenshot" },
+        { label: "Chụp toàn trang (Ctrl+Shift+F)", cmd: "capture_full_screenshot" },
+        { label: "Mở thư mục ảnh chụp màn hình", cmd: "open_screenshots_folder" },
         { label: "Back", cmd: "nav_back" },
         { label: "Forward", cmd: "nav_forward" },
         { label: "Reload", cmd: "reload" },
         { label: "New Tab", cmd: "new_tab" },
         { label: "Close Tab", cmd: "close_tab_by_id", id: activeTab && activeTab.id }
-      ].map(function(x) { x.detail = "Lệnh"; return x; });
+      ].map(function(x) { x.detail = "Lệnh"; return x; }).concat(extsCmds);
 
       var direct = [];
       if (rawQ) {
@@ -1853,10 +1968,18 @@
         if (x.id != null) sendRust({ cmd: x.cmd, tab_id: x.id });
       } else if (x.cmd === "set_active_workspace") {
         sendRust({ cmd: x.cmd, workspace_id: x.id });
+      } else if (x.cmd === "open_extension") {
+        sendRust({ cmd: "open_extension", id: x.id, page: x.page || "popup" });
+      } else if (x.cmd === "reload_extension") {
+        sendRust({ cmd: "reload_extension", id: x.id });
+      } else if (x.cmd === "open_extensions_settings") {
+        sendRust({ cmd: "open_settings_modal", section: "extensions" });
       } else if (x.cmd === "new_tab") {
         sendRust({ cmd: "new_tab", url: "tp://newtab", isolated: false });
       } else if (x.cmd === "navigate_active") {
         sendRust({ cmd: x.cmd, url: x.value });
+      } else if (x.cmd === "capture_full_screenshot") {
+        sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true });
       } else if (x.cmd === "run_ai_prompt") {
         sendRust({ cmd: "open_chat_channel", channel: "ai" });
         sendRust({ cmd: "run_ai_prompt", prompt: x.value });

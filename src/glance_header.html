@@ -105,6 +105,25 @@
   }
   .gl-ico-btn:active { transform: scale(0.92); }
   .gl-ico-btn.copied { color: var(--ok-fg); }
+  .gl-ico-btn.pinned {
+    background: var(--bg-pill-hover);
+    color: var(--gold-bright);
+    border-color: var(--border-col);
+  }
+  .gl-pin-btn {
+    width: auto;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  body.is-ext-popup .gl-esc-hint,
+  body.is-ext-popup .gl-web-nav {
+    display: none;
+  }
+  body:not(.is-ext-popup) .gl-ext-only {
+    display: none;
+  }
   .gl-ico-btn svg {
     width: 13px;
     height: 13px;
@@ -131,10 +150,16 @@
 
   <div class="gl-actions">
     <span class="gl-esc-hint">ESC để đóng</span>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_nav_back'})" title="Quay lại">
+    <button type="button" class="gl-ico-btn gl-pin-btn" id="btn_gl_pin" onclick="sendRust({cmd:'toggle_glance_pin'})" title="Ghim popup (click ra ngoài không bị đóng)">
+      <span>📌</span><span id="gl_pin_lbl">Ghim</span>
+    </button>
+    <button type="button" class="gl-ico-btn gl-ext-only" id="btn_gl_size" onclick="sendRust({cmd:'toggle_glance_popup_size'})" title="Chuyển cỡ popup (Gọn ↔ Rộng)">
+      <svg viewBox="0 0 16 16"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg>
+    </button>
+    <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_nav_back'})" title="Quay lại">
       <svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
     </button>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_nav_forward'})" title="Tiến tới">
+    <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_nav_forward'})" title="Tiến tới">
       <svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
     </button>
     <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_reload'})" title="Tải lại trang">
@@ -144,7 +169,7 @@
     <button type="button" class="gl-ico-btn" id="btn_gl_copy" onclick="copyGlanceUrl()" title="Sao chép URL">
       <svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v6.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>
     </button>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_open_in_split'})" title="Mở trong Split View">
+    <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_open_in_split'})" title="Mở trong Split View">
       <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.6"/><path d="M8 2.5v11"/></svg>
     </button>
     <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_open_in_tab'})" title="Mở ra Tab lớn">
@@ -176,6 +201,20 @@
       if (!st) return;
       if (st.ui_theme) {
         document.documentElement.setAttribute("data-theme", st.ui_theme);
+      }
+      document.body.classList.toggle("is-ext-popup", !!st.is_popup);
+      var pinBtn = document.getElementById("btn_gl_pin");
+      var pinLbl = document.getElementById("gl_pin_lbl");
+      if (pinBtn) {
+        pinBtn.classList.toggle("pinned", !!st.pinned);
+        pinBtn.setAttribute("aria-pressed", String(!!st.pinned));
+      }
+      if (pinLbl) {
+        pinLbl.textContent = st.pinned ? "Đang ghim" : "Ghim";
+      }
+      var sizeBtn = document.getElementById("btn_gl_size");
+      if (sizeBtn) {
+        sizeBtn.classList.toggle("pinned", !!st.wide);
       }
       var lbl = document.getElementById("gl_title_lbl");
       if (lbl && typeof st.title === "string") {

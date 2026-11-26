@@ -95,8 +95,8 @@ def main() -> None:
         "architecture_layers": [
             {
                 "layer": "1. Rust Native Shell, Multi-WebView Orchestrator & Universal MCP",
-                "files": ["src/main.rs", "src/extensions.rs", "src/layout.rs", "src/json_mini.rs", "src/mcp_server.rs"],
-                "responsibility": "Win32 borderless window management (tao), multi-WebView2 layout (tab_shell, content/private/warm-standby tabs, glance shells, ai_shell, fb_shell, zalo_shell, titlebar_shell, resizers, settings_shell), Universal MCP Server (:17777/mcp + stdio), Profile7 COM extension manager (Unpacked/.crx/.zip/Chrome & Edge Store), multi-window recovery, and centralized JSON IPC.",
+                "files": ["src/main.rs", "src/extensions.rs", "src/screenshot.rs", "src/layout.rs", "src/json_mini.rs", "src/mcp_server.rs"],
+                "responsibility": "Win32 borderless window management (tao), multi-WebView2 layout (tab_shell, content/private/warm-standby tabs, glance shells, ai_shell, fb_shell, zalo_shell, titlebar_shell, resizers, settings_shell), Universal MCP Server (:17777/mcp + stdio + tp_screenshot), Profile7 COM extension manager (Unpacked/.crx/.zip/Chrome & Edge Store), CapturePreview + GDI+ crop/clipboard screenshot engine, multi-window recovery, and centralized JSON IPC.",
             },
             {
                 "layer": "2. AURELIA Minimalist Surfaces, Command Bar & Zen Settings",

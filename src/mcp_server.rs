@@ -33,7 +33,7 @@ pub fn set_auth_token(token: String) {
     }
 }
 
-fn active_auth_token() -> Option<String> {
+pub fn active_auth_token() -> Option<String> {
     if let Ok(env_tok) = env::var("TP_MCP_TOKEN") {
         let t = env_tok.trim();
         if !t.is_empty() {
@@ -727,6 +727,19 @@ fn build_tools_list() -> JsonVal {
             ],
             vec!["text"],
         ),
+        tool_def(
+            "tp_screenshot",
+            "Capture a live screenshot of a TPbrowser WebView via WebView2 CapturePreview or full scrollable page via CDP Page.captureScreenshot, save as PNG/JPEG, and optionally copy to clipboard or return base64.",
+            vec![
+                ("target", prop("string", "Target WebView: 'active' (default), 'zalo', 'fb', 'titlebar', 'tab_shell', 'settings', 'ai', or numeric tab_id")),
+                ("format", prop("string", "Image format: 'png' (default) or 'jpeg'")),
+                ("full_page", prop("boolean", "Capture full scrollable page beyond viewport (default false)")),
+                ("save_path", prop("string", "Optional file path or filename under Pictures\\TPbrowser Screenshots")),
+                ("copy_clipboard", prop("boolean", "Also copy image to Windows Clipboard (default false)")),
+                ("return_base64", prop("boolean", "Include base64-encoded image string in JSON output (default false)")),
+            ],
+            vec![],
+        ),
     ])
 }
 
@@ -1064,6 +1077,7 @@ mod tests {
         let tools = tv.get("result").unwrap().get("tools").unwrap().as_arr().unwrap();
         assert!(tools.len() >= 15);
         assert!(tools.iter().any(|t| t.get("name").and_then(|n| n.as_str()) == Some("tp_eval_js")));
+        assert!(tools.iter().any(|t| t.get("name").and_then(|n| n.as_str()) == Some("tp_screenshot")));
         assert!(tools.iter().any(|t| t.get("name").and_then(|n| n.as_str()) == Some("tp_recover_windows")));
         assert!(tools.iter().any(|t| t.get("name").and_then(|n| n.as_str()) == Some("tp_window_recovery_status")));
 

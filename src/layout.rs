@@ -435,28 +435,20 @@ pub fn compute_spiral_in_area(
 
 pub const GLANCE_HEADER_HEIGHT: u32 = 34;
 
-/// Tính 3 vùng cho Zen Glance (Xem Nhanh Nổi): màn nền mờ toàn cửa sổ (backdrop),
-/// thanh tiêu đề thẻ nổi (header) và phần nội dung trang web (body) — thẻ căn giữa,
-/// tối đa 960x720, tối thiểu chiếm 60% kích thước cửa sổ hiện tại.
-pub fn compute_glance_rects(window_w: u32, window_h: u32) -> (PaneRect, PaneRect, PaneRect) {
-    let safe_w = window_w.max(320);
-    let safe_h = window_h.max(240);
-
+fn build_glance_card_rects(
+    safe_w: u32,
+    safe_h: u32,
+    card_w: u32,
+    card_h: u32,
+    card_x: i32,
+    card_y: i32,
+) -> (PaneRect, PaneRect, PaneRect) {
     let backdrop = PaneRect {
         x: 0,
         y: 0,
         width: safe_w,
         height: safe_h,
     };
-
-    let card_w = ((safe_w as f32) * 0.8).round() as u32;
-    let card_w = card_w.clamp(320, 960).min(safe_w.saturating_sub(24));
-    let card_h = ((safe_h as f32) * 0.8).round() as u32;
-    let card_h = card_h.clamp(240, 720).min(safe_h.saturating_sub(24));
-
-    let card_x = ((safe_w as i32) - (card_w as i32)) / 2;
-    let card_y = ((safe_h as i32) - (card_h as i32)) / 2;
-
     let header = PaneRect {
         x: card_x,
         y: card_y,
@@ -470,6 +462,60 @@ pub fn compute_glance_rects(window_w: u32, window_h: u32) -> (PaneRect, PaneRect
         height: card_h.saturating_sub(header.height).max(80),
     };
     (backdrop, header, body)
+}
+
+/// Tính 3 vùng cho Zen Glance (Xem Nhanh Nổi): màn nền mờ toàn cửa sổ (backdrop),
+/// thanh tiêu đề thẻ nổi (header) và phần nội dung trang web (body) — thẻ căn giữa,
+/// tối đa 960x720, tối thiểu chiếm 60% kích thước cửa sổ hiện tại.
+pub fn compute_glance_rects(window_w: u32, window_h: u32) -> (PaneRect, PaneRect, PaneRect) {
+    let safe_w = window_w.max(320);
+    let safe_h = window_h.max(240);
+
+    let card_w = ((safe_w as f32) * 0.8).round() as u32;
+    let card_w = card_w.clamp(320, 960).min(safe_w.saturating_sub(24));
+    let card_h = ((safe_h as f32) * 0.8).round() as u32;
+    let card_h = card_h.clamp(240, 720).min(safe_h.saturating_sub(24));
+
+    let card_x = ((safe_w as i32) - (card_w as i32)) / 2;
+    let card_y = ((safe_h as i32) - (card_h as i32)) / 2;
+
+    build_glance_card_rects(safe_w, safe_h, card_w, card_h, card_x, card_y)
+}
+
+/// Tính 3 vùng cho khung Popup Extension theo kích thước thật của extension (vd: Proton Pass
+/// 600x430, uBlock ~360x480), neo gần nơi bấm: góc dưới trái cạnh Sidebar ở Tab Dọc hoặc góc trên
+/// phải dưới thanh tiêu đề ở Tab Ngang.
+pub fn compute_extension_popup_rects(
+    window_w: u32,
+    window_h: u32,
+    preferred_w: u32,
+    preferred_h: u32,
+    anchor_bottom_left: bool,
+    sidebar_w: u32,
+) -> (PaneRect, PaneRect, PaneRect) {
+    let safe_w = window_w.max(320);
+    let safe_h = window_h.max(240);
+
+    let max_w = safe_w.saturating_sub(24).max(300);
+    let max_h = safe_h.saturating_sub(24).max(220);
+    let target_w = if preferred_w > 0 { preferred_w.clamp(320, 760) } else { 412 };
+    let target_body_h = if preferred_h > 0 { preferred_h.clamp(220, 680) } else { 520 };
+    let card_w = target_w.min(max_w);
+    let card_h = (target_body_h + GLANCE_HEADER_HEIGHT).min(max_h);
+
+    let (card_x, card_y) = if anchor_bottom_left {
+        let x_left = (sidebar_w as i32 + 12)
+            .min((safe_w as i32 - card_w as i32 - 12).max(12))
+            .max(12);
+        let y_bottom = (safe_h as i32 - card_h as i32 - 14).max(12);
+        (x_left, y_bottom)
+    } else {
+        let x_right = (safe_w as i32 - card_w as i32 - 18).max(12);
+        let y_top = 46i32.min((safe_h as i32 - card_h as i32 - 12).max(10));
+        (x_right, y_top)
+    };
+
+    build_glance_card_rects(safe_w, safe_h, card_w, card_h, card_x, card_y)
 }
 
 #[cfg(test)]
@@ -580,5 +626,21 @@ mod tests {
         assert_eq!(rects[1].x, 0);
         assert_eq!(rects[1].width, 1000);
         assert!(rects[1].y > rects[0].y);
+    }
+
+    #[test]
+    fn test_extension_popup_rects_top_right_and_bottom_left() {
+        let (bd, hdr, body) = compute_extension_popup_rects(1440, 900, 600, 430, false, 212);
+        assert_eq!(bd.width, 1440);
+        assert_eq!(hdr.width, 600);
+        assert_eq!(hdr.width, body.width);
+        assert_eq!(body.height, 430);
+        assert!(hdr.x > 800);
+        assert_eq!(hdr.y, 46);
+
+        let (_bd2, hdr2, body2) = compute_extension_popup_rects(1440, 900, 600, 430, true, 212);
+        assert_eq!(hdr2.x, 224);
+        assert!(hdr2.y > 400);
+        assert_eq!(body2.height, 430);
     }
 }

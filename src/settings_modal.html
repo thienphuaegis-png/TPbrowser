@@ -731,6 +731,57 @@
     padding-top: 7px;
     border-top: 1px dashed var(--border-subtle);
   }
+  .ext-drop-zone {
+    margin-top: 9px;
+    padding: 12px 14px;
+    border: 1.5px dashed var(--gold-line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--gold-soft) 45%, transparent);
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--text-sub);
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+    cursor: pointer;
+  }
+  .ext-drop-zone.dragover {
+    border-color: var(--gold-bright);
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+  }
+  .ext-perm-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+  .ext-perm-pill {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    background: rgba(255,255,255,0.03);
+  }
+  .ext-compat-warn {
+    margin-top: 5px;
+    font-size: 10.5px;
+    color: #FBBF24;
+    background: rgba(245, 158, 11, 0.10);
+    border: 1px solid rgba(245, 158, 11, 0.28);
+    border-radius: 7px;
+    padding: 4px 8px;
+    line-height: 1.35;
+  }
+  .ext-upd-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #FCD34D;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+  }
 
   .g-profile-card {
     display: flex;
@@ -1479,11 +1530,13 @@
                 <button type="button" class="pill-btn" onclick="sendRust({cmd:'pick_extension_archive'})">+ Chọn file .crx / .zip</button>
                 <button type="button" class="pill-btn" onclick="openStoreUrl('https://chromewebstore.google.com')">Mở Chrome Web Store</button>
                 <button type="button" class="pill-btn" onclick="openStoreUrl('https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home')">Mở Edge Add-ons</button>
+                <button type="button" class="pill-btn" id="btn_check_ext_updates" onclick="sendRust({cmd:'check_extension_updates'})">↻ Kiểm tra cập nhật</button>
               </div>
               <div class="ext-store-row">
                 <input type="text" class="zs-input" id="inp_store_ext_url" placeholder="Dán link Chrome Web Store / Edge Add-ons hoặc Extension ID 32 ký tự..." onkeydown="if(event.key==='Enter'){event.preventDefault();installStoreExtFromInput();}" />
                 <button type="button" class="pill-btn cta" id="btn_install_store_ext" onclick="installStoreExtFromInput()">Tải &amp; Cài</button>
               </div>
+              <div id="ext_drop_zone" class="ext-drop-zone" role="button" tabindex="0" onclick="sendRust({cmd:'pick_extension_archive'})">Kéo thả tệp <b>.crx</b> hoặc <b>.zip</b> vào đây (hoặc bấm để chọn tệp) để cài nhanh</div>
               <div id="ext_status_bar" class="ext-status-bar"></div>
             </div>
 
@@ -1849,7 +1902,10 @@
       ["next_workspace", "Space sau", "Chuyển không gian sau", "Ctrl+Alt+ArrowRight"],
       ["copy_url", "Copy URL", "Sao chép địa chỉ hiện tại", "Ctrl+Shift+C"],
       ["ai_panel", "AI panel", "Mở hoặc thu gọn AI Cowork", "Alt+A"],
-      ["sidebar_collapse", "Thu gọn Sidebar", "Đóng hoặc mở thanh tab", "Alt+S"]
+      ["sidebar_collapse", "Thu gọn Sidebar", "Đóng hoặc mở thanh tab", "Alt+S"],
+      ["screenshot", "Chụp màn hình", "Chụp khung web (Copy + Lưu PNG)", "Ctrl+Shift+S"],
+      ["screenshot_area", "Chụp vùng chọn", "Kéo chọn vùng màn hình cần chụp", "Ctrl+Shift+X"],
+      ["screenshot_full", "Chụp toàn trang", "Chụp toàn bộ trang web dài", "Ctrl+Shift+F"]
     ];
 
     function shortcutLabel(value) { return String(value || "").replace(/\+/g, " + "); }
@@ -2158,6 +2214,10 @@
         installBtn.disabled = !!modalState.extension_busy;
         installBtn.textContent = modalState.extension_busy ? "Đang cài..." : "Tải & Cài";
       }
+      var chkBtn = document.getElementById("btn_check_ext_updates");
+      if (chkBtn) {
+        chkBtn.disabled = !!modalState.extension_busy;
+      }
 
       var list = Array.isArray(modalState.extensions) ? modalState.extensions : [];
       var realExts = list.filter(function (e) { return e && e.id !== "ai_cowork"; });
@@ -2219,12 +2279,25 @@
           ver.textContent = "v" + ext.version;
           titleRow.appendChild(ver);
         }
+        if (ext.manifest_version) {
+          var mv = document.createElement("span");
+          mv.className = "ext-ver";
+          mv.textContent = "MV" + ext.manifest_version;
+          titleRow.appendChild(mv);
+        }
 
         var srcMeta = extSourceLabel(ext.source);
         var pill = document.createElement("span");
         pill.className = "ext-src-pill " + srcMeta.cls;
         pill.textContent = srcMeta.text;
         titleRow.appendChild(pill);
+
+        if (ext.latest_version && ext.latest_version !== ext.version) {
+          var updPill = document.createElement("span");
+          updPill.className = "ext-upd-badge";
+          updPill.textContent = "Có bản v" + ext.latest_version;
+          titleRow.appendChild(updPill);
+        }
         infoWrap.appendChild(titleRow);
 
         var desc = document.createElement("div");
@@ -2233,6 +2306,31 @@
           ? ext.folder_path
           : (ext.desc || (ext.ext_id ? "ID: " + ext.ext_id : "WebView2 Extension"));
         infoWrap.appendChild(desc);
+
+        if (Array.isArray(ext.permissions) && ext.permissions.length) {
+          var permRow = document.createElement("div");
+          permRow.className = "ext-perm-row";
+          ext.permissions.slice(0, 8).forEach(function (p) {
+            var pEl = document.createElement("span");
+            pEl.className = "ext-perm-pill";
+            pEl.textContent = p;
+            permRow.appendChild(pEl);
+          });
+          if (ext.permissions.length > 8) {
+            var moreEl = document.createElement("span");
+            moreEl.className = "ext-perm-pill";
+            moreEl.textContent = "+" + (ext.permissions.length - 8) + " quyền";
+            permRow.appendChild(moreEl);
+          }
+          infoWrap.appendChild(permRow);
+        }
+
+        if (Array.isArray(ext.compat_warnings) && ext.compat_warnings.length) {
+          var warnBox = document.createElement("div");
+          warnBox.className = "ext-compat-warn";
+          warnBox.textContent = "⚠ " + ext.compat_warnings.join(" • ");
+          infoWrap.appendChild(warnBox);
+        }
         left.appendChild(infoWrap);
         top.appendChild(left);
 
@@ -2257,6 +2355,7 @@
           bPop.className = "pill-btn";
           bPop.textContent = "Mở Popup";
           bPop.onclick = function () {
+            requestCloseModal();
             sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "popup" });
           };
           actions.appendChild(bPop);
@@ -2267,9 +2366,20 @@
           bOpt.className = "pill-btn";
           bOpt.textContent = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
           bOpt.onclick = function () {
+            requestCloseModal();
             sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "dashboard" });
           };
           actions.appendChild(bOpt);
+        }
+        if (ext.latest_version && ext.latest_version !== ext.version) {
+          var bUpd = document.createElement("button");
+          bUpd.type = "button";
+          bUpd.className = "pill-btn cta";
+          bUpd.textContent = "Cập nhật v" + ext.latest_version;
+          bUpd.onclick = function () {
+            sendRust({ cmd: "update_extension", id: ext.ext_id || ext.id });
+          };
+          actions.appendChild(bUpd);
         }
         if (ext.source === "unpacked") {
           var bRel = document.createElement("button");
@@ -2324,6 +2434,57 @@
         host.appendChild(card);
       });
     }
+
+    (function initExtensionDropZone() {
+      var dz = document.getElementById("ext_drop_zone");
+      if (!dz) return;
+      ["dragenter", "dragover"].forEach(function (evName) {
+        dz.addEventListener(evName, function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach(function (evName) {
+        dz.addEventListener(evName, function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.remove("dragover");
+        });
+      });
+      dz.addEventListener("drop", function (e) {
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        var f = files[0];
+        var nm = String(f.name || "").toLowerCase();
+        if (!nm.endsWith(".crx") && !nm.endsWith(".zip")) {
+          var st = document.getElementById("ext_status_bar");
+          if (st) {
+            st.textContent = "Chỉ hỗ trợ tệp .crx hoặc .zip.";
+            st.classList.add("show");
+          }
+          return;
+        }
+        if (f.size > 40 * 1024 * 1024) {
+          var st2 = document.getElementById("ext_status_bar");
+          if (st2) {
+            st2.textContent = "Tệp quá lớn (> 40MB), hãy dùng nút Chọn file.";
+            st2.classList.add("show");
+          }
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var raw = String(reader.result || "");
+          var commaIdx = raw.indexOf(",");
+          var b64 = commaIdx >= 0 ? raw.slice(commaIdx + 1) : raw;
+          if (b64) {
+            sendRust({ cmd: "install_extension_archive_bytes", filename: f.name || "extension.crx", data_b64: b64 });
+          }
+        };
+        reader.readAsDataURL(f);
+      });
+    })();
 
     function renderBoostsManager() {
       var host = document.getElementById("boosts_manager_list");

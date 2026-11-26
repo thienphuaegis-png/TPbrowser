@@ -69,6 +69,46 @@
 
   var storeInstallPillEl = null;
   var storeInstallBusy = false;
+  var storeLastExtId = "";
+  if (!Array.isArray(window.__tpInstalledExtensions)) {
+    window.__tpInstalledExtensions = [];
+  }
+
+  function findInstalledStoreExt(extId) {
+    var needle = String(extId || "").toLowerCase();
+    if (!needle) return null;
+    var list = Array.isArray(window.__tpInstalledExtensions) ? window.__tpInstalledExtensions : [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item) continue;
+      var sid = String(item.store_id || "").toLowerCase();
+      var eid = String(item.ext_id || "").toLowerCase();
+      var lid = String(item.id || "").toLowerCase();
+      if (sid === needle || eid === needle || lid === needle) return item;
+    }
+    return null;
+  }
+
+  function styleStorePill(btn, mode) {
+    if (!btn) return;
+    if (mode === "installed") {
+      btn.style.setProperty("border-color", "#10B981", "important");
+      btn.style.setProperty("color", "#A7F3D0", "important");
+      btn.style.setProperty("background", "#0F1E19", "important");
+    } else if (mode === "update") {
+      btn.style.setProperty("border-color", "#F59E0B", "important");
+      btn.style.setProperty("color", "#FEF3C7", "important");
+      btn.style.setProperty("background", "#23190B", "important");
+    } else if (mode === "error") {
+      btn.style.setProperty("border-color", "#EF4444", "important");
+      btn.style.setProperty("color", "#FECACA", "important");
+      btn.style.setProperty("background", "#1F1215", "important");
+    } else {
+      btn.style.setProperty("border-color", "#D97706", "important");
+      btn.style.setProperty("color", "#FDE68A", "important");
+      btn.style.setProperty("background", "#14110C", "important");
+    }
+  }
 
   function detectStoreExtensionDetail(rawUrl) {
     try {
@@ -97,6 +137,7 @@
     if (IS_INTERNAL_HTML_PAGE) return;
     var info = detectStoreExtensionDetail(window.location.href);
     if (!info) {
+      storeLastExtId = "";
       if (storeInstallPillEl && storeInstallPillEl.parentNode) {
         storeInstallPillEl.parentNode.removeChild(storeInstallPillEl);
       }
@@ -104,6 +145,10 @@
       return;
     }
     if (!document.body && !document.documentElement) return;
+    if (storeLastExtId !== info.extId) {
+      storeLastExtId = info.extId;
+      storeInstallBusy = false;
+    }
     if (!storeInstallPillEl || !storeInstallPillEl.isConnected) {
       var btn = domEl("button", {
         type: "button",
@@ -130,31 +175,64 @@
         if (storeInstallBusy) return;
         var cur = detectStoreExtensionDetail(window.location.href);
         if (!cur) return;
+        var installed = findInstalledStoreExt(cur.extId);
+        if (installed && (!installed.latest_version || installed.latest_version === installed.version)) {
+          if (installed.has_popup) {
+            sendRust({ cmd: "open_extension", id: installed.ext_id || installed.id, page: "popup" });
+          } else {
+            sendRust({ cmd: "open_settings_modal", section: "extensions" });
+          }
+          return;
+        }
         storeInstallBusy = true;
-        btn.textContent = "Đang tải & cài vào TPbrowser...";
-        sendRust({ cmd: "install_store_extension", input: cur.url });
+        btn.textContent = installed ? "Đang cập nhật lên v" + installed.latest_version + "..." : "Đang tải & cài vào TPbrowser...";
+        styleStorePill(btn, installed ? "update" : "default");
+        if (installed) {
+          sendRust({ cmd: "update_extension", id: installed.ext_id || installed.id });
+        } else {
+          sendRust({ cmd: "install_store_extension", input: cur.url });
+        }
       });
       (document.body || document.documentElement).appendChild(btn);
       storeInstallPillEl = btn;
-    } else if (!storeInstallBusy) {
+    }
+    if (storeInstallBusy) return;
+    var installed = findInstalledStoreExt(info.extId);
+    if (installed) {
+      var verLabel = installed.version ? " v" + installed.version : "";
+      if (installed.latest_version && installed.latest_version !== installed.version) {
+        storeInstallPillEl.textContent = "↻ Cập nhật v" + installed.latest_version + " (Hiện có" + verLabel + ")";
+        styleStorePill(storeInstallPillEl, "update");
+      } else {
+        storeInstallPillEl.textContent = "✓ Đã cài" + verLabel + (installed.has_popup ? " • Mở" : " • Quản lý");
+        styleStorePill(storeInstallPillEl, "installed");
+      }
+    } else {
       storeInstallPillEl.textContent = "Cài vào TPbrowser (" + info.store + ")";
+      styleStorePill(storeInstallPillEl, "default");
     }
   }
 
+  window.__tpSyncStorePillNow = syncStoreInstallPill;
+
   window.__tpOnExtensionInstallStatus = function (data) {
     if (!data) return;
+    if (Array.isArray(data.extensions)) {
+      window.__tpInstalledExtensions = data.extensions;
+    }
     storeInstallBusy = !!data.busy;
     if (storeInstallPillEl && storeInstallPillEl.isConnected) {
       if (data.busy) {
         storeInstallPillEl.textContent = data.message || "Đang cài vào TPbrowser...";
+        styleStorePill(storeInstallPillEl, "default");
       } else if (data.ok) {
-        storeInstallPillEl.textContent = data.message || "Đã cài vào TPbrowser";
-        storeInstallPillEl.style.setProperty("border-color", "#10B981", "important");
-        storeInstallPillEl.style.setProperty("color", "#A7F3D0", "important");
+        syncStoreInstallPill();
+        if (data.message && storeInstallPillEl) {
+          storeInstallPillEl.title = data.message;
+        }
       } else {
         storeInstallPillEl.textContent = (data.message || "Lỗi cài đặt") + " (Thử lại)";
-        storeInstallPillEl.style.setProperty("border-color", "#EF4444", "important");
-        storeInstallPillEl.style.setProperty("color", "#FECACA", "important");
+        styleStorePill(storeInstallPillEl, "error");
       }
     }
   };
@@ -477,6 +555,25 @@
           e.preventDefault();
           e.stopImmediatePropagation();
           sendRust({ cmd: "copy_active_url" });
+          return;
+        } else if (code === "KeyS" && e.shiftKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          sendRust({ cmd: "capture_screenshot", mode: "viewport", copy_clipboard: true, save_file: true });
+          return;
+        } else if (code === "KeyX" && e.shiftKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.__tpStartAreaScreenshot === "function") {
+            window.__tpStartAreaScreenshot();
+          } else {
+            sendRust({ cmd: "start_area_screenshot" });
+          }
+          return;
+        } else if (code === "KeyF" && e.shiftKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true });
           return;
         } else if (code === "KeyK" && !e.shiftKey) {
           e.preventDefault();
@@ -1426,7 +1523,761 @@
         t.textContent = String(msg || "");
         t.style.display = "block";
         if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { t.style.display = "none"; }, 1800);
+        toastTimer = setTimeout(function () { t.style.display = "none"; }, 2400);
+      };
+
+      // ===== Bộ Chụp Màn Hình Toàn Diện (8-Handle Area + Preview + Annotation Canvas, Trusted Types safe) =====
+      function b64ToPngBitmap(b64) {
+        var bin = atob(String(b64 || ""));
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      }
+
+      var areaActive = false;
+      var areaAdjusting = false;
+      var areaDragMode = ""; // "draw" | "move" | "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w"
+      var areaStartX = 0;
+      var areaStartY = 0;
+      var areaOrigRect = { x: 0, y: 0, w: 0, h: 0 };
+      var areaRect = { x: 0, y: 0, w: 0, h: 0 };
+
+      var areaBoxEl = domEl("div", {
+        style: "position:fixed !important; display:none !important; border:2px solid #E2BE68 !important; background:rgba(226,190,104,0.08) !important; box-shadow:0 0 0 9999px rgba(8,9,12,0.46) !important; pointer-events:auto !important; cursor:move !important; box-sizing:border-box !important; z-index:2147483647 !important;"
+      });
+      var HANDLE_DEFS = [
+        { k: "nw", s: "top:-5px !important;left:-5px !important;cursor:nwse-resize !important;" },
+        { k: "n", s: "top:-5px !important;left:50% !important;margin-left:-5px !important;cursor:ns-resize !important;" },
+        { k: "ne", s: "top:-5px !important;right:-5px !important;cursor:nesw-resize !important;" },
+        { k: "e", s: "top:50% !important;right:-5px !important;margin-top:-5px !important;cursor:ew-resize !important;" },
+        { k: "se", s: "bottom:-5px !important;right:-5px !important;cursor:nwse-resize !important;" },
+        { k: "s", s: "bottom:-5px !important;left:50% !important;margin-left:-5px !important;cursor:ns-resize !important;" },
+        { k: "sw", s: "bottom:-5px !important;left:-5px !important;cursor:nesw-resize !important;" },
+        { k: "w", s: "top:50% !important;left:-5px !important;margin-top:-5px !important;cursor:ew-resize !important;" }
+      ];
+      var areaHandles = {};
+      for (var hi = 0; hi < HANDLE_DEFS.length; hi++) {
+        (function (hd) {
+          var hEl = domEl("div", {
+            "data-tp-handle": hd.k,
+            style: "position:absolute !important; width:10px !important; height:10px !important; border-radius:3px !important; background:#E2BE68 !important; border:1.5px solid #111318 !important; display:none !important; box-shadow:0 1px 4px rgba(0,0,0,0.55) !important; " + hd.s
+          });
+          areaHandles[hd.k] = hEl;
+          areaBoxEl.appendChild(hEl);
+        })(HANDLE_DEFS[hi]);
+      }
+
+      var areaBadgeEl = domEl("div", {
+        style: "position:fixed !important; top:14px !important; left:50% !important; transform:translateX(-50%) !important; background:rgba(17,19,24,0.96) !important; color:#E2BE68 !important; border:1.5px solid #E2BE68 !important; border-radius:999px !important; padding:6px 14px !important; font:600 12px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important; pointer-events:none !important; box-shadow:0 12px 32px rgba(0,0,0,0.65) !important; z-index:2147483647 !important;"
+      });
+
+      function makeBarBtn(label, primary) {
+        return domEl("button", {
+          type: "button",
+          style: (primary
+            ? "border:none !important;background:linear-gradient(135deg,#E2BE68 0%,#B88628 100%) !important;color:#111318 !important;font-weight:800 !important;"
+            : "border:1px solid rgba(226,190,104,0.28) !important;background:rgba(255,255,255,0.06) !important;color:#F5F2EB !important;font-weight:600 !important;") +
+            "border-radius:8px !important;padding:5px 9px !important;font-size:11.5px !important;cursor:pointer !important;white-space:nowrap !important;line-height:1.25 !important;",
+          text: label
+        });
+      }
+
+      var tbConfirmBtn = makeBarBtn("✓ Copy & Lưu", true);
+      var tbCopyBtn = makeBarBtn("📋 Copy", false);
+      var tbSaveBtn = makeBarBtn("💾 Lưu PNG", false);
+      var tbEditBtn = makeBarBtn("✏️ Chú thích", false);
+      var tbAiBtn = makeBarBtn("✦ Hỏi AI", false);
+      var tbCancelBtn = makeBarBtn("✕", false);
+      var areaToolbarEl = domEl("div", {
+        id: "__tp_area_toolbar",
+        style: "position:fixed !important; display:none !important; align-items:center !important; gap:5px !important; padding:6px !important; border-radius:11px !important; background:rgba(17,19,24,0.96) !important; border:1.5px solid #E2BE68 !important; box-shadow:0 14px 36px rgba(0,0,0,0.7) !important; z-index:2147483647 !important; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important;"
+      }, [tbConfirmBtn, tbCopyBtn, tbSaveBtn, tbEditBtn, tbAiBtn, tbCancelBtn]);
+
+      var areaOverlayEl = domEl("div", {
+        id: "__tp_area_shot_overlay",
+        style: "position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; z-index:2147483647 !important; display:none !important; cursor:crosshair !important; background:rgba(8,9,12,0.22) !important; user-select:none !important; touch-action:none !important; pointer-events:auto !important;"
+      }, [areaBoxEl, areaBadgeEl, areaToolbarEl]);
+      root.appendChild(areaOverlayEl);
+
+      function setHandlesVisible(show) {
+        for (var k in areaHandles) {
+          if (Object.prototype.hasOwnProperty.call(areaHandles, k)) {
+            areaHandles[k].style.setProperty("display", show ? "block" : "none", "important");
+          }
+        }
+      }
+
+      function positionAreaToolbar() {
+        if (!areaAdjusting) {
+          areaToolbarEl.style.setProperty("display", "none", "important");
+          return;
+        }
+        areaToolbarEl.style.setProperty("display", "flex", "important");
+        var tw = areaToolbarEl.offsetWidth || 390;
+        var th = areaToolbarEl.offsetHeight || 38;
+        var left = Math.max(8, Math.min(areaRect.x, window.innerWidth - tw - 8));
+        var top = areaRect.y + areaRect.h + 10;
+        if (top + th > window.innerHeight - 8) {
+          top = Math.max(8, areaRect.y - th - 10);
+        }
+        areaToolbarEl.style.setProperty("left", left + "px", "important");
+        areaToolbarEl.style.setProperty("top", top + "px", "important");
+      }
+
+      function applyAreaRect(x, y, w, h) {
+        x = Math.max(0, Math.min(x, window.innerWidth - 4));
+        y = Math.max(0, Math.min(y, window.innerHeight - 4));
+        w = Math.max(4, Math.min(w, window.innerWidth - x));
+        h = Math.max(4, Math.min(h, window.innerHeight - y));
+        areaRect = { x: x, y: y, w: w, h: h };
+        areaBoxEl.style.setProperty("left", x + "px", "important");
+        areaBoxEl.style.setProperty("top", y + "px", "important");
+        areaBoxEl.style.setProperty("width", w + "px", "important");
+        areaBoxEl.style.setProperty("height", h + "px", "important");
+        areaBoxEl.style.setProperty("display", "block", "important");
+        areaBadgeEl.textContent = "✂ " + Math.round(w) + " × " + Math.round(h) + " px" + (areaAdjusting ? " • Kéo góc để chỉnh • Enter xác nhận" : "");
+        if (areaAdjusting) positionAreaToolbar();
+      }
+
+      function cancelAreaScreenshot() {
+        areaActive = false;
+        areaAdjusting = false;
+        areaDragMode = "";
+        setHandlesVisible(false);
+        areaToolbarEl.style.setProperty("display", "none", "important");
+        areaBoxEl.style.setProperty("display", "none", "important");
+        areaOverlayEl.style.setProperty("display", "none", "important");
+      }
+
+      function commitAreaCapture(opts) {
+        var r = { x: areaRect.x, y: areaRect.y, w: areaRect.w, h: areaRect.h };
+        cancelAreaScreenshot();
+        if (r.w < 4 || r.h < 4) {
+          if (window.__tpShowToast) window.__tpShowToast("Vùng chọn quá nhỏ");
+          return;
+        }
+        var dpr = window.devicePixelRatio || 1;
+        var payload = {
+          cmd: "capture_screenshot",
+          mode: "area",
+          copy_clipboard: opts.copy !== false,
+          save_file: opts.save !== false,
+          open_editor: !!opts.openEditor,
+          ask_ai: !!opts.askAi,
+          area: {
+            x: Math.round(r.x * dpr),
+            y: Math.round(r.y * dpr),
+            width: Math.round(r.w * dpr),
+            height: Math.round(r.h * dpr)
+          }
+        };
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            sendRust(payload);
+          });
+        });
+      }
+
+      tbConfirmBtn.addEventListener("click", function (ev) { ev.stopPropagation(); commitAreaCapture({ copy: true, save: true }); });
+      tbCopyBtn.addEventListener("click", function (ev) { ev.stopPropagation(); commitAreaCapture({ copy: true, save: false }); });
+      tbSaveBtn.addEventListener("click", function (ev) { ev.stopPropagation(); commitAreaCapture({ copy: false, save: true }); });
+      tbEditBtn.addEventListener("click", function (ev) { ev.stopPropagation(); commitAreaCapture({ copy: false, save: false, openEditor: true }); });
+      tbAiBtn.addEventListener("click", function (ev) { ev.stopPropagation(); commitAreaCapture({ copy: false, save: false, askAi: true }); });
+      tbCancelBtn.addEventListener("click", function (ev) { ev.stopPropagation(); cancelAreaScreenshot(); });
+      areaBoxEl.addEventListener("dblclick", function (ev) {
+        if (!areaActive || !areaAdjusting) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        commitAreaCapture({ copy: true, save: true });
+      });
+
+      function onAreaStart(ev) {
+        if (!areaActive || ev.button !== 0) return;
+        if (ev.target && areaToolbarEl.contains(ev.target)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        areaStartX = ev.clientX;
+        areaStartY = ev.clientY;
+        var handleKind = ev.target && ev.target.getAttribute ? ev.target.getAttribute("data-tp-handle") : "";
+        if (areaAdjusting && handleKind) {
+          areaDragMode = handleKind;
+          areaOrigRect = { x: areaRect.x, y: areaRect.y, w: areaRect.w, h: areaRect.h };
+        } else if (areaAdjusting && (ev.target === areaBoxEl || areaBoxEl.contains(ev.target))) {
+          areaDragMode = "move";
+          areaOrigRect = { x: areaRect.x, y: areaRect.y, w: areaRect.w, h: areaRect.h };
+        } else {
+          areaAdjusting = false;
+          setHandlesVisible(false);
+          areaToolbarEl.style.setProperty("display", "none", "important");
+          areaDragMode = "draw";
+          applyAreaRect(ev.clientX, ev.clientY, 4, 4);
+        }
+        if (ev.pointerId != null && areaOverlayEl.setPointerCapture) {
+          try { areaOverlayEl.setPointerCapture(ev.pointerId); } catch (_) {}
+        }
+      }
+
+      function onAreaMove(ev) {
+        if (!areaActive || !areaDragMode) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        var dx = ev.clientX - areaStartX;
+        var dy = ev.clientY - areaStartY;
+        if (areaDragMode === "draw") {
+          var nx = Math.min(areaStartX, ev.clientX);
+          var ny = Math.min(areaStartY, ev.clientY);
+          var nw = Math.abs(dx);
+          var nh = Math.abs(dy);
+          applyAreaRect(nx, ny, nw, nh);
+          return;
+        }
+        if (areaDragMode === "move") {
+          var mx = Math.max(0, Math.min(areaOrigRect.x + dx, window.innerWidth - areaOrigRect.w));
+          var my = Math.max(0, Math.min(areaOrigRect.y + dy, window.innerHeight - areaOrigRect.h));
+          applyAreaRect(mx, my, areaOrigRect.w, areaOrigRect.h);
+          return;
+        }
+        var l = areaOrigRect.x;
+        var t = areaOrigRect.y;
+        var r = areaOrigRect.x + areaOrigRect.w;
+        var b = areaOrigRect.y + areaOrigRect.h;
+        if (areaDragMode.indexOf("w") !== -1) l = Math.min(r - 12, Math.max(0, areaOrigRect.x + dx));
+        if (areaDragMode.indexOf("e") !== -1) r = Math.max(l + 12, Math.min(window.innerWidth, areaOrigRect.x + areaOrigRect.w + dx));
+        if (areaDragMode.indexOf("n") !== -1) t = Math.min(b - 12, Math.max(0, areaOrigRect.y + dy));
+        if (areaDragMode.indexOf("s") !== -1) b = Math.max(t + 12, Math.min(window.innerHeight, areaOrigRect.y + areaOrigRect.h + dy));
+        applyAreaRect(l, t, r - l, b - t);
+      }
+
+      function onAreaEnd(ev) {
+        if (!areaActive || !areaDragMode) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (ev.pointerId != null && areaOverlayEl.releasePointerCapture) {
+          try { areaOverlayEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+        }
+        var finishedMode = areaDragMode;
+        areaDragMode = "";
+        if (finishedMode === "draw" && (areaRect.w < 8 || areaRect.h < 8)) {
+          areaBoxEl.style.setProperty("display", "none", "important");
+          areaBadgeEl.textContent = "✂ Kéo giữ chuột để vẽ vùng chọn • Esc để hủy";
+          return;
+        }
+        areaAdjusting = true;
+        setHandlesVisible(true);
+        applyAreaRect(areaRect.x, areaRect.y, areaRect.w, areaRect.h);
+      }
+
+      function blockWhileAreaActive(ev) {
+        if (!areaActive) return;
+        if (ev.target && areaToolbarEl.contains(ev.target)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+      }
+
+      window.addEventListener("pointerdown", onAreaStart, true);
+      window.addEventListener("pointermove", onAreaMove, true);
+      window.addEventListener("pointerup", onAreaEnd, true);
+      window.addEventListener("pointercancel", function (ev) {
+        if (!areaActive) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        areaDragMode = "";
+      }, true);
+      window.addEventListener("mousedown", function (ev) {
+        if (!areaActive) return;
+        if (ev.target && areaToolbarEl.contains(ev.target)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (!areaDragMode && ev.button === 0) onAreaStart(ev);
+      }, true);
+      window.addEventListener("mousemove", function (ev) {
+        if (!areaActive || !areaDragMode) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        onAreaMove(ev);
+      }, true);
+      window.addEventListener("mouseup", function (ev) {
+        if (!areaActive || !areaDragMode) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        onAreaEnd(ev);
+      }, true);
+      window.addEventListener("dragstart", blockWhileAreaActive, true);
+      window.addEventListener("selectstart", blockWhileAreaActive, true);
+
+      window.addEventListener("keydown", function (ev) {
+        if (!areaActive) return;
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          cancelAreaScreenshot();
+          if (window.__tpShowToast) window.__tpShowToast("Đã hủy chụp vùng chọn");
+        } else if (ev.key === "Enter" && areaAdjusting) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          commitAreaCapture({ copy: true, save: true });
+        }
+      }, true);
+
+      window.__tpStartAreaScreenshot = function () {
+        mountTpBubbleUi();
+        closeWebContextMenu();
+        if (!areaOverlayEl.isConnected) {
+          var liveRoot = document.getElementById("__tp_bubble_root") || document.body || document.documentElement;
+          if (liveRoot) liveRoot.appendChild(areaOverlayEl);
+        }
+        areaActive = true;
+        areaAdjusting = false;
+        areaDragMode = "";
+        setHandlesVisible(false);
+        areaToolbarEl.style.setProperty("display", "none", "important");
+        areaBoxEl.style.setProperty("display", "none", "important");
+        areaBadgeEl.textContent = "✂ Kéo để chọn vùng chụp • Esc để hủy";
+        areaOverlayEl.style.setProperty("display", "block", "important");
+      };
+
+      // ===== Post-Capture Preview Card =====
+      var lastCapturedMeta = { path: "", b64: "", width: 0, height: 0 };
+      var previewTimer = null;
+      var previewCanvas = domEl("canvas", {
+        style: "width:100% !important; max-height:148px !important; border-radius:8px !important; border:1px solid rgba(226,190,104,0.28) !important; background:#0B0C0E !important; display:block !important; object-fit:contain !important;"
+      });
+      var previewMsgEl = domEl("div", {
+        style: "font-size:12px !important; font-weight:700 !important; color:#E2BE68 !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;"
+      });
+      var previewDimEl = domEl("div", {
+        style: "font-size:10.5px !important; color:rgba(245,242,235,0.68) !important; font-variant-numeric:tabular-nums !important;"
+      });
+      var pvOpenBtn = makeBarBtn("🖼 Mở ảnh", false);
+      var pvFolderBtn = makeBarBtn("📁 Thư mục", false);
+      var pvEditBtn = makeBarBtn("✏️ Chú thích", true);
+      var pvAiBtn = makeBarBtn("✦ Hỏi AI", false);
+      var pvCloseBtn = makeBarBtn("✕", false);
+      var previewCardEl = domEl("div", {
+        id: "__tp_shot_preview",
+        style: "position:fixed !important; left:16px !important; bottom:16px !important; width:292px !important; z-index:2147483647 !important; display:none !important; flex-direction:column !important; gap:8px !important; padding:10px !important; border-radius:14px !important; background:rgba(17,19,24,0.96) !important; color:#F5F2EB !important; border:1.5px solid #E2BE68 !important; box-shadow:0 18px 46px rgba(0,0,0,0.72) !important; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important;"
+      }, [
+        domEl("div", { style: "display:flex !important; justify-content:space-between !important; align-items:center !important; gap:8px !important;" }, [
+          domEl("div", { style: "min-width:0 !important; flex:1 !important;" }, [previewMsgEl, previewDimEl]),
+          pvCloseBtn
+        ]),
+        previewCanvas,
+        domEl("div", { style: "display:flex !important; flex-wrap:wrap !important; gap:5px !important;" }, [pvEditBtn, pvOpenBtn, pvFolderBtn, pvAiBtn])
+      ]);
+      root.appendChild(previewCardEl);
+
+      function hidePreviewCard() {
+        if (previewTimer) clearTimeout(previewTimer);
+        previewCardEl.style.setProperty("display", "none", "important");
+      }
+      function armPreviewTimer() {
+        if (previewTimer) clearTimeout(previewTimer);
+        previewTimer = setTimeout(hidePreviewCard, 6500);
+      }
+      previewCardEl.addEventListener("mouseenter", function () { if (previewTimer) clearTimeout(previewTimer); });
+      previewCardEl.addEventListener("mouseleave", armPreviewTimer);
+      pvCloseBtn.addEventListener("click", hidePreviewCard);
+      pvOpenBtn.addEventListener("click", function () { sendRust({ cmd: "open_screenshot_file", path: lastCapturedMeta.path || "" }); });
+      pvFolderBtn.addEventListener("click", function () { sendRust({ cmd: "open_screenshots_folder", path: lastCapturedMeta.path || "" }); });
+      pvEditBtn.addEventListener("click", function () {
+        if (!lastCapturedMeta.b64) {
+          if (window.__tpShowToast) window.__tpShowToast("Ảnh quá lớn để mở trong trình chú thích nhanh");
+          return;
+        }
+        hidePreviewCard();
+        if (window.__tpOpenScreenshotEditor) window.__tpOpenScreenshotEditor(lastCapturedMeta);
+      });
+      pvAiBtn.addEventListener("click", function () {
+        if (!lastCapturedMeta.b64) {
+          if (window.__tpShowToast) window.__tpShowToast("Ảnh quá lớn để gửi trực tiếp cho AI");
+          return;
+        }
+        hidePreviewCard();
+        sendRust({ cmd: "ask_ai_with_screenshot", image_b64: lastCapturedMeta.b64, prompt: "Phân tích và tóm tắt nội dung trong ảnh chụp màn hình này giúp anh." });
+      });
+
+      window.__tpOnScreenshotCaptured = function (info) {
+        mountTpBubbleUi();
+        if (!info || !info.ok) {
+          if (window.__tpShowToast) window.__tpShowToast((info && info.message) || "Chụp ảnh thất bại");
+          return;
+        }
+        lastCapturedMeta = {
+          path: info.path || "",
+          b64: info.b64 || "",
+          width: info.width || 0,
+          height: info.height || 0
+        };
+        if (!previewCardEl.isConnected) {
+          var lr = document.getElementById("__tp_bubble_root") || document.body || document.documentElement;
+          if (lr) lr.appendChild(previewCardEl);
+        }
+        previewMsgEl.textContent = info.message || "📸 Đã chụp màn hình";
+        previewDimEl.textContent = (info.width && info.height ? (info.width + " × " + info.height + " px") : "") + (info.copied ? " • Sẵn sàng Ctrl+V" : "");
+        pvOpenBtn.style.setProperty("display", info.path ? "inline-flex" : "none", "important");
+        pvFolderBtn.style.setProperty("display", info.path ? "inline-flex" : "none", "important");
+        pvEditBtn.style.setProperty("display", info.b64 ? "inline-flex" : "none", "important");
+        pvAiBtn.style.setProperty("display", info.b64 ? "inline-flex" : "none", "important");
+        previewCardEl.style.setProperty("display", "flex", "important");
+        if (info.b64) {
+          previewCanvas.style.setProperty("display", "block", "important");
+          b64ToPngBitmap(info.b64).then(function (bmp) {
+            var tw = 272;
+            var th = Math.max(48, Math.min(148, Math.round(tw * bmp.height / Math.max(1, bmp.width))));
+            previewCanvas.width = tw;
+            previewCanvas.height = th;
+            var ctx = previewCanvas.getContext("2d");
+            if (ctx) {
+              ctx.clearRect(0, 0, tw, th);
+              ctx.drawImage(bmp, 0, 0, tw, th);
+            }
+            if (bmp.close) bmp.close();
+          }).catch(function () {
+            previewCanvas.style.setProperty("display", "none", "important");
+          });
+        } else {
+          previewCanvas.style.setProperty("display", "none", "important");
+        }
+        armPreviewTimer();
+      };
+
+      // ===== Trình Chỉnh Sửa & Chú Thích Ảnh (Annotation Canvas Editor) =====
+      var annotTool = "pen";
+      var annotColor = "#EF4444";
+      var annotSize = 4;
+      var annotUndoStack = [];
+      var annotDrawing = false;
+      var annotStartX = 0;
+      var annotStartY = 0;
+      var annotSnapshot = null;
+      var annotTextInp = null;
+
+      var annotCanvas = domEl("canvas", {
+        style: "max-width:100% !important; max-height:calc(88vh - 86px) !important; border-radius:8px !important; box-shadow:0 12px 36px rgba(0,0,0,0.65) !important; cursor:crosshair !important; background:#0B0C0E !important; display:block !important;"
+      });
+      var annotStage = domEl("div", {
+        style: "position:relative !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:auto !important; flex:1 !important; padding:12px !important;"
+      }, [annotCanvas]);
+
+      var toolBtns = {};
+      var TOOL_LIST = [
+        ["pen", "✏️ Bút"],
+        ["arrow", "➔ Mũi tên"],
+        ["rect", "▢ Khung"],
+        ["blur", "▒ Che mờ"],
+        ["text", "T Chữ"]
+      ];
+      var toolGroup = domEl("div", { style: "display:flex !important; gap:4px !important; align-items:center !important;" });
+      for (var ti = 0; ti < TOOL_LIST.length; ti++) {
+        (function (id, lbl) {
+          var b = makeBarBtn(lbl, id === annotTool);
+          b.addEventListener("click", function () {
+            annotTool = id;
+            for (var k in toolBtns) {
+              if (Object.prototype.hasOwnProperty.call(toolBtns, k)) {
+                var act = k === annotTool;
+                toolBtns[k].style.setProperty("background", act ? "linear-gradient(135deg,#E2BE68 0%,#B88628 100%)" : "rgba(255,255,255,0.06)", "important");
+                toolBtns[k].style.setProperty("color", act ? "#111318" : "#F5F2EB", "important");
+                toolBtns[k].style.setProperty("border", act ? "none" : "1px solid rgba(226,190,104,0.28)", "important");
+              }
+            }
+          });
+          toolBtns[id] = b;
+          toolGroup.appendChild(b);
+        })(TOOL_LIST[ti][0], TOOL_LIST[ti][1]);
+      }
+
+      var COLOR_LIST = ["#EF4444", "#E2BE68", "#22C55E", "#3B82F6", "#FFFFFF", "#111318"];
+      var colorDots = {};
+      var colorGroup = domEl("div", { style: "display:flex !important; gap:5px !important; align-items:center !important; padding:0 6px !important;" });
+      for (var ci = 0; ci < COLOR_LIST.length; ci++) {
+        (function (hex) {
+          var dot = domEl("button", {
+            type: "button",
+            title: hex,
+            style: "width:18px !important; height:18px !important; border-radius:50% !important; background:" + hex + " !important; border:2px solid " + (hex === annotColor ? "#E2BE68" : "rgba(255,255,255,0.25)") + " !important; cursor:pointer !important; padding:0 !important;"
+          });
+          dot.addEventListener("click", function () {
+            annotColor = hex;
+            for (var k in colorDots) {
+              if (Object.prototype.hasOwnProperty.call(colorDots, k)) {
+                colorDots[k].style.setProperty("border-color", k === annotColor ? "#E2BE68" : "rgba(255,255,255,0.25)", "important");
+              }
+            }
+          });
+          colorDots[hex] = dot;
+          colorGroup.appendChild(dot);
+        })(COLOR_LIST[ci]);
+      }
+
+      var sizeBtn = makeBarBtn("Nét: 4px", false);
+      sizeBtn.addEventListener("click", function () {
+        annotSize = annotSize === 2 ? 4 : (annotSize === 4 ? 8 : 2);
+        sizeBtn.textContent = "Nét: " + annotSize + "px";
+      });
+      var undoBtn = makeBarBtn("↶ Hoàn tác", false);
+      var edAiBtn = makeBarBtn("✦ Hỏi AI", false);
+      var edCopyBtn = makeBarBtn("📋 Copy", false);
+      var edSaveBtn = makeBarBtn("💾 Lưu PNG", false);
+      var edDoneBtn = makeBarBtn("✓ Copy & Lưu", true);
+      var edCloseBtn = makeBarBtn("✕ Đóng", false);
+
+      var annotToolbar = domEl("div", {
+        style: "display:flex !important; flex-wrap:wrap !important; align-items:center !important; justify-content:space-between !important; gap:8px !important; padding:10px 14px !important; border-bottom:1px solid rgba(226,190,104,0.25) !important; background:#141720 !important;"
+      }, [
+        domEl("div", { style: "display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:6px !important;" }, [toolGroup, colorGroup, sizeBtn, undoBtn]),
+        domEl("div", { style: "display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:6px !important;" }, [edAiBtn, edCopyBtn, edSaveBtn, edDoneBtn, edCloseBtn])
+      ]);
+
+      var annotModal = domEl("div", {
+        id: "__tp_annot_modal",
+        style: "position:fixed !important; inset:0 !important; z-index:2147483647 !important; display:none !important; flex-direction:column !important; background:rgba(8,9,12,0.88) !important; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important;"
+      }, [annotToolbar, annotStage]);
+      root.appendChild(annotModal);
+
+      function removeAnnotTextInput() {
+        if (annotTextInp && annotTextInp.parentNode) annotTextInp.parentNode.removeChild(annotTextInp);
+        annotTextInp = null;
+      }
+
+      function closeAnnotModal() {
+        removeAnnotTextInput();
+        annotDrawing = false;
+        annotModal.style.setProperty("display", "none", "important");
+      }
+
+      function pushAnnotUndo() {
+        var ctx = annotCanvas.getContext("2d");
+        if (!ctx) return;
+        annotUndoStack.push(ctx.getImageData(0, 0, annotCanvas.width, annotCanvas.height));
+        if (annotUndoStack.length > 20) annotUndoStack.shift();
+      }
+
+      function canvasCoords(ev) {
+        var rect = annotCanvas.getBoundingClientRect();
+        var sx = annotCanvas.width / Math.max(1, rect.width);
+        var sy = annotCanvas.height / Math.max(1, rect.height);
+        return {
+          x: Math.max(0, Math.min(annotCanvas.width, (ev.clientX - rect.left) * sx)),
+          y: Math.max(0, Math.min(annotCanvas.height, (ev.clientY - rect.top) * sy))
+        };
+      }
+
+      function drawArrow(ctx, x1, y1, x2, y2, lw, color) {
+        var head = Math.max(12, lw * 3.5);
+        var angle = Math.atan2(y2 - y1, x2 - x1);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lw;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function pixelateRect(ctx, x, y, w, h, blockSize) {
+        var rx = Math.max(0, Math.floor(Math.min(x, x + w)));
+        var ry = Math.max(0, Math.floor(Math.min(y, y + h)));
+        var rw = Math.min(annotCanvas.width - rx, Math.ceil(Math.abs(w)));
+        var rh = Math.min(annotCanvas.height - ry, Math.ceil(Math.abs(h)));
+        if (rw < 4 || rh < 4) return;
+        var img = ctx.getImageData(rx, ry, rw, rh);
+        var d = img.data;
+        var step = Math.max(8, blockSize || 12);
+        for (var py = 0; py < rh; py += step) {
+          for (var px = 0; px < rw; px += step) {
+            var idx = (Math.min(rh - 1, py + (step >> 1)) * rw + Math.min(rw - 1, px + (step >> 1))) * 4;
+            var r = d[idx], g = d[idx + 1], b = d[idx + 2], a = d[idx + 3];
+            for (var yy = py; yy < Math.min(rh, py + step); yy++) {
+              for (var xx = px; xx < Math.min(rw, px + step); xx++) {
+                var p = (yy * rw + xx) * 4;
+                d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = a;
+              }
+            }
+          }
+        }
+        ctx.putImageData(img, rx, ry);
+      }
+
+      annotCanvas.addEventListener("pointerdown", function (ev) {
+        if (ev.button !== 0 || annotModal.style.display !== "flex") return;
+        var ctx = annotCanvas.getContext("2d");
+        if (!ctx) return;
+        var pt = canvasCoords(ev);
+        if (annotTool === "text") {
+          removeAnnotTextInput();
+          var inp = domEl("input", {
+            type: "text",
+            placeholder: "Nhập chữ rồi Enter...",
+            style: "position:fixed !important; left:" + ev.clientX + "px !important; top:" + ev.clientY + "px !important; z-index:2147483647 !important; background:rgba(17,19,24,0.94) !important; color:" + annotColor + " !important; border:1.5px solid #E2BE68 !important; border-radius:6px !important; padding:4px 8px !important; font:700 " + (14 + annotSize * 2) + "px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif !important; outline:none !important; user-select:text !important; min-width:160px !important;"
+          });
+          annotTextInp = inp;
+          annotStage.appendChild(inp);
+          inp.focus();
+          inp.addEventListener("keydown", function (ke) {
+            if (ke.key === "Enter") {
+              ke.preventDefault();
+              var txt = inp.value.trim();
+              removeAnnotTextInput();
+              if (txt) {
+                pushAnnotUndo();
+                ctx.save();
+                ctx.font = "700 " + (18 + annotSize * 3) + "px 'Segoe UI', sans-serif";
+                ctx.fillStyle = annotColor;
+                ctx.shadowColor = "rgba(0,0,0,0.65)";
+                ctx.shadowBlur = 4;
+                ctx.fillText(txt, pt.x, pt.y);
+                ctx.restore();
+              }
+            } else if (ke.key === "Escape") {
+              ke.preventDefault();
+              removeAnnotTextInput();
+            }
+          });
+          return;
+        }
+        pushAnnotUndo();
+        annotDrawing = true;
+        annotStartX = pt.x;
+        annotStartY = pt.y;
+        annotSnapshot = ctx.getImageData(0, 0, annotCanvas.width, annotCanvas.height);
+        if (annotTool === "pen") {
+          ctx.save();
+          ctx.strokeStyle = annotColor;
+          ctx.lineWidth = annotSize;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (annotCanvas.setPointerCapture) {
+          try { annotCanvas.setPointerCapture(ev.pointerId); } catch (_) {}
+        }
+      });
+
+      annotCanvas.addEventListener("pointermove", function (ev) {
+        if (!annotDrawing) return;
+        var ctx = annotCanvas.getContext("2d");
+        if (!ctx) return;
+        var pt = canvasCoords(ev);
+        if (annotTool === "pen") {
+          ctx.save();
+          ctx.strokeStyle = annotColor;
+          ctx.lineWidth = annotSize;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+        if (annotSnapshot) ctx.putImageData(annotSnapshot, 0, 0);
+        if (annotTool === "arrow") {
+          drawArrow(ctx, annotStartX, annotStartY, pt.x, pt.y, annotSize, annotColor);
+        } else if (annotTool === "rect") {
+          ctx.save();
+          ctx.strokeStyle = annotColor;
+          ctx.lineWidth = annotSize;
+          ctx.strokeRect(annotStartX, annotStartY, pt.x - annotStartX, pt.y - annotStartY);
+          ctx.restore();
+        } else if (annotTool === "blur") {
+          pixelateRect(ctx, annotStartX, annotStartY, pt.x - annotStartX, pt.y - annotStartY, 10 + annotSize);
+          ctx.save();
+          ctx.strokeStyle = "rgba(226,190,104,0.85)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(annotStartX, annotStartY, pt.x - annotStartX, pt.y - annotStartY);
+          ctx.restore();
+        }
+      });
+
+      annotCanvas.addEventListener("pointerup", function (ev) {
+        if (!annotDrawing) return;
+        annotDrawing = false;
+        if (annotTool === "blur" && annotSnapshot) {
+          var ctx = annotCanvas.getContext("2d");
+          var pt = canvasCoords(ev);
+          if (ctx) {
+            ctx.putImageData(annotSnapshot, 0, 0);
+            pixelateRect(ctx, annotStartX, annotStartY, pt.x - annotStartX, pt.y - annotStartY, 10 + annotSize);
+          }
+        }
+        annotSnapshot = null;
+      });
+
+      undoBtn.addEventListener("click", function () {
+        if (!annotUndoStack.length) return;
+        var prev = annotUndoStack.pop();
+        var ctx = annotCanvas.getContext("2d");
+        if (ctx && prev) ctx.putImageData(prev, 0, 0);
+      });
+
+      function exportAnnotated(opts) {
+        var dataUrl = annotCanvas.toDataURL("image/png");
+        closeAnnotModal();
+        sendRust({
+          cmd: "save_annotated_screenshot",
+          data_url: dataUrl,
+          copy_clipboard: opts.copy !== false,
+          save_file: opts.save !== false,
+          ask_ai: !!opts.askAi
+        });
+      }
+      edDoneBtn.addEventListener("click", function () { exportAnnotated({ copy: true, save: true }); });
+      edCopyBtn.addEventListener("click", function () { exportAnnotated({ copy: true, save: false }); });
+      edSaveBtn.addEventListener("click", function () { exportAnnotated({ copy: false, save: true }); });
+      edAiBtn.addEventListener("click", function () { exportAnnotated({ copy: false, save: false, askAi: true }); });
+      edCloseBtn.addEventListener("click", closeAnnotModal);
+
+      window.addEventListener("keydown", function (ev) {
+        if (annotModal.style.display === "flex" && ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          closeAnnotModal();
+        } else if (annotModal.style.display === "flex" && ev.ctrlKey && (ev.code === "KeyZ" || ev.key === "z" || ev.key === "Z")) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          undoBtn.click();
+        }
+      }, true);
+
+      window.__tpOpenScreenshotEditor = function (info) {
+        mountTpBubbleUi();
+        if (!info || !info.b64) {
+          if (window.__tpShowToast) window.__tpShowToast("Không có dữ liệu ảnh để chú thích");
+          return;
+        }
+        if (!annotModal.isConnected) {
+          var lr = document.getElementById("__tp_bubble_root") || document.body || document.documentElement;
+          if (lr) lr.appendChild(annotModal);
+        }
+        annotUndoStack = [];
+        removeAnnotTextInput();
+        b64ToPngBitmap(info.b64).then(function (bmp) {
+          annotCanvas.width = bmp.width;
+          annotCanvas.height = bmp.height;
+          var ctx = annotCanvas.getContext("2d");
+          if (ctx) {
+            ctx.clearRect(0, 0, bmp.width, bmp.height);
+            ctx.drawImage(bmp, 0, 0);
+          }
+          if (bmp.close) bmp.close();
+          annotModal.style.setProperty("display", "flex", "important");
+        }).catch(function () {
+          if (window.__tpShowToast) window.__tpShowToast("Không thể giải mã ảnh chụp");
+        });
       };
 
       // ===== Zen Boosts (Custom CSS theo domain + Zap ẩn phần tử rác) =====
@@ -2662,6 +3513,8 @@
   function checkAndPromptPageTranslation() {
     try {
       if (!window.__tpTranslateAutoPrompt) return;
+      var proto = (window.location.protocol || "").toLowerCase();
+      if (proto === "chrome-extension:" || proto === "moz-extension:" || proto === "edge:" || proto === "about:") return;
       var host = (window.location.hostname || "").toLowerCase();
       var never = (window.__tpTranslateNeverDomains || "").toLowerCase().split(",");
       for (var i = 0; i < never.length; i++) {
@@ -2906,6 +3759,15 @@
         if (typeof window.__tpStartZapMode === "function") window.__tpStartZapMode();
       });
     }
+    addBtn("📸 Chụp khung trang (Ctrl+Shift+S)", function () {
+      sendRust({ cmd: "capture_screenshot", mode: "viewport", copy_clipboard: true, save_file: true });
+    });
+    addBtn("✂ Chụp vùng chọn (Ctrl+Shift+X)", function () {
+      if (typeof window.__tpStartAreaScreenshot === "function") window.__tpStartAreaScreenshot();
+    });
+    addBtn("📜 Chụp toàn trang (Ctrl+Shift+F)", function () {
+      sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true });
+    });
     addBtn("Kiểm tra phần tử (DevTools)", function () {
       sendRust({ cmd: "open_devtools" });
     });

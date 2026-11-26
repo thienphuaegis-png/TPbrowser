@@ -1492,9 +1492,13 @@
       });
     }
 
+    var pendingPrompt = "";
+    var pendingImageBase64 = "";
+
     window.triggerCoworkTask = function (promptText) {
       if (!promptText || !promptText.trim()) return;
       pendingPrompt = promptText.trim();
+      pendingImageBase64 = "";
       appendMessage("user", escapeHtml(pendingPrompt));
 
       // Nếu bật "Tự thu gọn khi làm việc", lập tức thu ngăn phải về chế độ Bong bóng nổi!
@@ -1509,6 +1513,18 @@
 
       // Yêu cầu Rust lấy ngữ cảnh DOM (trên Tab ngầm AI riêng hoặc Tab đang mở)
       sendRust({ cmd: "request_dom_context_for_ai", use_worker: useWorker, prompt: pendingPrompt });
+    };
+
+    window.triggerCoworkWithImage = function (imageB64, promptText) {
+      var p = (promptText && promptText.trim()) ? promptText.trim() : "Phân tích nội dung trong ảnh chụp màn hình này giúp anh.";
+      pendingPrompt = p;
+      pendingImageBase64 = String(imageB64 || "");
+      var previewTag = pendingImageBase64
+        ? '<div style="margin-bottom:6px;"><img src="data:image/png;base64,' + pendingImageBase64 + '" style="max-width:100%;max-height:150px;border-radius:8px;border:1px solid rgba(212,175,55,0.4);" /></div>'
+        : "";
+      appendMessage("user", previewTag + escapeHtml(p));
+      updateBubbleAndStatus(true, "📸 AI đang phân tích ảnh chụp màn hình...", p);
+      sendRust({ cmd: "request_dom_context_for_ai", use_worker: false, prompt: p });
     };
 
     // Rust gọi hàm này khi đã thu thập xong DOM của trang mục tiêu
@@ -1527,8 +1543,11 @@
 
       updateBubbleAndStatus(true, "🔵 AI đang phân tích & áp dụng Skill...", "Đang phân tích trang: " + activeTitle);
 
+      var currentImgB64 = pendingImageBase64;
+      pendingImageBase64 = "";
+
       try {
-        var result = await runAiOrSmartFallback(prompt, activeUrl, activeTitle, visibleText, elements, allTabs);
+        var result = await runAiOrSmartFallback(prompt, activeUrl, activeTitle, visibleText, elements, allTabs, currentImgB64);
         var replyText = result.reply || "Đã hoàn thành yêu cầu.";
         var actions = Array.isArray(result.actions) ? result.actions : [];
 
@@ -1568,13 +1587,13 @@
       });
     }
 
-    async function runAiOrSmartFallback(prompt, url, title, visibleText, elements, allTabs) {
+    async function runAiOrSmartFallback(prompt, url, title, visibleText, elements, allTabs, imgB64) {
       var pLower = prompt.toLowerCase();
 
       var matchedSkill = learnedSkills.find(function (s) {
         return s.name && pLower.includes(s.name.toLowerCase()) && Array.isArray(s.steps) && s.steps.length > 0;
       });
-      if (matchedSkill && !pLower.includes("sửa") && !pLower.includes("lưu")) {
+      if (matchedSkill && !imgB64 && !pLower.includes("sửa") && !pLower.includes("lưu")) {
         return {
           reply: "Em đã nhận diện và chạy Skill '" + matchedSkill.name + "' (" + matchedSkill.steps.length + " bước chuẩn anh đã dạy).",
           actions: matchedSkill.steps
@@ -1584,10 +1603,17 @@
       // 1. Kiểm tra nếu người dùng có nhập API Key (hoặc chọn OpenAI/9Router local)
       if (aiConfig.api_key || aiConfig.provider === "openai") {
         try {
-          return await callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs);
+          return await callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64);
         } catch (apiErr) {
           appendMessage("system", "Lưu ý API (" + escapeHtml(apiErr.message) + ") -> Chuyển sang bộ xử lý Cowork trực tiếp trên DOM.");
         }
+      }
+
+      if (imgB64) {
+        return {
+          reply: "📸 Đã nhận ảnh chụp màn hình từ trang [" + (title || url) + "]. Hãy cấu hình Gemini/OpenAI Key trong '⚙ API Key' để AI đọc trực tiếp nội dung hình ảnh.",
+          actions: []
+        };
       }
 
       // 2. Bộ xử lý Cowork nội bộ thông minh (hoạt động ngay cả khi chưa nhập API Key)
@@ -1656,7 +1682,7 @@
       return { reply: reply, actions: actions };
     }
 
-    async function callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs) {
+    async function callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64) {
       var domainSkills = getRelevantSkillsForUrl(url);
       var sysPrompt =
         "Bạn là trợ lý AI Cowork tích hợp trong trình duyệt Rust TPbrowser của anh Phú. " +
@@ -1682,12 +1708,14 @@
           encodeURIComponent(aiConfig.model || "gemini-2.5-flash") +
           ":generateContent?key=" +
           encodeURIComponent(aiConfig.api_key);
+        var gemParts = [{ text: contextPayload }];
+        if (imgB64) gemParts.push({ inlineData: { mimeType: "image/png", data: imgB64 } });
         var resp = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: sysPrompt }] },
-            contents: [{ role: "user", parts: [{ text: contextPayload }] }],
+            contents: [{ role: "user", parts: gemParts }],
             generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
           })
         });
@@ -1706,6 +1734,9 @@
         var base = normalizeOpenAiBase(aiConfig.base_url);
         var headers = { "Content-Type": "application/json" };
         if (aiConfig.api_key) headers["Authorization"] = "Bearer " + aiConfig.api_key;
+        var userMsgContent = imgB64
+          ? [{ type: "text", text: contextPayload }, { type: "image_url", image_url: { url: "data:image/png;base64," + imgB64 } }]
+          : contextPayload;
         var resp2 = await fetch(base + "/chat/completions", {
           method: "POST",
           headers: headers,
@@ -1713,7 +1744,7 @@
             model: aiConfig.model || "gemini-2.5-flash",
             messages: [
               { role: "system", content: sysPrompt },
-              { role: "user", content: contextPayload }
+              { role: "user", content: userMsgContent }
             ],
             temperature: 0.2
           })
