@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Đối chuẩn Zen Browser thật — Space &amp; Container trên TPbrowser</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: #F4F1EA;
+    color: #14110C;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 22px; color: #14110C; }
+  .sub { margin: 0 0 18px; font-size: 13.5px; color: #4B4234; }
+  .evidence {
+    background: #FFFFFF;
+    border: 1px solid #DFD7C8;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+  }
+  .evidence h2 { margin: 0 0 8px; font-size: 14px; color: #5C3D08; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: #F8F5EE; border: 1px solid #DED5C5; color: #1F1B15;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .col {
+    background: #FFFFFF;
+    border: 1px solid #DED5C5;
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .col-badge {
+    display: inline-block; padding: 3px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+    margin-bottom: 10px;
+  }
+  .bad { background: #FEE2E2; color: #991B1B; }
+  .good { background: #DCFCE7; color: #166534; }
+  .mock-sidebar {
+    background: #1B1D24;
+    color: #ECE7DA;
+    border-radius: 12px;
+    padding: 10px;
+    width: 260px;
+    margin: 10px 0;
+    border: 1px solid #353945;
+  }
+  .mock-url {
+    background: #12141A;
+    border: 1px solid #383D4B;
+    border-radius: 8px;
+    padding: 6px 9px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px; margin-bottom: 10px;
+  }
+  .cont-pill {
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(52, 211, 153, 0.16); color: #34D399; border: 1px solid rgba(52, 211, 153, 0.45);
+    white-space: nowrap;
+  }
+  .mock-tab {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 8px; border-radius: 7px; font-size: 12px;
+    margin-bottom: 4px; background: rgba(255,255,255,0.04);
+    border-left: 3px solid #34D399;
+  }
+  .mock-zen-bar {
+    margin-top: 12px; padding-top: 8px; border-top: 1px solid #2F3340;
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  }
+  .z-icons { display: flex; align-items: center; gap: 4px; }
+  .z-ico {
+    width: 28px; height: 28px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; color: #9CA3AF; font-size: 13px; border: 1px solid transparent;
+  }
+  .z-ico.active { background: rgba(226,190,104,0.18); border-color: #E2BE68; color: #F5DF9D; }
+  .ctx-menu {
+    background: #23262F; color: #F3EFE4; border: 1px solid #3F4454;
+    border-radius: 10px; padding: 6px; width: 224px; font-size: 12px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.32);
+  }
+  .ctx-row { padding: 5px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
+  .ctx-row.hl { background: rgba(226,190,104,0.18); color: #F7DFA0; }
+  .ctx-sep { height: 1px; background: #363B48; margin: 4px 0; }
+  .note { font-size: 12.5px; color: #3D3529; margin: 8px 0 0; }
+  .row-split { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Đối chuẩn Zen Browser thật trên máy — Space &amp; Container</h1>
+  <p class="sub">Trích xuất trực tiếp từ <b>C:\Program Files\Zen Browser\browser\omni.ja</b> (ZenSpaceManager, ZenSpaceCreation, ZenSpaceRouting, ContainerEditor) và hồ sơ Zen thật <b>nri8zwwp.Default (release)</b>.</p>
+
+  <div class="evidence">
+    <h2>11 Container thật anh đang dùng trong Zen Browser (containers.json) + Pref đang bật:</h2>
+    <div style="font-size:12.5px;color:#3D3529;">
+      <code>privacy.userContext.newTabContainerOnLeftClick.enabled = true</code> (bấm <b>+ Tab mới</b> là cho chọn thẳng Container) &nbsp;|&nbsp;
+      <code>zen.workspaces.force-container-workspace = true</code> &nbsp;|&nbsp;
+      <code>zen.workspaces.show-workspace-indicator = true</code>
+    </div>
+    <div class="chips">
+      <span class="chip"><span class="dot" style="background:#2563EB;"></span>inside</span>
+      <span class="chip"><span class="dot" style="background:#16A34A;"></span>Phú.mcare</span>
+      <span class="chip"><span class="dot" style="background:#CA8A04;"></span>Mcare</span>
+      <span class="chip"><span class="dot" style="background:#0891B2;"></span>metinhdau</span>
+      <span class="chip"><span class="dot" style="background:#7C3AED;"></span>Soft Skills</span>
+      <span class="chip"><span class="dot" style="background:#EA580C;"></span>Remote Desktop</span>
+      <span class="chip"><span class="dot" style="background:#4B5563;"></span>Ai - Phú</span>
+      <span class="chip"><span class="dot" style="background:#0891B2;"></span>Canva</span>
+      <span class="chip"><span class="dot" style="background:#4B5563;"></span>melancholy</span>
+      <span class="chip"><span class="dot" style="background:#4B5563;"></span>AI</span>
+      <span class="chip"><span class="dot" style="background:#DB2777;"></span>AI if Gift</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <span class="col-badge bad">Hiện tại trên TPbrowser (v0.9.79)</span>
+      <div class="row-split">
+        <div class="mock-sidebar">
+          <div class="mock-url">
+            <span>shopee.vn</span>
+            <span style="font-size:10px;color:#9CA3AF;">(chưa có pill Container)</span>
+          </div>
+          <div class="mock-tab">
+            <span>🛒</span><span>Kênh Người Bán</span>
+            <span style="margin-left:auto;font-size:10px;color:#34D399;">Phú.mcare</span>
+          </div>
+          <div style="margin-top:14px;border:1px solid #3B404E;background:#23262F;border-radius:10px;padding:8px;">
+            <div style="font-size:10px;color:#9CA3AF;display:flex;justify-content:space-between;margin-bottom:6px;">
+              <span>SPACES</span><span>⚙ Quản lý</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:4px 6px;background:rgba(226,190,104,0.16);border-radius:6px;font-size:12px;">
+              <span>✦ Default</span><span>⚙</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:4px 6px;font-size:12px;">
+              <span>✦ Shop 1</span><span>⚙</span>
+            </div>
+            <div style="display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid #353945;">
+              <span style="flex:1;background:#15171D;border:1px solid #353945;border-radius:6px;padding:4px 6px;font-size:11px;color:#9CA3AF;">Tên Space mới...</span>
+              <span style="background:#E2BE68;color:#14110C;border-radius:6px;padding:4px 9px;font-weight:700;">+</span>
+            </div>
+          </div>
+          <div style="margin-top:8px;padding:5px 8px;border:1px solid #353945;border-radius:7px;font-size:11.5px;display:flex;justify-content:space-between;">
+            <span>✦ Default · shop1</span><span>▾</span>
+          </div>
+        </div>
+      </div>
+      <p class="note">
+        <b>Điểm còn gợn:</b><br>
+        1. Phải mở popover trung gian ở nút <code>✦ Default ▾</code> mới bấm vào bảng quản lý.<br>
+        2. Nút <b>+ Tab mới</b> bấm chuột trái mở thẳng mặc định (khác thói quen Zen của anh là chọn nhanh Container ngay từ <b>+ Tab mới</b>).<br>
+        3. Thanh URL Sidebar chưa hiện pill màu Container của tab hiện tại giống Zen (<code>#userContext-icons</code>).
+      </p>
+    </div>
+
+    <div class="col">
+      <span class="col-badge good">Đề xuất: Chuẩn Zen Browser + Đa Container &amp; Extension</span>
+      <div class="row-split">
+        <div class="mock-sidebar">
+          <div class="mock-url">
+            <span>shopee.vn</span>
+            <span class="cont-pill">● Phú.mcare</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:7px;border:1px dashed #3F4556;font-size:11.5px;margin-bottom:8px;color:#D6D0C0;">
+            <span>+ Tab mới</span>
+            <span style="font-size:10px;color:#E2BE68;">▾ Container</span>
+          </div>
+          <div class="mock-tab">
+            <span>🛒</span><span>Kênh Người Bán</span>
+            <span style="margin-left:auto;font-size:10px;color:#34D399;">Phú.mcare</span>
+          </div>
+          <div style="font-size:10.5px;color:#9CA3AF;padding:6px 4px 0;">
+            ▸ Chuột phải Tab: Mở ở nhiều Container...
+          </div>
+          <div class="mock-zen-bar">
+            <div class="z-icons">
+              <span class="z-ico active" title="Default">✦</span>
+              <span class="z-ico" title="Login">🎫</span>
+              <span class="z-ico" title="Shop">🛒</span>
+              <span class="z-ico" title="Tạo Space mới (Zen inline card)">+</span>
+            </div>
+            <span style="font-size:10.5px;color:#9CA3AF;" title="Chỉ báo Space + mở Manager">Default ▾</span>
+          </div>
+        </div>
+
+        <div class="ctx-menu">
+          <div style="font-size:10px;color:#9CA3AF;padding:2px 8px 4px;text-transform:uppercase;">Chuột phải icon Space (kiểu Zen)</div>
+          <div class="ctx-row"><span>Đổi tên / Icon...</span></div>
+          <div class="ctx-row hl"><span>Container của Space ▶</span><span>Phú.mcare ★</span></div>
+          <div class="ctx-row"><span>Extension Space ▶</span><span>Dùng riêng (2)</span></div>
+          <div class="ctx-row"><span>Giao diện &amp; Domain...</span></div>
+          <div class="ctx-sep"></div>
+          <div class="ctx-row"><span>⚙ Quản lý Space &amp; Container...</span></div>
+          <div class="ctx-row" style="color:#FCA5A5;"><span>🗑 Xóa Space</span></div>
+        </div>
+      </div>
+      <p class="note">
+        <b>Giữ 100% cảm giác Zen + phần nâng cấp riêng của TPbrowser:</b><br>
+        1. <b>Dải icon Space chân Sidebar kiểu Zen</b>: 1-click đổi Space, nút <b>+</b> ngay cạnh tạo Space, chuột phải mở ngay menu Zen gọn (không cần nút trung gian rườm rà) hoặc mở Modal 2 cột <b>Quản lý Space &amp; Container</b>.<br>
+        2. <b>Pill màu Container ngay trong thanh URL</b> (giống <code>#userContext-icons</code> của Zen) + bấm xem/đổi nhanh Container cho tab đang mở.<br>
+        3. <b>Tùy chọn bấm + Tab mới chọn Container ngay</b> (khớp pref <code>newTabContainerOnLeftClick</code> anh đang bật trong Zen), chỉ hiện các Container thuộc Space hiện tại + ★ Đại diện.<br>
+        4. <b>Vẫn giữ sức mạnh đa Container</b>: 1 Space gán nhiều Container (1 ★ Đại diện), ma trận Container &rarr; Spaces, Mở song song 1 URL ở nhiều Container, và Extension Dùng chung / Dùng riêng cho Space.
+      </p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -6,11 +6,12 @@
 <link id="tp_favicon" rel="icon" type="image/png" href="" />
 <style>
 /*__TP_FONT_FACE__*/
+/*__TP_AURELIA_BG_CSS__*/
   :root, html[data-theme="obsidian-gold"] {
     color-scheme: dark;
     --font-heading: "Cormorant Garamond Gnosis", "Cormorant Garamond", Georgia, serif;
     --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
-    --bg-main: #0A0B0E;
+    --bg-main: #101116;
     --bg-glass: rgba(20, 23, 30, 0.80);
     --bg-card: rgba(22, 25, 33, 0.88);
     --bg-card-hover: rgba(32, 37, 48, 0.98);
@@ -58,13 +59,29 @@
     min-height: 100vh;
     background: var(--bg-main);
     color: var(--text-main);
-    font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+    font-family: var(--tp-font-body, "Segoe UI Variable", "Segoe UI", sans-serif);
     -webkit-font-smoothing: antialiased;
+    font-size: var(--tp-fs-base, 14px);
     padding: 28px 24px 96px;
     transition: background-color 0.22s ease, color 0.22s ease;
   }
 
+  .art-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: var(--bg-main);
+    background-image: var(--tp-aurelia-bg);
+    background-size: cover;
+    background-position: center center;
+    background-repeat: no-repeat;
+    opacity: 0.85;
+  }
+
   .wrap {
+    position: relative;
+    z-index: 1;
     max-width: 900px;
     margin: 0 auto;
     display: flex;
@@ -393,6 +410,7 @@
 </style>
 </head>
 <body>
+  <div class="art-bg" aria-hidden="true"></div>
   <div class="wrap">
     <header class="head">
       <div class="head-brand">
@@ -469,8 +487,11 @@
 
     function sendRust(payload) {
       try {
-        if (window.ipc && typeof window.ipc.postMessage === "function") {
-          window.ipc.postMessage(JSON.stringify(payload));
+        var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+          ? window.chrome.webview
+          : window.ipc;
+        if (bus && typeof bus.postMessage === "function") {
+          bus.postMessage(JSON.stringify(payload));
         }
       } catch (_) {}
     }
@@ -768,6 +789,21 @@
       }
     });
 
+    function applyHistoryWallpaper(wallpaperCss, opacityPct, blurPx) {
+      var bg = document.querySelector(".art-bg");
+      if (!bg) return;
+      if (wallpaperCss) {
+        bg.style.backgroundImage = wallpaperCss;
+      } else {
+        bg.style.removeProperty("background-image");
+      }
+      var op = (Math.max(40, Math.min(100, parseInt(opacityPct != null ? opacityPct : 100, 10) || 100)) / 100) * 0.85;
+      var bl = Math.max(0, Math.min(20, parseInt(blurPx != null ? blurPx : 0, 10) || 0));
+      bg.style.opacity = op.toFixed(2);
+      bg.style.filter = bl > 0 ? ("blur(" + bl + "px)") : "";
+      bg.style.transform = bl > 0 ? "scale(1.03)" : "";
+    }
+
     window.__tpSyncHistory = function (data) {
       if (!data) return;
       if (data.ui_theme) {
@@ -776,6 +812,13 @@
       }
       if (data.logo_style) {
         currentLogoStyle = data.logo_style;
+      }
+      if (data.wallpaper_css !== undefined || data.wallpaper_opacity !== undefined || data.wallpaper_blur !== undefined) {
+        applyHistoryWallpaper(
+          typeof data.wallpaper_css === "string" ? data.wallpaper_css : "",
+          data.wallpaper_opacity,
+          data.wallpaper_blur
+        );
       }
       syncHistoryBrand();
       if (Array.isArray(data.history)) historyItems = data.history;

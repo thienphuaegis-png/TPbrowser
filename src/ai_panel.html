@@ -52,9 +52,9 @@
     overflow: hidden;
     background: var(--bg-side);
     color: var(--text-primary);
-    font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+    font-family: var(--tp-font-body, "Segoe UI Variable", "Segoe UI", sans-serif);
     -webkit-font-smoothing: antialiased;
-    font-size: 12px;
+    font-size: var(--tp-fs-base, 14px);
     border-top: 1px solid var(--border-col);
     border-left: 1px solid var(--border-col);
     border-right: 1px solid var(--border-col);
@@ -390,15 +390,15 @@
     background: transparent;
     border: none;
     color: var(--text-secondary);
-    padding: 5px 10px;
+    padding: 5px 6px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     transition: background-color 0.15s var(--ease-ui), color 0.15s var(--ease-ui), transform 0.14s var(--ease-ui);
     white-space: nowrap;
   }
@@ -574,6 +574,425 @@
     margin-top: 4px;
     flex-wrap: wrap;
   }
+
+  /* --- FACEBOOK GOOGLE SHEET AUTO-POSTER (COWORK TAB) --- */
+  #fb_sheet_view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px 12px;
+    display: none;
+    flex-direction: column;
+    gap: 7px;
+    background: var(--bg-side);
+    min-height: 0;
+  }
+  .fb-sh-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .fb-sh-input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--border-col);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px;
+    outline: none;
+  }
+  .fb-sh-input:focus {
+    border-color: var(--accent);
+  }
+  .fb-sh-btn-pri {
+    background: var(--accent-grad, var(--accent));
+    color: var(--accent-fg);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .fb-sh-btn-pri:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .fb-sh-btn-sec {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-col);
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .fb-sh-btn-sec:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .fb-sh-btn-sec.watch-on {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .fb-sh-script-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border-col);
+    border-radius: 11px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fb-sh-script-box[hidden] {
+    display: none !important;
+  }
+  .fb-sh-status-bar {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px solid var(--border-col);
+    border-radius: 9px;
+    padding: 6px 9px;
+    word-break: break-word;
+  }
+  .fb-sh-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .fb-sh-steps[hidden] {
+    display: none !important;
+  }
+  .fb-sh-step {
+    font-size: 9.5px;
+    text-align: center;
+    padding: 3px 2px;
+    border-radius: 7px;
+    border: 1px solid var(--border-col);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fb-sh-step.active {
+    border-color: var(--accent);
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    font-weight: 700;
+  }
+  .fb-sh-step.done {
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
+    font-weight: 600;
+  }
+  .fb-sh-step.err {
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+    font-weight: 600;
+  }
+  .fb-post-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-col);
+    border-radius: 11px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .fb-post-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .fb-post-card-badges {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .fb-sh-pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid var(--border-col);
+    background: var(--bg-main);
+    color: var(--text-secondary);
+  }
+  .fb-sh-pill.ok {
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
+  }
+  .fb-sh-pill.sched {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+  }
+  .fb-sh-pill.err {
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+  }
+  .fb-post-text {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .fb-post-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+  }
+  .fb-badge-pending {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  /* --- IMAGE TRANSLATE VIEW (GOOGLE DỊCH STYLE IN COWORK) --- */
+  #img_trans_view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .img-tr-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .img-tr-eng-switch {
+    display: inline-flex;
+    background: var(--bg-card);
+    border: 1px solid var(--border-col);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .img-tr-eng-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .img-tr-eng-btn.active {
+    background: var(--accent-grad, var(--accent));
+    color: var(--accent-fg);
+    font-weight: 700;
+  }
+  .img-tr-lang-sel {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-col);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    outline: none;
+  }
+  .img-tr-actions-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .img-tr-dropzone {
+    border: 1.5px dashed rgba(212, 175, 55, 0.45);
+    background: rgba(212, 175, 55, 0.05);
+    border-radius: 12px;
+    padding: 20px 12px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .img-tr-dropzone.drag-over {
+    background: rgba(212, 175, 55, 0.15);
+    border-color: var(--accent);
+  }
+  .img-tr-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .img-tr-stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+  .img-tr-canvas-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border-col);
+    background: #0b0e14;
+  }
+  .img-tr-canvas-wrap img {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .img-tr-overlay-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .img-tr-canvas-wrap.hide-overlay .img-tr-overlay-layer {
+    opacity: 0;
+  }
+  .img-tr-box {
+    position: absolute;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(15, 18, 25, 0.88);
+    color: #F7F3E9;
+    border: 1px solid rgba(226, 190, 104, 0.72);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.22;
+    overflow: hidden;
+    cursor: pointer;
+    word-break: break-word;
+    backdrop-filter: blur(3px);
+  }
+  .img-tr-box:hover {
+    background: rgba(20, 24, 34, 0.98);
+    border-color: #E2BE68;
+    z-index: 5;
+    overflow: visible;
+    min-height: max-content !important;
+  }
+  .img-tr-texts {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  @media (min-width: 640px) {
+    .img-tr-texts { grid-template-columns: 1fr 1fr; }
+  }
+  .img-tr-text-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-col);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .img-tr-text-card .lbl {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent-text);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .img-tr-text-card .txt {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 140px;
+    overflow-y: auto;
+    user-select: text;
+  }
+  .img-tr-footer-btns {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #img_tr_lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(8, 10, 15, 0.92);
+    display: none;
+    flex-direction: column;
+    padding: 12px;
+    gap: 8px;
+  }
+  #img_tr_lightbox.open {
+    display: flex;
+  }
+  #img_tr_lightbox_body {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  #chat_paste_preview {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    background: var(--bg-card);
+    border: 1px solid rgba(226, 190, 104, 0.45);
+    border-radius: 10px;
+  }
+  #chat_paste_preview.show {
+    display: flex;
+  }
+  #chat_paste_thumb {
+    width: 44px;
+    height: 36px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border-col);
+  }
 </style>
 </head>
 <body>
@@ -583,6 +1002,7 @@
       <span class="ai-title">AI Cowork</span>
     </div>
     <div class="hdr-btns">
+      <button class="hdr-btn" id="btn_open_gemini_web" onclick="sendRust({cmd:'open_gemini_web'})" title="Mở Gemini Web (không cần API key, tự đọc PNG + DOM Tab)">✨ Gemini Web</button>
       <button class="hdr-btn ico-only rec-btn" id="btn_record_skill" onclick="toggleSkillRecording()" title="Làm mẫu 1 lần (Record thao tác web thành Skill)">
         <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>
       </button>
@@ -684,6 +1104,15 @@
       <span>Kế Hoạch</span>
       <span class="planner-badge" id="planner_task_count">0</span>
     </button>
+    <button class="ai-view-tab" id="tab_mode_fb_sheet" onclick="setAiViewMode('fb_sheet')" title="Tự động đăng bài Facebook từ Google Sheet (Không cần AI)">
+      <svg class="ui-ico" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3.2"/></svg>
+      <span>Đăng FB</span>
+      <span class="planner-badge fb-badge-pending" id="fb_sheet_pending_badge">0</span>
+    </button>
+    <button class="ai-view-tab" id="tab_mode_img_trans" onclick="setAiViewMode('img_trans')" title="Dán ảnh vào để dịch trực tiếp (Không cần mở web)">
+      <svg class="ui-ico" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="5.6" cy="6" r="1.2"/><path d="m3 12 3.4-3.3a1 1 0 0 1 1.4 0L10 10.8l1.4-1.4a1 1 0 0 1 1.4 0L14 10.6"/></svg>
+      <span>Dịch Ảnh</span>
+    </button>
   </div>
 
   <div class="context-bar" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -752,7 +1181,153 @@
     <div id="tasks_list_container" style="display:flex; flex-direction:column; gap:8px;"></div>
   </div>
 
+  <!-- TỰ ĐỘNG ĐĂNG FACEBOOK TỪ GOOGLE SHEET (CHẠY 0 AI) -->
+  <div id="fb_sheet_view" style="display:none;">
+    <div class="fb-sh-row">
+      <input id="fb_sh_url_inp" class="fb-sh-input" type="text" autocomplete="off" placeholder="Dán link Google Sheet (Ai có liên kết đều xem được)..." />
+      <button type="button" class="fb-sh-btn-pri" id="fb_sh_fetch_btn" onclick="fetchFbSheetRows()">📥 Nạp</button>
+    </div>
+
+    <div class="fb-sh-row" style="justify-content:space-between;">
+      <div class="planner-filter-pills" id="fb_sh_privacy_pills">
+        <button type="button" class="pf-pill active" data-priv="Công khai" onclick="setFbSheetPrivacy('Công khai')">🌐 Công khai</button>
+        <button type="button" class="pf-pill" data-priv="Bạn bè" onclick="setFbSheetPrivacy('Bạn bè')">👥 Bạn bè</button>
+        <button type="button" class="pf-pill" data-priv="Chỉ mình tôi" onclick="setFbSheetPrivacy('Chỉ mình tôi')">🔒 Mình tôi</button>
+      </div>
+      <div class="fb-sh-row">
+        <button type="button" class="fb-sh-btn-sec" id="fb_sh_auto_watch_btn" onclick="toggleFbSheetAutoWatch()" title="Tự quét Google Sheet mỗi 2 phút và đăng các dòng có Trạng thái = Đã duyệt">🔄 Tự canh: TẮT</button>
+        <button type="button" class="fb-sh-btn-sec" id="fb_sh_toggle_script_btn" onclick="toggleFbAppsScriptBox()">⚙ Ghi ngược</button>
+      </div>
+    </div>
+
+    <div class="fb-sh-script-box" id="fb_sh_script_box" hidden>
+      <div class="fb-sh-row" style="justify-content:space-between;">
+        <b style="font-size:11px; color:var(--accent-text);">Ghi ngược Trạng thái lên Sheet (Apps Script)</b>
+        <div class="fb-sh-row">
+          <button type="button" class="fb-sh-btn-sec" onclick="sendRust({cmd:'copy_fb_apps_script_template'})">📋 Copy Code</button>
+          <button type="button" class="fb-sh-btn-sec" onclick="testFbAppsScriptConn()">🧪 Test</button>
+        </div>
+      </div>
+      <div class="fb-sh-row">
+        <input id="fb_sh_script_inp" class="fb-sh-input" type="text" autocomplete="off" placeholder="Dán URL Web App (https://script.google.com/.../exec)" onchange="saveFbSheetConfigOnly()" />
+        <button type="button" class="fb-sh-btn-sec" onclick="saveFbSheetConfigOnly()">💾 Lưu</button>
+      </div>
+      <div style="font-size:10px; color:var(--text-muted); line-height:1.4;">
+        Sheet → Tiện ích mở rộng → Apps Script → Copy Code dán vào → Triển khai Web App (Bất kỳ ai) → Dán URL vào ô trên.
+      </div>
+    </div>
+
+    <div class="fb-sh-row" style="justify-content:space-between;">
+      <span id="fb_sh_summary_lbl" style="font-size:10.5px; color:var(--text-muted);">Chưa nạp bảng • 0 AI</span>
+      <div class="fb-sh-row">
+        <button type="button" class="fb-sh-btn-pri" id="fb_sh_run_all_btn" onclick="runAllApprovedFbSheetRows()" disabled>▶ Chạy đã duyệt</button>
+        <button type="button" class="fb-sh-btn-sec" id="fb_sh_stop_btn" style="display:none;" onclick="stopFbSheetBatch()">⏹ Dừng</button>
+      </div>
+    </div>
+
+    <div class="fb-sh-status-bar" id="fb_sh_status_bar">
+      Đổi cột Trạng thái thành <b>Đã duyệt</b> (hoặc <i>Duyệt</i> / <i>OK</i>) để tự đăng; ô trống/Chờ duyệt sẽ bỏ qua.
+    </div>
+
+    <div class="fb-sh-steps" id="fb_sh_steps_bar" hidden>
+      <div class="fb-sh-step" data-step="1">1. Media</div>
+      <div class="fb-sh-step" data-step="2">2. Mở FB</div>
+      <div class="fb-sh-step" data-step="3">3. Soạn</div>
+      <div class="fb-sh-step" data-step="4">4. Lịch</div>
+      <div class="fb-sh-step" data-step="5">5. Đăng</div>
+    </div>
+
+    <div id="fb_sh_cards_list" style="display:flex; flex-direction:column; gap:7px;">
+      <div class="fb-post-card" style="text-align:center; color:var(--text-muted); font-size:11px; padding:16px 10px;">
+        Dán link Google Sheet rồi bấm <b>📥 Nạp</b> để xem danh sách bài viết.
+      </div>
+    </div>
+  </div>
+
+  <!-- DỊCH ẢNH NHANH TỪ CLIPBOARD / KÉO THẢ (KHÔNG CẦN MỞ WEB) -->
+  <div id="img_trans_view" style="display:none;">
+    <div class="img-tr-top-row">
+      <div class="img-tr-eng-switch" title="Chuyển nhanh giữa AI Vision (đa ngôn ngữ) và OCR Miễn phí">
+        <button type="button" class="img-tr-eng-btn active" id="img_tr_eng_vision" onclick="setImgTransEngine('vision')">✦ AI Vision</button>
+        <button type="button" class="img-tr-eng-btn" id="img_tr_eng_free" onclick="setImgTransEngine('free')">⚡ Miễn phí (OCR)</button>
+      </div>
+      <select id="img_tr_target_lang" class="img-tr-lang-sel" onchange="onImgTransTargetChange()">
+        <option value="vi" selected>→ Tiếng Việt</option>
+        <option value="en">→ English</option>
+        <option value="zh-CN">→ 中文</option>
+        <option value="ja">→ 日本語</option>
+        <option value="ko">→ 한국어</option>
+      </select>
+    </div>
+
+    <div class="img-tr-actions-top">
+      <button type="button" class="fb-sh-btn-pri" onclick="pasteClipboardImageFromRust()">📋 Dán ảnh (Ctrl+V)</button>
+      <button type="button" class="fb-sh-btn-sec" onclick="pickImageFileForTranslate()">📁 Chọn file</button>
+      <button type="button" class="fb-sh-btn-sec" id="img_tr_retranslate_btn" onclick="runImageTranslationNow()" style="display:none;">🔄 Dịch lại</button>
+      <input id="img_tr_file_inp" type="file" accept="image/*" hidden onchange="onImgTransFilePicked(this)" />
+    </div>
+
+    <div class="img-tr-dropzone" id="img_tr_dropzone" onclick="pasteClipboardImageFromRust()">
+      <b>Dán ảnh trực tiếp bằng <code>Ctrl+V</code></b> hoặc kéo thả / bấm vào đây.<br/>
+      <span style="font-size:10.5px; color:var(--text-muted);">Hỗ trợ dịch phủ chữ trực tiếp đè lên ảnh (AI Vision đọc Trung/Nhật/Hàn/Anh; Miễn phí đọc OCR Windows + Google Dịch).</span>
+    </div>
+
+    <div class="img-tr-stage" id="img_tr_stage" style="display:none;">
+      <div class="img-tr-stage-bar">
+        <span id="img_tr_status_lbl">Sẵn sàng</span>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="fb-sh-btn-sec" id="img_tr_overlay_btn" onclick="toggleImgTransOverlay()">👁 Phủ chữ: BẬT</button>
+          <button type="button" class="fb-sh-btn-sec" onclick="openImgTransLightbox()">⤢ Phóng to</button>
+        </div>
+      </div>
+
+      <div class="img-tr-canvas-wrap" id="img_tr_canvas_wrap">
+        <img id="img_tr_img" alt="" />
+        <div class="img-tr-overlay-layer" id="img_tr_overlay_layer"></div>
+      </div>
+
+      <div class="img-tr-texts">
+        <div class="img-tr-text-card">
+          <div class="lbl">Văn bản gốc trên ảnh</div>
+          <div class="txt" id="img_tr_orig_txt">(Chưa có dữ liệu)</div>
+        </div>
+        <div class="img-tr-text-card">
+          <div class="lbl">Bản dịch</div>
+          <div class="txt" id="img_tr_trans_txt">(Đang chờ dịch...)</div>
+        </div>
+      </div>
+
+      <div class="img-tr-footer-btns">
+        <button type="button" class="fb-sh-btn-sec" onclick="askAiMoreAboutTranslatedImage()">💬 Hỏi AI thêm</button>
+        <button type="button" class="fb-sh-btn-sec" id="img_tr_speak_btn" onclick="speakTranslatedImageText()">🔊 Đọc (Nam Minh)</button>
+        <button type="button" class="fb-sh-btn-pri" onclick="copyTranslatedImageText()">📋 Sao chép bản dịch</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="img_tr_lightbox" onclick="closeImgTransLightbox(event)">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <span style="font-size:12px; font-weight:700; color:#E2BE68;">Xem lớn ảnh đã phủ bản dịch</span>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="hdr-btn" onclick="toggleImgTransOverlay()">👁 Bật/Tắt chữ phủ</button>
+        <button type="button" class="hdr-btn" onclick="closeImgTransLightbox()">Đóng (Esc)</button>
+      </div>
+    </div>
+    <div id="img_tr_lightbox_body">
+      <div class="img-tr-canvas-wrap" id="img_tr_lb_wrap" style="max-width:95%;">
+        <img id="img_tr_lb_img" alt="" />
+        <div class="img-tr-overlay-layer" id="img_tr_lb_layer"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="ai-footer">
+    <div id="chat_paste_preview">
+      <img id="chat_paste_thumb" alt="" />
+      <div style="flex:1; min-width:0; font-size:10.5px; color:var(--text-secondary);">Ảnh đã dán vào khung chat</div>
+      <button type="button" class="fb-sh-btn-pri" onclick="translatePendingChatImage()">🖼 Dịch ảnh</button>
+      <button type="button" class="fb-sh-btn-sec" onclick="clearPendingChatImage()" title="Bỏ ảnh">✕</button>
+    </div>
     <div class="auto-min-bar" style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
       <label class="chk-row" style="font-size:11px;" title="AI tự mở Tab riêng có nhãn AI để thao tác, không đụng vào Tab anh đang xem">
         <input id="quick_worker_tab" type="checkbox" checked />
@@ -807,18 +1382,434 @@
     var plannerFilter = "all";
     var activeCoworkTaskId = null;
 
+    var currentAiViewMode = "cowork";
+
     function setAiViewMode(mode) {
-      var isPlanner = (mode === "planner");
-      document.getElementById("tab_mode_cowork").classList.toggle("active", !isPlanner);
+      var m = (mode === "planner" || mode === "fb_sheet" || mode === "img_trans") ? mode : "cowork";
+      currentAiViewMode = m;
+      var isCowork = (m === "cowork");
+      var isPlanner = (m === "planner");
+      var isFb = (m === "fb_sheet");
+      var isImg = (m === "img_trans");
+      document.getElementById("tab_mode_cowork").classList.toggle("active", isCowork);
       document.getElementById("tab_mode_planner").classList.toggle("active", isPlanner);
-      document.getElementById("chat_stream").style.display = isPlanner ? "none" : "flex";
-      document.querySelector(".context-bar").style.display = isPlanner ? "none" : "flex";
-      document.querySelector(".ai-footer").style.display = isPlanner ? "none" : "block";
+      var fbTab = document.getElementById("tab_mode_fb_sheet");
+      if (fbTab) fbTab.classList.toggle("active", isFb);
+      var imgTab = document.getElementById("tab_mode_img_trans");
+      if (imgTab) imgTab.classList.toggle("active", isImg);
+      document.getElementById("chat_stream").style.display = isCowork ? "flex" : "none";
+      document.querySelector(".context-bar").style.display = isCowork ? "flex" : "none";
+      document.querySelector(".ai-footer").style.display = isCowork ? "block" : "none";
       document.getElementById("planner_view").style.display = isPlanner ? "flex" : "none";
+      var fbView = document.getElementById("fb_sheet_view");
+      if (fbView) fbView.style.display = isFb ? "flex" : "none";
+      var imgView = document.getElementById("img_trans_view");
+      if (imgView) imgView.style.display = isImg ? "flex" : "none";
       if (isPlanner) {
         renderPlannerTasks();
+      } else if (isFb) {
+        renderFbSheetCards();
+        var uEl = document.getElementById("fb_sh_url_inp");
+        if (uEl && uEl.value.trim() && fbSheetState.rows.length === 0 && !fbSheetState.fetching) {
+          fetchFbSheetRows();
+        }
+      } else if (isImg) {
+        syncImgTransDefaultEngineOnce();
       }
     }
+
+    // --- FACEBOOK GOOGLE SHEET AUTO-POSTER (0 AI) ---
+    var fbSheetState = {
+      sheetId: "",
+      gid: "0",
+      rows: [],
+      privacy: "Công khai",
+      autoWatch: false,
+      history: {},
+      batchQueue: [],
+      batchActive: false,
+      busy: false,
+      fetching: false
+    };
+
+    function syncFbAutoWatchBtn() {
+      var btn = document.getElementById("fb_sh_auto_watch_btn");
+      if (!btn) return;
+      var on = !!fbSheetState.autoWatch;
+      btn.classList.toggle("watch-on", on);
+      btn.textContent = on ? "🔄 Tự canh: BẬT (2p)" : "🔄 Tự canh: TẮT";
+    }
+
+    function toggleFbSheetAutoWatch() {
+      fbSheetState.autoWatch = !fbSheetState.autoWatch;
+      syncFbAutoWatchBtn();
+      sendRust({ cmd: "set_fb_sheet_auto_watch", enabled: fbSheetState.autoWatch });
+      setFbSheetStatus(
+        fbSheetState.autoWatch
+          ? "🔄 Đã bật Tự canh Sheet mỗi 2 phút: dòng có Trạng thái 'Đã duyệt' sẽ tự đăng."
+          : "⏸ Đã tắt Tự canh Sheet định kỳ.",
+        false
+      );
+    }
+
+    function setFbSheetStatus(msg, isErr) {
+      var bar = document.getElementById("fb_sh_status_bar");
+      if (!bar) return;
+      bar.style.color = isErr ? "#f87171" : "var(--accent-text)";
+      bar.textContent = msg;
+    }
+
+    function setFbSheetPrivacy(priv, skipSave) {
+      fbSheetState.privacy = priv || "Công khai";
+      var pills = document.querySelectorAll("#fb_sh_privacy_pills .pf-pill");
+      pills.forEach(function (p) {
+        p.classList.toggle("active", p.getAttribute("data-priv") === fbSheetState.privacy);
+      });
+      if (!skipSave) saveFbSheetConfigOnly();
+    }
+
+    function toggleFbAppsScriptBox(forceOpen) {
+      var box = document.getElementById("fb_sh_script_box");
+      if (!box) return;
+      box.hidden = forceOpen !== undefined ? !forceOpen : !box.hidden;
+    }
+
+    function saveFbSheetConfigOnly() {
+      var uEl = document.getElementById("fb_sh_url_inp");
+      var sEl = document.getElementById("fb_sh_script_inp");
+      sendRust({
+        cmd: "save_fb_sheet_config",
+        sheet_url: uEl ? uEl.value.trim() : "",
+        apps_script_url: sEl ? sEl.value.trim() : "",
+        privacy: fbSheetState.privacy || "Công khai",
+        auto_watch: !!fbSheetState.autoWatch
+      });
+    }
+
+    function testFbAppsScriptConn() {
+      var sEl = document.getElementById("fb_sh_script_inp");
+      var u = sEl ? sEl.value.trim() : "";
+      if (!u) {
+        setFbSheetStatus("Hãy dán URL Web App Google Apps Script vào ô trước khi Test.", true);
+        return;
+      }
+      setFbSheetStatus("⏳ Đang kiểm tra kết nối Apps Script...", false);
+      sendRust({ cmd: "test_fb_apps_script", apps_script_url: u });
+    }
+
+    window.__tpOnFbAppsScriptTested = function (res) {
+      if (!res) return;
+      setFbSheetStatus((res.ok ? "✅ " : "⚠️ ") + (res.message || ""), !res.ok);
+    };
+
+    function isFbHistorySuccessStatus(statusStr) {
+      var st = String(statusStr || "").trim().toLowerCase();
+      if (!st || st.indexOf("lỗi") === 0 || st === "lỗi") return false;
+      return st.indexOf("đã đăng") !== -1 || st.indexOf("đã lên lịch") !== -1 || st === "done" || st === "skip" || st.indexOf("bỏ qua") !== -1;
+    }
+
+    function pruneFbSheetErrorHistory() {
+      if (!fbSheetState.history || typeof fbSheetState.history !== "object") return;
+      Object.keys(fbSheetState.history).forEach(function (k) {
+        var entry = fbSheetState.history[k];
+        if (!entry || !isFbHistorySuccessStatus(entry.status)) {
+          delete fbSheetState.history[k];
+        }
+      });
+    }
+
+    function getFbRowLocalEntry(row) {
+      var k = fbSheetState.sheetId + "::" + String(row.stt || "");
+      var loc = fbSheetState.history && fbSheetState.history[k];
+      if (!loc || !loc.status) return null;
+      if (loc.sig && row.content_sig && loc.sig !== row.content_sig && row.approved === true) {
+        return null;
+      }
+      return loc;
+    }
+
+    function isFbRowDone(row) {
+      var st = String(row.status || "").trim().toLowerCase();
+      if (st.indexOf("lỗi") === 0) return false;
+      if (row.terminal === true || isFbHistorySuccessStatus(st)) {
+        return true;
+      }
+      var loc = getFbRowLocalEntry(row);
+      return !!(loc && isFbHistorySuccessStatus(loc.status));
+    }
+
+    function isFbRowReadyApproved(row) {
+      if (isFbRowDone(row)) return false;
+      return row.approved === true;
+    }
+
+    function effectiveFbRowStatus(row) {
+      var st = String(row.status || "").trim();
+      var loc = getFbRowLocalEntry(row);
+      if (loc && loc.status) {
+        return loc.sheet_updated ? (loc.status + " (Sheet ✓)") : (loc.status + " (Cục bộ)");
+      }
+      if (row.approved === true) {
+        return "✓ Đã duyệt";
+      }
+      return st || "Chờ duyệt";
+    }
+
+    function renderFbSheetCards() {
+      var listEl = document.getElementById("fb_sh_cards_list");
+      var sumLbl = document.getElementById("fb_sh_summary_lbl");
+      var stopBtn = document.getElementById("fb_sh_stop_btn");
+      var runAllBtn = document.getElementById("fb_sh_run_all_btn");
+      var badgeEl = document.getElementById("fb_sheet_pending_badge");
+      if (!listEl) return;
+      listEl.replaceChildren();
+      var rows = fbSheetState.rows || [];
+      var approvedCnt = 0;
+      rows.forEach(function (r) { if (isFbRowReadyApproved(r)) approvedCnt++; });
+      if (sumLbl) sumLbl.textContent = rows.length + " bài • " + approvedCnt + " đã duyệt";
+      if (badgeEl) {
+        badgeEl.textContent = String(approvedCnt);
+        badgeEl.classList.toggle("show", approvedCnt > 0);
+      }
+      if (stopBtn) stopBtn.style.display = fbSheetState.batchActive ? "inline-flex" : "none";
+      if (runAllBtn) runAllBtn.disabled = fbSheetState.busy || approvedCnt === 0;
+
+      if (rows.length === 0) {
+        var emptyCard = document.createElement("div");
+        emptyCard.className = "fb-post-card";
+        emptyCard.style.cssText = "text-align:center;color:var(--text-muted);font-size:11px;padding:16px 10px;";
+        emptyCard.textContent = "Chưa có dòng dữ liệu nào. Dán link Google Sheet rồi bấm 📥 Nạp.";
+        listEl.appendChild(emptyCard);
+        return;
+      }
+
+      rows.forEach(function (row, idx) {
+        var card = document.createElement("div");
+        card.className = "fb-post-card";
+        var done = isFbRowDone(row);
+        var readyApproved = isFbRowReadyApproved(row);
+        var effStatus = effectiveFbRowStatus(row);
+
+        var top = document.createElement("div");
+        top.className = "fb-post-card-top";
+        var badges = document.createElement("div");
+        badges.className = "fb-post-card-badges";
+
+        var sttPill = document.createElement("span");
+        sttPill.className = "fb-sh-pill";
+        sttPill.textContent = "#" + String(row.stt || (idx + 1));
+        badges.appendChild(sttPill);
+
+        var schedPill = document.createElement("span");
+        var isSch = row.schedule && row.schedule.mode === "schedule";
+        var isInv = row.schedule && row.schedule.mode === "invalid";
+        schedPill.className = "fb-sh-pill" + (isSch ? " sched" : (isInv ? " err" : ""));
+        schedPill.textContent = isSch ? ("🕒 " + row.schedule.fb_time + " " + row.schedule.day + "/" + row.schedule.month) : (isInv ? "⚠ Sai lịch" : "⚡ Đăng ngay");
+        badges.appendChild(schedPill);
+
+        var stPill = document.createElement("span");
+        stPill.className = "fb-sh-pill" + (done ? " ok" : (effStatus.indexOf("Lỗi") !== -1 ? " err" : (readyApproved ? " sched" : "")));
+        stPill.textContent = effStatus;
+        badges.appendChild(stPill);
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = readyApproved ? "fb-sh-btn-pri" : "fb-sh-btn-sec";
+        btn.style.padding = "3px 9px";
+        btn.style.fontSize = "10px";
+        btn.textContent = done ? "↻ Đăng lại" : "▶ Đăng";
+        btn.disabled = fbSheetState.busy;
+        btn.onclick = function () {
+          fbSheetState.batchActive = false;
+          fbSheetState.batchQueue = [];
+          runFbSheetRow(row);
+        };
+
+        top.appendChild(badges);
+        top.appendChild(btn);
+        card.appendChild(top);
+
+        var txtEl = document.createElement("div");
+        txtEl.className = "fb-post-text";
+        txtEl.textContent = (row.text || "").trim() || "(Không có nội dung chữ)";
+        card.appendChild(txtEl);
+
+        var meta = document.createElement("div");
+        meta.className = "fb-post-meta";
+        var mediaParts = [];
+        if (row.image) mediaParts.push("🖼 Ảnh");
+        if (row.video) mediaParts.push("🎬 Video");
+        var mSpan = document.createElement("span");
+        mSpan.textContent = mediaParts.length ? mediaParts.join(" + ") : "📝 Chỉ chữ";
+        var tSpan = document.createElement("span");
+        tSpan.textContent = row.created_at || "—";
+        meta.appendChild(mSpan);
+        meta.appendChild(tSpan);
+        card.appendChild(meta);
+
+        listEl.appendChild(card);
+      });
+    }
+
+    function fetchFbSheetRows() {
+      var uEl = document.getElementById("fb_sh_url_inp");
+      var u = uEl ? uEl.value.trim() : "";
+      if (!u) {
+        setFbSheetStatus("Vui lòng dán link Google Sheet trước.", true);
+        return;
+      }
+      fbSheetState.fetching = true;
+      var btn = document.getElementById("fb_sh_fetch_btn");
+      if (btn) btn.disabled = true;
+      setFbSheetStatus("⏳ Đang tải dữ liệu từ Google Sheet...", false);
+      sendRust({ cmd: "fetch_fb_sheet", sheet_url: u });
+    }
+
+    window.__tpOnFbSheetFetched = function (res) {
+      fbSheetState.fetching = false;
+      var btn = document.getElementById("fb_sh_fetch_btn");
+      if (btn) btn.disabled = false;
+      if (!res || !res.ok) {
+        setFbSheetStatus("⚠️ " + ((res && res.error) || "Không đọc được Google Sheet."), true);
+        return;
+      }
+      var d = res.data || {};
+      fbSheetState.sheetId = d.sheet_id || "";
+      fbSheetState.gid = d.gid || "0";
+      fbSheetState.rows = Array.isArray(d.rows) ? d.rows : [];
+      pruneFbSheetErrorHistory();
+      fbSheetState.lastStep = 0;
+      setFbSheetStepProgress(0);
+      setFbSheetStatus("✅ Đã nạp " + fbSheetState.rows.length + " bài viết từ Google Sheet (đã dọn lỗi cũ).", false);
+      renderFbSheetCards();
+    };
+
+    function setFbSheetStepProgress(step, total, label, isErr) {
+      var bar = document.getElementById("fb_sh_steps_bar");
+      if (bar) {
+        if (!step || step <= 0) {
+          bar.hidden = true;
+        } else {
+          bar.hidden = false;
+          var pills = bar.querySelectorAll(".fb-sh-step");
+          pills.forEach(function (el) {
+            var n = Number(el.getAttribute("data-step") || 0);
+            el.classList.remove("active", "done", "err");
+            if (isErr && n === step) {
+              el.classList.add("err");
+            } else if (n < step || (step >= total && !isErr && n === step && label === "DONE")) {
+              el.classList.add("done");
+            } else if (n === step) {
+              el.classList.add("active");
+            }
+          });
+        }
+      }
+      if (label && label !== "DONE") {
+        setFbSheetStatus("[" + step + "/" + (total || 5) + "] " + label, !!isErr);
+      }
+    }
+
+    window.__tpOnFbSheetProgress = function (res) {
+      if (!res) return;
+      fbSheetState.lastStep = Number(res.step || 1);
+      setFbSheetStepProgress(fbSheetState.lastStep, Number(res.total || 5), res.label || "", false);
+    };
+
+    function runFbSheetRow(row) {
+      if (!row || fbSheetState.busy) return;
+      fbSheetState.busy = true;
+      fbSheetState.lastStep = 1;
+      renderFbSheetCards();
+      var uEl = document.getElementById("fb_sh_url_inp");
+      var sEl = document.getElementById("fb_sh_script_inp");
+      var runId = "fb_" + Date.now() + "_" + String(row.row_index || 0);
+      setFbSheetStepProgress(1, 5, "Chuẩn bị & tải media dòng STT " + (row.stt || row.row_index) + "...", false);
+      sendRust({
+        cmd: "run_fb_sheet_post",
+        run_id: runId,
+        row: row,
+        privacy: fbSheetState.privacy || "Công khai",
+        sheet_url: uEl ? uEl.value.trim() : "",
+        apps_script_url: sEl ? sEl.value.trim() : ""
+      });
+    }
+
+    function runAllApprovedFbSheetRows() {
+      if (fbSheetState.busy) return;
+      var ready = (fbSheetState.rows || []).filter(function (r) { return isFbRowReadyApproved(r); });
+      if (!ready.length) {
+        setFbSheetStatus("Chưa có bài nào có Trạng thái 'Đã duyệt'.", false);
+        return;
+      }
+      fbSheetState.batchQueue = ready.slice(1);
+      fbSheetState.batchActive = true;
+      runFbSheetRow(ready[0]);
+    }
+
+    function stopFbSheetBatch() {
+      fbSheetState.batchActive = false;
+      fbSheetState.batchQueue = [];
+      renderFbSheetCards();
+      setFbSheetStatus("⏹ Đã dừng hàng đợi chạy hàng loạt.", false);
+    }
+
+    window.__tpOnFbSheetPostResult = function (res) {
+      fbSheetState.busy = false;
+      if (!res || !res.auto_triggered) {
+        setAiViewMode("fb_sheet");
+      }
+      if (res && res.row_key) {
+        fbSheetState.history = fbSheetState.history || {};
+        var matchedRow = (fbSheetState.rows || []).find(function (r) {
+          return (fbSheetState.sheetId + "::" + String(r.stt || "")) === res.row_key;
+        });
+        fbSheetState.history[res.row_key] = {
+          status: res.status_label || (res.ok ? "Đã đăng" : "Lỗi"),
+          sheet_updated: !!res.sheet_updated,
+          sig: matchedRow ? (matchedRow.content_sig || "") : ""
+        };
+        if (res.sheet_updated && matchedRow) {
+          matchedRow.status = res.status_label || "Đã đăng";
+          matchedRow.approved = false;
+          matchedRow.terminal = true;
+        }
+      }
+      renderFbSheetCards();
+      if (res) {
+        setFbSheetStepProgress(res.ok ? 5 : (fbSheetState.lastStep || 1), 5, res.ok ? "DONE" : "", !res.ok);
+        setFbSheetStatus((res.ok ? "✅ " : "⚠️ ") + (res.message || ""), !res.ok);
+      }
+      if (fbSheetState.batchActive && fbSheetState.batchQueue.length > 0) {
+        var nextRow = fbSheetState.batchQueue.shift();
+        setFbSheetStatus("⏳ Chờ 3 giây trước khi đăng bài tiếp theo (STT " + (nextRow.stt || nextRow.row_index) + ")...", false);
+        setTimeout(function () {
+          if (fbSheetState.batchActive) runFbSheetRow(nextRow);
+        }, 3200);
+      } else {
+        fbSheetState.batchActive = false;
+        renderFbSheetCards();
+      }
+    };
+
+    function applyFbSheetConfigData(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      var uEl = document.getElementById("fb_sh_url_inp");
+      var sEl = document.getElementById("fb_sh_script_inp");
+      if (uEl && cfg.sheet_url !== undefined && !uEl.value) uEl.value = cfg.sheet_url || "";
+      if (sEl && cfg.apps_script_url !== undefined && !sEl.value) sEl.value = cfg.apps_script_url || "";
+      if (cfg.history && typeof cfg.history === "object") fbSheetState.history = cfg.history;
+      if (typeof cfg.auto_watch === "boolean") {
+        fbSheetState.autoWatch = cfg.auto_watch;
+        syncFbAutoWatchBtn();
+      }
+      if (cfg.privacy) setFbSheetPrivacy(cfg.privacy, true);
+    }
+
+    window.__tpOpenFbSheetInCowork = function (cfg) {
+      applyFbSheetConfigData(cfg);
+      setAiViewMode("fb_sheet");
+    };
 
     function setPlannerFilter(filter) {
       plannerFilter = filter;
@@ -1308,6 +2299,12 @@
       var sk = learnedSkills[idx];
       if (!sk) return;
       if (Array.isArray(sk.steps) && sk.steps.length > 0) {
+        if (sk.steps.length === 1 && sk.steps[0] && sk.steps[0].type === "open_fb_sheet_poster") {
+          toggleSkillsDrawer(false);
+          setAiViewMode("fb_sheet");
+          sendRust({ cmd: "open_fb_sheet_poster" });
+          return;
+        }
         if (aiConfig.auto_minimize_on_task) {
           sendRust({ cmd: "set_ai_mode", mode: "bubble" });
         }
@@ -1469,12 +2466,49 @@
       }
     }
 
+    var pendingChatImageDataUrl = "";
+
+    function clearPendingChatImage() {
+      pendingChatImageDataUrl = "";
+      var box = document.getElementById("chat_paste_preview");
+      var img = document.getElementById("chat_paste_thumb");
+      if (box) box.classList.remove("show");
+      if (img) img.removeAttribute("src");
+    }
+
+    function setPendingChatImage(dataUrl) {
+      pendingChatImageDataUrl = String(dataUrl || "");
+      var box = document.getElementById("chat_paste_preview");
+      var img = document.getElementById("chat_paste_thumb");
+      if (img) img.src = pendingChatImageDataUrl;
+      if (box) box.classList.toggle("show", !!pendingChatImageDataUrl);
+    }
+
+    function translatePendingChatImage() {
+      var durl = pendingChatImageDataUrl;
+      clearPendingChatImage();
+      if (!durl) return;
+      setAiViewMode("img_trans");
+      loadAndTranslateImage(durl);
+    }
+
     function handlePromptSubmit(e) {
       e.preventDefault();
       var inp = document.getElementById("ai_prompt_inp");
       var text = inp.value.trim();
-      if (!text) return;
+      var imgDurl = pendingChatImageDataUrl;
+      if (!text && !imgDurl) return;
       inp.value = "";
+      if (imgDurl) {
+        clearPendingChatImage();
+        prepareNormalizedPng(imgDurl, 1400).then(function (norm) {
+          var marker = ";base64,";
+          var pos = norm.dataUrl.indexOf(marker);
+          var b64 = pos >= 0 ? norm.dataUrl.slice(pos + marker.length) : "";
+          triggerCoworkWithImage(b64, text || "Phân tích nội dung ảnh này giúp anh.");
+        });
+        return;
+      }
       triggerCoworkTask(text);
     }
 
@@ -1774,6 +2808,12 @@
         learnedSkills = cfg.skills;
         renderSkillsList();
       }
+      if (cfg.fb_sheet_config) {
+        applyFbSheetConfigData(cfg.fb_sheet_config);
+        if (cfg.fb_sheet_config.open_fb_tab) {
+          setAiViewMode("fb_sheet");
+        }
+      }
 
       document.getElementById("cfg_provider").value = aiConfig.provider;
       document.getElementById("cfg_api_key").value = aiConfig.api_key;
@@ -1809,6 +2849,542 @@
         aiConfig.auto_minimize_on_task = d.auto_minimize_on_task;
         document.getElementById("cfg_auto_min").checked = d.auto_minimize_on_task;
         document.getElementById("quick_auto_min").checked = d.auto_minimize_on_task;
+      }
+    });
+
+    // --- IMAGE TRANSLATE MODULE (AI VISION + WINDOWS OCR/GOOGLE DỊCH) ---
+    var imgTrState = {
+      engine: "vision",
+      enginePickedByUser: false,
+      showOverlay: true,
+      dataUrl: "",
+      normDataUrl: "",
+      items: [],
+      origText: "",
+      transText: "",
+      reqSeq: 0,
+      pendingOcr: {},
+      ttsReqSeq: 0,
+      ttsPlaying: false
+    };
+
+    function syncImgTransDefaultEngineOnce() {
+      if (imgTrState.enginePickedByUser) return;
+      var hasVisionCfg = !!(aiConfig.api_key || aiConfig.provider === "openai");
+      setImgTransEngine(hasVisionCfg ? "vision" : "free", true);
+    }
+
+    function setImgTransEngine(eng, skipRetranslate) {
+      imgTrState.engine = eng === "free" ? "free" : "vision";
+      if (!skipRetranslate) imgTrState.enginePickedByUser = true;
+      var bVis = document.getElementById("img_tr_eng_vision");
+      var bFree = document.getElementById("img_tr_eng_free");
+      if (bVis) bVis.classList.toggle("active", imgTrState.engine === "vision");
+      if (bFree) bFree.classList.toggle("active", imgTrState.engine === "free");
+      if (!skipRetranslate && imgTrState.dataUrl) {
+        runImageTranslationNow();
+      }
+    }
+
+    function onImgTransTargetChange() {
+      if (imgTrState.dataUrl) {
+        runImageTranslationNow();
+      }
+    }
+
+    function toggleImgTransOverlay() {
+      imgTrState.showOverlay = !imgTrState.showOverlay;
+      var wraps = [
+        document.getElementById("img_tr_canvas_wrap"),
+        document.getElementById("img_tr_lb_wrap")
+      ];
+      for (var i = 0; i < wraps.length; i++) {
+        if (wraps[i]) wraps[i].classList.toggle("hide-overlay", !imgTrState.showOverlay);
+      }
+      var btn = document.getElementById("img_tr_overlay_btn");
+      if (btn) btn.textContent = imgTrState.showOverlay ? "👁 Phủ chữ: BẬT" : "👁 Phủ chữ: TẮT";
+    }
+
+    function openImgTransLightbox() {
+      if (!imgTrState.dataUrl) return;
+      var lb = document.getElementById("img_tr_lightbox");
+      var lbImg = document.getElementById("img_tr_lb_img");
+      if (lbImg) lbImg.src = imgTrState.dataUrl;
+      renderImgOverlayLayer(document.getElementById("img_tr_lb_layer"), imgTrState.items);
+      if (lb) lb.classList.add("open");
+    }
+
+    function closeImgTransLightbox(ev) {
+      if (ev && ev.target && ev.target.id !== "img_tr_lightbox" && ev.target.id !== "img_tr_lightbox_body") return;
+      var lb = document.getElementById("img_tr_lightbox");
+      if (lb) lb.classList.remove("open");
+    }
+
+    function pickImageFileForTranslate() {
+      var inp = document.getElementById("img_tr_file_inp");
+      if (inp) inp.click();
+    }
+
+    function onImgTransFilePicked(inp) {
+      var file = inp && inp.files && inp.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (typeof reader.result === "string") {
+          loadAndTranslateImage(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+      inp.value = "";
+    }
+
+    function pasteClipboardImageFromRust() {
+      var stLbl = document.getElementById("img_tr_status_lbl");
+      if (stLbl) stLbl.textContent = "Đang đọc ảnh từ Clipboard...";
+      sendRust({ cmd: "ai_paste_clipboard_image" });
+    }
+
+    window.__tpOnClipboardImage = function (dataUrl) {
+      if (!dataUrl) {
+        var stLbl = document.getElementById("img_tr_status_lbl");
+        if (stLbl) stLbl.textContent = "Clipboard chưa có ảnh (hãy chụp màn hình hoặc Copy ảnh rồi bấm Ctrl+V)";
+        return;
+      }
+      setAiViewMode("img_trans");
+      loadAndTranslateImage(dataUrl);
+    };
+
+    window.__tpReceiveExternalTranslateImage = function (dataUrl) {
+      if (!dataUrl) return;
+      setAiViewMode("img_trans");
+      loadAndTranslateImage(dataUrl);
+    };
+
+    function prepareNormalizedPng(dataUrl, maxDim) {
+      return new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () {
+          var w = img.naturalWidth || img.width || 1;
+          var h = img.naturalHeight || img.height || 1;
+          var limit = maxDim || 1400;
+          var scale = Math.min(1, limit / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * scale));
+          var ch = Math.max(1, Math.round(h * scale));
+          var cv = document.createElement("canvas");
+          cv.width = cw;
+          cv.height = ch;
+          var ctx = cv.getContext("2d");
+          ctx.drawImage(img, 0, 0, cw, ch);
+          var outUrl = cv.toDataURL("image/png");
+          resolve({ dataUrl: outUrl, width: cw, height: ch });
+        };
+        img.onerror = function () {
+          resolve({ dataUrl: dataUrl, width: 0, height: 0 });
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function renderImgOverlayLayer(layerEl, items) {
+      if (!layerEl) return;
+      while (layerEl.firstChild) layerEl.removeChild(layerEl.firstChild);
+      if (!Array.isArray(items)) return;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (!it || !it.trans) continue;
+        var box = Array.isArray(it.box) && it.box.length === 4 ? it.box : [40 + i * 90, 40, 120 + i * 90, 940];
+        var ymin = Math.max(0, Math.min(960, Number(box[0]) || 0));
+        var xmin = Math.max(0, Math.min(960, Number(box[1]) || 0));
+        var ymax = Math.max(ymin + 35, Math.min(1000, Number(box[2]) || (ymin + 80)));
+        var xmax = Math.max(xmin + 80, Math.min(1000, Number(box[3]) || (xmin + 250)));
+
+        var div = document.createElement("div");
+        div.className = "img-tr-box";
+        div.style.top = (ymin / 10) + "%";
+        div.style.left = (xmin / 10) + "%";
+        div.style.width = ((xmax - xmin) / 10) + "%";
+        div.style.minHeight = ((ymax - ymin) / 10) + "%";
+        var hPct = (ymax - ymin) / 10;
+        if (hPct < 3.6) div.style.fontSize = "9.5px";
+        else if (hPct > 8) div.style.fontSize = "12px";
+        div.textContent = it.trans;
+        div.title = (it.orig ? ("Gốc: " + it.orig + "\n(Bấm để sao chép)") : "Bấm để sao chép");
+        (function (txt) {
+          div.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            sendRust({ cmd: "copy_to_clipboard", text: txt });
+            var stLbl = document.getElementById("img_tr_status_lbl");
+            if (stLbl) stLbl.textContent = "Đã sao chép vùng chọn!";
+          });
+        })(it.trans);
+        layerEl.appendChild(div);
+      }
+    }
+
+    function applyImgTransResults(items, statusNote) {
+      imgTrState.items = Array.isArray(items) ? items : [];
+      var origLines = [];
+      var transLines = [];
+      for (var i = 0; i < imgTrState.items.length; i++) {
+        if (imgTrState.items[i].orig) origLines.push(imgTrState.items[i].orig);
+        if (imgTrState.items[i].trans) transLines.push(imgTrState.items[i].trans);
+      }
+      imgTrState.origText = origLines.join("\n");
+      imgTrState.transText = transLines.join("\n");
+      document.getElementById("img_tr_orig_txt").textContent = imgTrState.origText || "(Không tìm thấy chữ)";
+      document.getElementById("img_tr_trans_txt").textContent = imgTrState.transText || "(Không có bản dịch)";
+      renderImgOverlayLayer(document.getElementById("img_tr_overlay_layer"), imgTrState.items);
+      var lb = document.getElementById("img_tr_lightbox");
+      if (lb && lb.classList.contains("open")) {
+        renderImgOverlayLayer(document.getElementById("img_tr_lb_layer"), imgTrState.items);
+      }
+      var stLbl = document.getElementById("img_tr_status_lbl");
+      if (stLbl) stLbl.textContent = statusNote || ("Đã dịch " + imgTrState.items.length + " vùng chữ");
+    }
+
+    function parseVisionTranslateOutput(raw) {
+      var txt = String(raw || "").trim();
+      var fence = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fence && fence[1]) txt = fence[1].trim();
+      var parsed = null;
+      try {
+        parsed = JSON.parse(txt);
+      } catch (_) {
+        var s = txt.indexOf("{");
+        var e = txt.lastIndexOf("}");
+        if (s >= 0 && e > s) {
+          try { parsed = JSON.parse(txt.slice(s, e + 1)); } catch (_) {}
+        }
+      }
+      if (parsed && Array.isArray(parsed.items)) {
+        return parsed.items.map(function (it) {
+          return {
+            orig: String(it.orig || it.original || "").trim(),
+            trans: String(it.trans || it.translated || "").trim(),
+            box: Array.isArray(it.box) && it.box.length === 4 ? it.box : [40, 40, 220, 920]
+          };
+        }).filter(function (x) { return x.trans || x.orig; });
+      }
+      if (!txt) return [];
+      return [{ orig: "(Ảnh)", trans: txt, box: [25, 25, 900, 940] }];
+    }
+
+    async function callVisionForImageTranslate(normDataUrl, targetLang) {
+      var langMap = {
+        "vi": "Tiếng Việt",
+        "en": "English",
+        "zh-CN": "Chinese (Simplified)",
+        "ja": "Japanese",
+        "ko": "Korean"
+      };
+      var langLabel = langMap[targetLang] || "Tiếng Việt";
+      var marker = ";base64,";
+      var pos = normDataUrl.indexOf(marker);
+      var b64 = pos >= 0 ? normDataUrl.slice(pos + marker.length) : normDataUrl;
+      var sys =
+        "You are an expert OCR & image translator like Google Translate Lens. " +
+        "Read all visible text regions in the image accurately, group into logical lines or phrases, and translate each into " + langLabel + ". " +
+        "Return STRICT JSON ONLY (no extra text) with format: " +
+        "{\"source_lang\":\"auto\",\"items\":[{\"orig\":\"original text\",\"trans\":\"translated text\",\"box\":[ymin,xmin,ymax,xmax]}]} " +
+        "where box coordinates are normalized integers 0..1000 relative to image height/width.";
+      var userPrompt = "Hãy trích xuất và dịch toàn bộ chữ trong ảnh sang " + langLabel + ". Trả về đúng JSON hợp lệ.";
+
+      if (aiConfig.provider === "gemini") {
+        if (!aiConfig.api_key) throw new Error("Chưa nhập Gemini API Key");
+        var endpoint =
+          "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(aiConfig.model || "gemini-2.5-flash") +
+          ":generateContent?key=" +
+          encodeURIComponent(aiConfig.api_key);
+        var resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sys }] },
+            contents: [{ role: "user", parts: [{ text: userPrompt }, { inlineData: { mimeType: "image/png", data: b64 } }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.1 }
+          })
+        });
+        if (!resp.ok) throw new Error("Gemini HTTP " + resp.status);
+        var data = await resp.json();
+        var rawText = data && data.candidates && data.candidates[0] && data.candidates[0].content &&
+          data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text;
+        return parseVisionTranslateOutput(rawText);
+      } else {
+        var base = normalizeOpenAiBase(aiConfig.base_url);
+        var headers = { "Content-Type": "application/json" };
+        if (aiConfig.api_key) headers["Authorization"] = "Bearer " + aiConfig.api_key;
+        var resp2 = await fetch(base + "/chat/completions", {
+          method: "POST",
+          headers: headers,
+          body: JSON.stringify({
+            model: aiConfig.model || "gemini-2.5-flash",
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: [{ type: "text", text: userPrompt }, { type: "image_url", image_url: { url: normDataUrl } }] }
+            ],
+            temperature: 0.1
+          })
+        });
+        if (!resp2.ok) throw new Error("Endpoint HTTP " + resp2.status);
+        var data2 = await resp2.json();
+        var content = data2 && data2.choices && data2.choices[0] && data2.choices[0].message && data2.choices[0].message.content;
+        return parseVisionTranslateOutput(content);
+      }
+    }
+
+    function runWindowsOcrPromise(normDataUrl) {
+      return new Promise(function (resolve, reject) {
+        var reqId = ++imgTrState.reqSeq;
+        imgTrState.pendingOcr[reqId] = { resolve: resolve, reject: reject };
+        sendRust({ cmd: "ai_ocr_image", req_id: reqId, image_data_url: normDataUrl });
+        setTimeout(function () {
+          if (imgTrState.pendingOcr[reqId]) {
+            delete imgTrState.pendingOcr[reqId];
+            reject(new Error("Quá thời gian chạy Windows OCR"));
+          }
+        }, 15000);
+      });
+    }
+
+    window.__tpOnOcrResult = function (reqId, ok, payload) {
+      var cb = imgTrState.pendingOcr[reqId];
+      if (!cb) return;
+      delete imgTrState.pendingOcr[reqId];
+      if (!ok) {
+        cb.reject(new Error(payload || "OCR thất bại"));
+        return;
+      }
+      try {
+        cb.resolve(JSON.parse(payload));
+      } catch (e) {
+        cb.reject(e);
+      }
+    };
+
+    var imgTrPendingTrans = {};
+    window.__tpOnTranslated = function (reqId, translations) {
+      var cb = imgTrPendingTrans[reqId];
+      if (cb) {
+        delete imgTrPendingTrans[reqId];
+        cb(Array.isArray(translations) ? translations : []);
+      }
+    };
+
+    async function translateLinesFree(lines, targetLang) {
+      if (!lines.length) return [];
+      try {
+        var joined = lines.join("\n");
+        var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" +
+          encodeURIComponent(targetLang || "vi") + "&dt=t&q=" + encodeURIComponent(joined);
+        var res = await fetch(url);
+        if (res.ok) {
+          var data = await res.json();
+          if (data && Array.isArray(data[0])) {
+            var full = data[0].map(function (it) { return it[0] || ""; }).join("");
+            var split = full.split("\n");
+            if (split.length === lines.length) return split;
+          }
+        }
+      } catch (_) {}
+      return await new Promise(function (resolve) {
+        var reqId = ++imgTrState.reqSeq;
+        imgTrPendingTrans[reqId] = resolve;
+        sendRust({ cmd: "translate_req", req_id: reqId, target_lang: targetLang || "vi", texts: lines });
+        setTimeout(function () {
+          if (imgTrPendingTrans[reqId]) {
+            delete imgTrPendingTrans[reqId];
+            resolve(lines);
+          }
+        }, 10000);
+      });
+    }
+
+    async function loadAndTranslateImage(dataUrl) {
+      syncImgTransDefaultEngineOnce();
+      imgTrState.dataUrl = dataUrl;
+      var dz = document.getElementById("img_tr_dropzone");
+      var stg = document.getElementById("img_tr_stage");
+      var reBtn = document.getElementById("img_tr_retranslate_btn");
+      var imgEl = document.getElementById("img_tr_img");
+      if (dz) dz.style.display = "none";
+      if (stg) stg.style.display = "flex";
+      if (reBtn) reBtn.style.display = "inline-flex";
+      if (imgEl) imgEl.src = dataUrl;
+      renderImgOverlayLayer(document.getElementById("img_tr_overlay_layer"), []);
+      document.getElementById("img_tr_orig_txt").textContent = "Đang đọc chữ trên ảnh...";
+      document.getElementById("img_tr_trans_txt").textContent = "Đang dịch...";
+      var norm = await prepareNormalizedPng(dataUrl, 1400);
+      imgTrState.normDataUrl = norm.dataUrl;
+      if (imgEl && dataUrl.indexOf("data:image/bmp") === 0) {
+        imgEl.src = norm.dataUrl;
+      }
+      runImageTranslationNow();
+    }
+
+    async function runImageTranslationNow() {
+      var normUrl = imgTrState.normDataUrl || imgTrState.dataUrl;
+      if (!normUrl) return;
+      var runId = ++imgTrState.reqSeq;
+      imgTrState._activeRunId = runId;
+      var targetLang = (document.getElementById("img_tr_target_lang") && document.getElementById("img_tr_target_lang").value) || "vi";
+      var stLbl = document.getElementById("img_tr_status_lbl");
+      var useVision = imgTrState.engine === "vision";
+
+      if (stLbl) stLbl.textContent = useVision ? "✦ AI Vision đang đọc & dịch ảnh..." : "⚡ Windows OCR + Google Dịch đang xử lý...";
+      document.getElementById("img_tr_trans_txt").textContent = "Đang dịch...";
+
+      try {
+        if (useVision) {
+          var items = await callVisionForImageTranslate(normUrl, targetLang);
+          if (imgTrState._activeRunId !== runId) return;
+          applyImgTransResults(items, "✦ AI Vision • Đã dịch " + items.length + " vùng chữ");
+        } else {
+          var ocr = await runWindowsOcrPromise(normUrl);
+          if (imgTrState._activeRunId !== runId) return;
+          var rawItems = Array.isArray(ocr.items) ? ocr.items : [];
+          if (!rawItems.length) {
+            var avail = Array.isArray(ocr.available_langs) ? ocr.available_langs.join(", ") : (ocr.lang || "en-US");
+            applyImgTransResults([], "⚡ Windows OCR (" + avail + ") chưa nhận diện được chữ — thử gạt sang ✦ AI Vision!");
+            document.getElementById("img_tr_trans_txt").textContent =
+              "Không đọc được chữ từ gói OCR (" + avail + "). Nếu là ảnh tiếng Trung/Nhật/Hàn hoặc chữ mờ, hãy bấm nút gạt ✦ AI Vision ở trên.";
+            return;
+          }
+          var origs = rawItems.map(function (it) { return String(it.orig || "").trim(); });
+          var translated = await translateLinesFree(origs, targetLang);
+          if (imgTrState._activeRunId !== runId) return;
+          var merged = rawItems.map(function (it, idx) {
+            return {
+              orig: origs[idx],
+              trans: String(translated[idx] || origs[idx]),
+              box: it.box
+            };
+          });
+          applyImgTransResults(merged, "⚡ Miễn phí (" + (ocr.lang || "OCR") + " + Google) • " + merged.length + " dòng");
+        }
+      } catch (err) {
+        if (imgTrState._activeRunId !== runId) return;
+        var msg = (err && err.message) ? err.message : String(err);
+        if (stLbl) stLbl.textContent = "⚠ Lỗi: " + msg;
+        document.getElementById("img_tr_trans_txt").textContent = useVision
+          ? ("Lỗi AI Vision (" + msg + "). Anh có thể kiểm tra API Key trong Cài Đặt AI hoặc gạt sang ⚡ Miễn phí (OCR).")
+          : ("Lỗi OCR miễn phí: " + msg);
+      }
+    }
+
+    function copyTranslatedImageText() {
+      var txt = imgTrState.transText || "";
+      if (!txt) return;
+      sendRust({ cmd: "copy_to_clipboard", text: txt });
+      var stLbl = document.getElementById("img_tr_status_lbl");
+      if (stLbl) stLbl.textContent = "📋 Đã sao chép toàn bộ bản dịch!";
+    }
+
+    function speakTranslatedImageText() {
+      var btn = document.getElementById("img_tr_speak_btn");
+      if (imgTrState.ttsPlaying) {
+        imgTrState.ttsPlaying = false;
+        sendRust({ cmd: "tts_control", action: "stop", rate: 1.0 });
+        if (btn) btn.textContent = "🔊 Đọc (Nam Minh)";
+        return;
+      }
+      var txt = (imgTrState.transText || "").trim();
+      if (!txt) return;
+      var rid = ++imgTrState.ttsReqSeq;
+      imgTrState.ttsPlaying = true;
+      if (btn) btn.textContent = "⏹ Dừng đọc";
+      sendRust({
+        cmd: "tts_speak",
+        req_id: rid,
+        lang: "vi",
+        voice: "local_namminh",
+        rate: 1.0,
+        chunks: [txt.slice(0, 1800)]
+      });
+    }
+
+    window.__tpOnTtsState = function (st) {
+      if (!st || st.req_id !== imgTrState.ttsReqSeq) return;
+      var btn = document.getElementById("img_tr_speak_btn");
+      if (st.state === "ended" || st.state === "fallback") {
+        imgTrState.ttsPlaying = false;
+        if (btn) btn.textContent = "🔊 Đọc (Nam Minh)";
+      }
+    };
+
+    function askAiMoreAboutTranslatedImage() {
+      var normUrl = imgTrState.normDataUrl || imgTrState.dataUrl;
+      if (!normUrl) return;
+      var marker = ";base64,";
+      var pos = normUrl.indexOf(marker);
+      var b64 = pos >= 0 ? normUrl.slice(pos + marker.length) : "";
+      var prompt = "Phân tích và giải thích chi tiết thêm nội dung ảnh này (đã OCR/dịch sơ bộ:\n" +
+        (imgTrState.transText || imgTrState.origText || "").slice(0, 800) + ")";
+      setAiViewMode("cowork");
+      triggerCoworkWithImage(b64, prompt);
+    }
+
+    document.addEventListener("paste", function (ev) {
+      var cd = ev.clipboardData || window.clipboardData;
+      if (!cd || !cd.items) return;
+      var imgFile = null;
+      for (var i = 0; i < cd.items.length; i++) {
+        if (cd.items[i].type && cd.items[i].type.indexOf("image/") === 0) {
+          imgFile = cd.items[i].getAsFile();
+          break;
+        }
+      }
+      if (!imgFile) return;
+      ev.preventDefault();
+      var inPrompt = document.activeElement && document.activeElement.id === "ai_prompt_inp";
+      var reader = new FileReader();
+      reader.onload = function () {
+        var durl = typeof reader.result === "string" ? reader.result : "";
+        if (!durl) return;
+        if (currentAiViewMode === "img_trans" || !inPrompt) {
+          setAiViewMode("img_trans");
+          loadAndTranslateImage(durl);
+        } else {
+          setPendingChatImage(durl);
+        }
+      };
+      reader.readAsDataURL(imgFile);
+    });
+
+    (function setupImgTransDropzone() {
+      var view = document.getElementById("img_trans_view");
+      if (!view) return;
+      view.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        var dz = document.getElementById("img_tr_dropzone");
+        if (dz) dz.classList.add("drag-over");
+      });
+      view.addEventListener("dragleave", function () {
+        var dz = document.getElementById("img_tr_dropzone");
+        if (dz) dz.classList.remove("drag-over");
+      });
+      view.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        var dz = document.getElementById("img_tr_dropzone");
+        if (dz) dz.classList.remove("drag-over");
+        var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (!file || (file.type && file.type.indexOf("image/") !== 0)) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (typeof reader.result === "string") {
+            loadAndTranslateImage(reader.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    })();
+
+    window.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        var lb = document.getElementById("img_tr_lightbox");
+        if (lb && lb.classList.contains("open")) {
+          lb.classList.remove("open");
+        }
       }
     });
 

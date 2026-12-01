@@ -551,6 +551,17 @@ fn prop(ty: &str, desc: &str) -> JsonVal {
     ])
 }
 
+fn prop_array(item_ty: &str, desc: &str) -> JsonVal {
+    JsonVal::obj(vec![
+        ("type", JsonVal::Str("array".to_string())),
+        ("description", JsonVal::Str(desc.to_string())),
+        (
+            "items",
+            JsonVal::obj(vec![("type", JsonVal::Str(item_ty.to_string()))]),
+        ),
+    ])
+}
+
 fn tool_def(name: &str, desc: &str, props: Vec<(&str, JsonVal)>, required: Vec<&str>) -> JsonVal {
     let req_arr: Vec<JsonVal> = required.into_iter().map(|s| JsonVal::Str(s.to_string())).collect();
     JsonVal::obj(vec![
@@ -737,6 +748,51 @@ fn build_tools_list() -> JsonVal {
                 ("save_path", prop("string", "Optional file path or filename under Pictures\\TPbrowser Screenshots")),
                 ("copy_clipboard", prop("boolean", "Also copy image to Windows Clipboard (default false)")),
                 ("return_base64", prop("boolean", "Include base64-encoded image string in JSON output (default false)")),
+            ],
+            vec![],
+        ),
+        tool_def(
+            "tp_cdp_call",
+            "Execute any Chrome DevTools Protocol (CDP) method internally via WebView2 CallDevToolsProtocolMethod on a TPbrowser WebView target (no external debug port needed).",
+            vec![
+                ("target", prop("string", "Target WebView: 'active' (default), 'zalo', 'fb', 'titlebar', 'tab_shell', 'settings', 'ai', 'workspace', or numeric tab_id")),
+                ("method", prop("string", "CDP method name, e.g. 'DOM.getDocument', 'Network.getCookies', 'Page.reload', 'Runtime.evaluate'")),
+                ("params_json", prop("string", "JSON object string of CDP parameters (default '{}')")),
+            ],
+            vec!["method"],
+        ),
+        tool_def(
+            "tp_set_file_input_files",
+            "Attach one or more local files directly to an <input type=\"file\"> element using internal CDP DOM.setFileInputFiles (supports large videos >40MB without Base64).",
+            vec![
+                ("target", prop("string", "Target WebView: 'active' (default), 'zalo', 'fb', 'titlebar', 'tab_shell', 'settings', 'ai', or numeric tab_id")),
+                ("selector", prop("string", "CSS selector matching the <input type=\"file\"> element, e.g. 'div[role=\"dialog\"] input[type=\"file\"]'")),
+                ("files", prop_array("string", "Array of existing local file paths on disk to attach")),
+            ],
+            vec!["selector", "files"],
+        ),
+        tool_def(
+            "tp_cdp_click",
+            "Dispatch a trusted (isTrusted=true) native mouse click via internal CDP Input.dispatchMouseEvent at explicit coordinates or centered on a CSS selector.",
+            vec![
+                ("target", prop("string", "Target WebView: 'active' (default), 'zalo', 'fb', 'titlebar', 'tab_shell', 'settings', 'ai', or numeric tab_id")),
+                ("selector", prop("string", "Optional CSS selector; auto-scrolls into view and resolves center via DOM.getBoxModel when x/y omitted")),
+                ("x", prop("number", "Optional viewport X coordinate in CSS pixels")),
+                ("y", prop("number", "Optional viewport Y coordinate in CSS pixels")),
+                ("button", prop("string", "Mouse button: 'left' (default), 'right', or 'middle'")),
+                ("click_count", prop("integer", "Click count 1..3 (default 1)")),
+            ],
+            vec![],
+        ),
+        tool_def(
+            "tp_cdp_type",
+            "Focus an optional selector via trusted CDP click, insert text via CDP Input.insertText, and/or send a trusted special key event (Enter, Tab, Escape, Backspace, arrows).",
+            vec![
+                ("target", prop("string", "Target WebView: 'active' (default), 'zalo', 'fb', 'titlebar', 'tab_shell', 'settings', 'ai', or numeric tab_id")),
+                ("selector", prop("string", "Optional CSS selector to click/focus before typing")),
+                ("text", prop("string", "Optional text to insert natively (triggers trusted input/beforeinput events in React & Lexical)")),
+                ("key", prop("string", "Optional special key name: Enter, Tab, Escape, Backspace, Delete, Space, ArrowUp/Down/Left/Right, Home, End")),
+                ("submit_enter", prop("boolean", "Also press Enter after typing (default false)")),
             ],
             vec![],
         ),

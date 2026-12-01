@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="obsidian-gold">
+<head>
+<meta charset="UTF-8" />
+<title>TPbrowser — Little Zen</title>
+<style>
+/*__TP_FONT_FACE__*/
+  :root, html[data-theme="obsidian-gold"] {
+    color-scheme: dark;
+    --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+    --bg-root: #0E1015;
+    --bg-bar: #151821;
+    --bg-card: rgba(255, 255, 255, 0.042);
+    --bg-pill: rgba(255, 255, 255, 0.06);
+    --bg-pill-hover: rgba(226, 190, 104, 0.16);
+    --bg-input: rgba(9, 10, 14, 0.72);
+    --bg-danger-hover: rgba(248, 113, 113, 0.18);
+    --gold-bright: #E2BE68;
+    --gold-soft: rgba(226, 190, 104, 0.18);
+    --text-primary: #F5F2EB;
+    --text-secondary: #C8C0B0;
+    --text-muted: #8E8779;
+    --border-col: rgba(212, 175, 55, 0.30);
+    --border-subtle: rgba(255, 255, 255, 0.09);
+    --top-sheen: rgba(255, 255, 255, 0.06);
+    --ok-fg: #34D399;
+    --danger-fg: #F87171;
+  }
+
+  html[data-theme="carrara-light"], html[data-theme="warm-paper"], html[data-theme="light"] {
+    color-scheme: light;
+    --bg-root: #FBF8F1;
+    --bg-bar: #F5EFE3;
+    --bg-card: rgba(24, 19, 12, 0.036);
+    --bg-pill: rgba(24, 19, 12, 0.055);
+    --bg-pill-hover: rgba(122, 81, 11, 0.13);
+    --bg-input: rgba(255, 255, 255, 0.88);
+    --bg-danger-hover: rgba(201, 48, 44, 0.12);
+    --gold-bright: #7A510B;
+    --gold-soft: rgba(122, 81, 11, 0.12);
+    --text-primary: #18130C;
+    --text-secondary: #4A3E2D;
+    --text-muted: #786956;
+    --border-col: rgba(24, 19, 12, 0.20);
+    --border-subtle: rgba(24, 19, 12, 0.10);
+    --top-sheen: rgba(255, 255, 255, 0.80);
+    --ok-fg: #047857;
+    --danger-fg: #C9302C;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-root);
+    color: var(--text-primary);
+    font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-col);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 var(--top-sheen);
+  }
+  body.web-mode {
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+  }
+
+  /* HEADER BAR (58px) */
+  .lz-header {
+    height: 58px;
+    min-height: 58px;
+    background: var(--bg-bar);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    user-select: none;
+  }
+  .lz-drag-grip {
+    width: 18px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    color: var(--text-muted);
+    cursor: grab;
+    flex-shrink: 0;
+  }
+  .lz-drag-grip:hover {
+    color: var(--gold-bright);
+    background: var(--bg-pill);
+  }
+  .lz-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .lz-ico-btn {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 140ms var(--ease-ui), color 140ms var(--ease-ui), transform 140ms var(--ease-ui);
+    flex-shrink: 0;
+  }
+  .lz-ico-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .lz-ico-btn:hover {
+    background: var(--bg-pill-hover);
+    color: var(--gold-bright);
+  }
+  .lz-ico-btn:active { transform: scale(0.95); }
+  .lz-ico-btn.active {
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+  }
+  .lz-ico-btn.close-btn:hover {
+    background: var(--bg-danger-hover);
+    color: var(--danger-fg);
+  }
+
+  .lz-omni-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-col);
+    transition: border-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui);
+  }
+  .lz-omni-wrap:focus-within {
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 0 2px var(--gold-soft);
+  }
+  .lz-omni-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+    flex-shrink: 0;
+  }
+  .lz-omni-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .lz-omni-input::placeholder { color: var(--text-muted); }
+
+  .lz-action-btn {
+    height: 30px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 0 10px;
+    background: var(--bg-pill);
+    color: var(--text-primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+  }
+  .lz-action-btn:hover {
+    background: var(--bg-pill-hover);
+    border-color: var(--border-col);
+    color: var(--gold-bright);
+  }
+  .lz-action-btn.primary {
+    background: var(--gold-soft);
+    border-color: var(--border-col);
+    color: var(--gold-bright);
+  }
+
+  /* HOME / @AI STAGE */
+  .lz-stage {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  body.web-mode .lz-stage { display: none; }
+
+  .lz-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .lz-hero-title {
+    font-family: "Cormorant Garamond Gnosis", "Cormorant Garamond", Georgia, serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    line-height: 1.1;
+  }
+  .lz-hero-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .lz-kbd {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--gold-bright);
+    background: var(--gold-soft);
+    border: 1px solid var(--border-col);
+    border-radius: 7px;
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+
+  .lz-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lz-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 140ms var(--ease-ui), border-color 140ms var(--ease-ui), color 140ms var(--ease-ui);
+  }
+  .lz-chip:hover {
+    background: var(--bg-pill-hover);
+    border-color: var(--border-col);
+    color: var(--gold-bright);
+  }
+
+  .lz-ai-card {
+    flex: 1;
+    min-height: 180px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .lz-ai-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .lz-ai-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--gold-bright);
+  }
+  .lz-ai-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+  }
+  .lz-ai-body.muted { color: var(--text-muted); }
+  .lz-ai-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .lz-status {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .lz-status.err { color: var(--danger-fg); }
+  .lz-status.ok { color: var(--ok-fg); }
+</style>
+</head>
+<body>
+  <div class="lz-header">
+    <div class="lz-drag-grip" id="lz_drag" title="Kéo để di chuyển Little Zen" onmousedown="sendRust({cmd:'little_zen_drag'})">
+      <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true">
+        <circle cx="3.5" cy="3" r="1.1"/><circle cx="8.5" cy="3" r="1.1"/>
+        <circle cx="3.5" cy="7" r="1.1"/><circle cx="8.5" cy="7" r="1.1"/>
+        <circle cx="3.5" cy="11" r="1.1"/><circle cx="8.5" cy="11" r="1.1"/>
+      </svg>
+    </div>
+
+    <div class="lz-nav-pill">
+      <button type="button" class="lz-ico-btn" id="lz_home_btn" title="Trang tra nhanh & @ai (Alt+H)" onclick="goHomeCard()">
+        <svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4.2 6.8V13h7.6V6.8"/></svg>
+      </button>
+      <button type="button" class="lz-ico-btn" title="Quay lại" onclick="sendRust({cmd:'little_zen_nav',action:'back'})">
+        <svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+      </button>
+      <button type="button" class="lz-ico-btn" title="Đi tới" onclick="sendRust({cmd:'little_zen_nav',action:'forward'})">
+        <svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+      </button>
+      <button type="button" class="lz-ico-btn" title="Tải lại" onclick="sendRust({cmd:'little_zen_nav',action:'reload'})">
+        <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.3-3.4"/><path d="M13 2.8v2.7h-2.7"/></svg>
+      </button>
+    </div>
+
+    <div class="lz-omni-wrap">
+      <span class="lz-omni-badge" id="lz_mode_badge">Tra nhanh</span>
+      <input
+        id="lz_input"
+        class="lz-omni-input"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Nhập URL, từ khóa tìm kiếm hoặc @ai <câu hỏi>..."
+      />
+    </div>
+
+    <button type="button" class="lz-ico-btn active" id="lz_pin_btn" title="Ghim nổi trên mọi cửa sổ" onclick="sendRust({cmd:'little_zen_toggle_pin'})">
+      <svg viewBox="0 0 16 16"><path d="M9.8 2.4 13.6 6.2 11.4 8.4 10.8 11.2 8.2 8.6 4.4 12.4 3.6 11.6 7.4 7.8 4.8 5.2 7.6 4.6Z"/></svg>
+    </button>
+
+    <button type="button" class="lz-action-btn primary" id="lz_open_main_btn" title="Đẩy sang cửa sổ TPbrowser chính (Ctrl+Enter)" onclick="openInMain()">
+      <span>↗ Mở TPbrowser</span>
+    </button>
+
+    <button type="button" class="lz-ico-btn close-btn" title="Đóng Little Zen (Esc)" onclick="sendRust({cmd:'close_little_zen'})">
+      <svg viewBox="0 0 16 16"><path d="M4 4 12 12"/><path d="M12 4 4 12"/></svg>
+    </button>
+  </div>
+
+  <div class="lz-stage" id="lz_stage">
+    <div class="lz-hero">
+      <div>
+        <div class="lz-hero-title">Little Zen</div>
+        <div class="lz-hero-sub" id="lz_hero_sub">Tra cứu tức thì ở mọi ứng dụng • Gõ URL, từ khóa hoặc @ai</div>
+      </div>
+      <span class="lz-kbd" id="lz_hotkey_badge">Ctrl + Alt + Space</span>
+    </div>
+
+    <div class="lz-chips">
+      <button type="button" class="lz-chip" onclick="quickFill('@ai ')">✨ Hỏi nhanh @ai</button>
+      <button type="button" class="lz-chip" onclick="quickNavigate('https://translate.google.com/?sl=auto&tl=vi')">🌐 Google Dịch</button>
+      <button type="button" class="lz-chip" onclick="quickNavigate('https://vi.wikipedia.org')">📚 Wikipedia</button>
+      <button type="button" class="lz-chip" onclick="quickNavigate('https://www.perplexity.ai')">🔎 Perplexity</button>
+    </div>
+
+    <div class="lz-ai-card">
+      <div class="lz-ai-card-head">
+        <span class="lz-ai-title" id="lz_ai_head">Trợ lý @ai tức thì</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="lz-action-btn" id="lz_copy_ai_btn" onclick="copyAiReply()" style="display:none;">Sao chép</button>
+          <button type="button" class="lz-action-btn primary" id="lz_send_cowork_btn" onclick="continueInCowork()" style="display:none;">↗ Tiếp tục ở AI Cowork</button>
+        </div>
+      </div>
+      <div class="lz-ai-body muted" id="lz_ai_body">Mẹo: Gõ "@ai giải thích ngắn gọn..." để hỏi ngay tại đây, hoặc gõ tên miền / từ khóa rồi Enter để duyệt web gọn nhẹ không làm phiền cửa sổ chính.</div>
+      <div class="lz-ai-foot">
+        <span class="lz-status" id="lz_status">Sẵn sàng • Nhấn Esc để ẩn nhanh</span>
+        <span class="lz-status" id="lz_page_meta"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var lzState = {
+      url: "",
+      title: "",
+      pinned: true,
+      web_mode: false,
+      lastAiPrompt: "",
+      lastAiReply: "",
+      hotkeyLabel: "Ctrl + Alt + Space"
+    };
+
+    function sendRust(obj) {
+      try {
+        if (window.ipc && window.ipc.postMessage) {
+          window.ipc.postMessage(JSON.stringify(obj));
+        }
+      } catch (_) {}
+    }
+
+    function updateInputModeBadge() {
+      var inp = document.getElementById("lz_input");
+      var badge = document.getElementById("lz_mode_badge");
+      if (!inp || !badge) return;
+      var v = String(inp.value || "").trim().toLowerCase();
+      if (v === "@ai" || v.indexOf("@ai ") === 0 || v.indexOf("!ai ") === 0) {
+        badge.textContent = "@ai";
+      } else if (/^[a-z]+:\/\//.test(v) || (!/\s/.test(v) && v.indexOf(".") > 0)) {
+        badge.textContent = "URL";
+      } else {
+        badge.textContent = "Tra nhanh";
+      }
+    }
+
+    function submitQuery(rawText) {
+      var q = String(rawText != null ? rawText : (document.getElementById("lz_input").value || "")).trim();
+      if (!q) return;
+      var lower = q.toLowerCase();
+      if (lower.indexOf("@ai ") === 0 || lower.indexOf("!ai ") === 0 || lower === "@ai") {
+        var prompt = q.replace(/^[@!]ai\s*/i, "").trim();
+        if (!prompt) {
+          document.getElementById("lz_input").focus();
+          return;
+        }
+        lzState.lastAiPrompt = prompt;
+        lzState.web_mode = false;
+        document.body.classList.remove("web-mode");
+        document.getElementById("lz_ai_head").textContent = "Hỏi @ai: " + prompt;
+        var bodyEl = document.getElementById("lz_ai_body");
+        bodyEl.classList.remove("muted");
+        bodyEl.textContent = "Đang hỏi trợ lý AI...";
+        document.getElementById("lz_copy_ai_btn").style.display = "none";
+        document.getElementById("lz_send_cowork_btn").style.display = "inline-flex";
+        var st = document.getElementById("lz_status");
+        st.className = "lz-status";
+        st.textContent = "Đang kết nối AI đã cấu hình...";
+        sendRust({ cmd: "little_zen_ask_ai", prompt: prompt });
+      } else {
+        sendRust({ cmd: "little_zen_navigate", query: q });
+      }
+    }
+
+    function quickFill(prefix) {
+      var inp = document.getElementById("lz_input");
+      inp.value = prefix;
+      updateInputModeBadge();
+      inp.focus();
+    }
+
+    function quickNavigate(url) {
+      var inp = document.getElementById("lz_input");
+      inp.value = url;
+      updateInputModeBadge();
+      submitQuery(url);
+    }
+
+    function goHomeCard() {
+      sendRust({ cmd: "little_zen_home" });
+      setTimeout(function () {
+        var inp = document.getElementById("lz_input");
+        if (inp) inp.focus();
+      }, 20);
+    }
+
+    function openInMain() {
+      var inpVal = String(document.getElementById("lz_input").value || "").trim();
+      if (!lzState.web_mode && lzState.lastAiPrompt) {
+        sendRust({ cmd: "little_zen_open_main", ai_prompt: lzState.lastAiPrompt });
+        return;
+      }
+      var targetUrl = lzState.url || (lzState.web_mode ? inpVal : "") || inpVal;
+      sendRust({ cmd: "little_zen_open_main", url: targetUrl });
+    }
+
+    function continueInCowork() {
+      var p = lzState.lastAiPrompt || String(document.getElementById("lz_input").value || "").replace(/^[@!]ai\s*/i, "").trim();
+      if (!p) return;
+      sendRust({ cmd: "little_zen_open_main", ai_prompt: p });
+    }
+
+    function copyAiReply() {
+      if (!lzState.lastAiReply) return;
+      sendRust({ cmd: "copy_download_source", text: lzState.lastAiReply });
+      var st = document.getElementById("lz_status");
+      st.className = "lz-status ok";
+      st.textContent = "Đã sao chép câu trả lời vào Clipboard";
+    }
+
+    window.__tpLittleZenSync = function (meta) {
+      if (!meta || typeof meta !== "object") return;
+      if (meta.ui_theme) {
+        document.documentElement.setAttribute("data-theme", meta.ui_theme);
+      }
+      if (typeof meta.pinned === "boolean") {
+        lzState.pinned = meta.pinned;
+        var pinBtn = document.getElementById("lz_pin_btn");
+        if (pinBtn) pinBtn.classList.toggle("active", !!meta.pinned);
+      }
+      if (typeof meta.web_mode === "boolean") {
+        lzState.web_mode = meta.web_mode;
+        document.body.classList.toggle("web-mode", !!meta.web_mode);
+      }
+      if (typeof meta.url === "string") {
+        lzState.url = meta.url;
+        var inp = document.getElementById("lz_input");
+        if (meta.web_mode && inp && document.activeElement !== inp && meta.url) {
+          inp.value = meta.url;
+          updateInputModeBadge();
+        }
+      }
+      if (typeof meta.title === "string") {
+        lzState.title = meta.title;
+        var pm = document.getElementById("lz_page_meta");
+        if (pm) pm.textContent = meta.title ? meta.title : "";
+      }
+      if (typeof meta.hotkey_label === "string" && meta.hotkey_label) {
+        lzState.hotkeyLabel = meta.hotkey_label;
+        var hb = document.getElementById("lz_hotkey_badge");
+        if (hb) hb.textContent = meta.hotkey_label;
+      }
+    };
+
+    window.__tpFocusLittleZenInput = function (selectAll) {
+      var inp = document.getElementById("lz_input");
+      if (!inp) return;
+      inp.focus();
+      if (selectAll) inp.select();
+    };
+
+    window.__tpOnLittleZenAiResult = function (res) {
+      if (!res || typeof res !== "object") return;
+      var bodyEl = document.getElementById("lz_ai_body");
+      var st = document.getElementById("lz_status");
+      var copyBtn = document.getElementById("lz_copy_ai_btn");
+      var coworkBtn = document.getElementById("lz_send_cowork_btn");
+      bodyEl.classList.remove("muted");
+      lzState.lastAiReply = String(res.reply || "");
+      bodyEl.textContent = lzState.lastAiReply || "Không nhận được phản hồi.";
+      if (res.ok) {
+        st.className = "lz-status ok";
+        st.textContent = "Hoàn tất • Esc để ẩn hoặc ↗ Mở AI Cowork để thao tác tab";
+        if (copyBtn) copyBtn.style.display = "inline-flex";
+      } else {
+        st.className = "lz-status err";
+        st.textContent = "Chưa gọi được AI trực tiếp — có thể bấm ↗ Tiếp tục ở AI Cowork";
+        if (copyBtn) copyBtn.style.display = "none";
+      }
+      if (coworkBtn) coworkBtn.style.display = "inline-flex";
+    };
+
+    var inpEl = document.getElementById("lz_input");
+    inpEl.addEventListener("input", updateInputModeBadge);
+    inpEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (e.ctrlKey) {
+          openInMain();
+        } else {
+          submitQuery(inpEl.value);
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        sendRust({ cmd: "close_little_zen" });
+      }
+    });
+
+    window.addEventListener("keydown", function (e) {
+      var code = e.code || "";
+      if (e.key === "Escape") {
+        e.preventDefault();
+        sendRust({ cmd: "close_little_zen" });
+      } else if ((e.ctrlKey && code === "KeyL") || (e.altKey && code === "KeyD")) {
+        e.preventDefault();
+        window.__tpFocusLittleZenInput(true);
+      } else if (e.altKey && code === "KeyH") {
+        e.preventDefault();
+        goHomeCard();
+      } else if (e.ctrlKey && e.altKey && code === "Space") {
+        e.preventDefault();
+        sendRust({ cmd: "toggle_little_zen" });
+      }
+    }, true);
+
+    window.addEventListener("tp_config_changed", function (ev) {
+      if (ev && ev.detail && ev.detail.ui_theme) {
+        document.documentElement.setAttribute("data-theme", ev.detail.ui_theme);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TPbrowser — Đề xuất Menu Chuột Phải Khi Tô Văn Bản</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0d0f14; color: #f3efe6; font-family: "Segoe UI Variable", "Segoe UI", sans-serif; padding: 20px 24px; line-height: 1.45; }
+  .head { padding-bottom: 14px; border-bottom: 1px solid rgba(226,190,104,0.25); margin-bottom: 18px; }
+  .head h1 { font-size: 18px; color: #e2be68; }
+  .head p { font-size: 12.5px; color: #b5ae9f; margin-top: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)); gap: 18px; }
+  .panel { background: #141720; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .panel.rec { border-color: rgba(226,190,104,0.55); }
+  .ctx-menu { background: #171a23; border: 1px solid rgba(255,255,255,0.13); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .ctx-item { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px; font-size: 12px; }
+  .ctx-item.bad { background: rgba(248,113,113,0.11); color: #fca5a5; }
+  .ctx-item.good { background: rgba(226,190,104,0.09); }
+  .ctx-sep { height: 1px; background: rgba(255,255,255,0.08); margin: 4px 6px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>TPbrowser — Sửa Menu Chuột Phải Khi Tô Văn Bản</h1>
+    <p>File sketch trong repo (.ai/sketches/context_menu_selection_mockup.html).</p>
+  </div>
+  <div class="grid">
+    <div class="panel"><strong>1. Hiện tại</strong><div class="ctx-menu"><div class="ctx-item bad">Hình trong hình (PiP)</div><div class="ctx-item bad">Bật tiếng video</div><div class="ctx-item bad">Lưu video thành...</div><div class="ctx-item">Sao chép đoạn chọn</div><div class="ctx-item">Hỏi AI đoạn chọn</div><div class="ctx-item">Tìm Web...</div></div></div>
+    <div class="panel rec"><strong>2. Đề xuất A (Tập trung văn bản)</strong><div class="ctx-menu"><div class="ctx-item good">Sao chép (Ctrl+C)</div><div class="ctx-item good">Tìm Google</div><div class="ctx-item good">Dịch đoạn chọn</div><div class="ctx-item good">Hỏi AI đoạn chọn ▸</div><div class="ctx-sep"></div><div class="ctx-item">Chọn tất cả / Chụp ảnh / DevTools</div></div></div>
+    <div class="panel"><strong>3. Đề xuất B (Giữ đủ công cụ)</strong><div class="ctx-menu"><div class="ctx-item">[←] [→] [↻]</div><div class="ctx-item good">Sao chép (Ctrl+C)</div><div class="ctx-item good">Tìm Google</div><div class="ctx-item good">Dịch đoạn chọn</div><div class="ctx-item good">Hỏi AI đoạn chọn ▸</div><div class="ctx-sep"></div><div class="ctx-item">Sao chép URL / Zap / Chụp ảnh / DevTools</div></div></div>
+  </div>
+</body>
+</html>

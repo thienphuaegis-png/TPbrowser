@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TPbrowser — Đề xuất Nâng cấp Zen Glance & Sửa Click Con Lăn</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0e1015;
+    color: #f3efe6;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 20px 24px 36px;
+    line-height: 1.45;
+  }
+  .page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+    margin-bottom: 18px;
+  }
+  .page-head h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #e5c372;
+    letter-spacing: 0.2px;
+  }
+  .page-head p {
+    font-size: 12.5px;
+    color: #b7b0a2;
+    margin-top: 4px;
+  }
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(212, 175, 55, 0.14);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    color: #e5c372;
+    white-space: nowrap;
+  }
+
+  /* Section: Root cause */
+  .bug-banner {
+    background: #171416;
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 900px) {
+    .bug-banner { grid-template-columns: 1fr; }
+  }
+  .bug-box {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 9px;
+    padding: 11px 13px;
+  }
+  .bug-box.bad { border-left: 3px solid #f87171; }
+  .bug-box.good { border-left: 3px solid #34d399; }
+  .bug-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bug-box.bad .bug-title { color: #fca5a5; }
+  .bug-box.good .bug-title { color: #6ee7b7; }
+  .bug-desc {
+    font-size: 12px;
+    color: #d4cfc4;
+  }
+  code {
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #f3d78c;
+  }
+
+  /* Comparison Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(300px, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+  @media (max-width: 1120px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .col-card {
+    background: #151820;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .col-card.recommended {
+    border-color: rgba(212, 175, 55, 0.55);
+    box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.18), 0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .col-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #f5f2eb;
+  }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .badge-old { background: rgba(248, 113, 113, 0.16); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.35); }
+  .badge-rec { background: rgba(212, 175, 55, 0.22); color: #f5d680; border: 1px solid rgba(212, 175, 55, 0.5); }
+  .badge-alt { background: rgba(96, 165, 250, 0.16); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.35); }
+
+  /* Simulated Browser Backdrop */
+  .stage {
+    position: relative;
+    background: radial-gradient(circle at 20% 15%, #232836 0%, #101218 70%);
+    border-radius: 10px;
+    padding: 16px;
+    min-height: 295px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .bg-page-hint {
+    position: absolute;
+    inset: 0;
+    padding: 10px 12px;
+    opacity: 0.24;
+    font-size: 11px;
+    color: #9ca3af;
+    pointer-events: none;
+  }
+  .scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 9, 12, 0.52);
+  }
+  .scrim.aurelia {
+    background: radial-gradient(circle at 50% 40%, rgba(30, 26, 18, 0.36), rgba(7, 8, 12, 0.72));
+  }
+
+  /* Current Glance Mock */
+  .gl-old-card {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    background: #ffffff;
+    border-radius: 10px 10px 0 0;
+    overflow: visible;
+  }
+  .gl-old-hdr {
+    height: 36px;
+    background: #151820;
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    border-radius: 10px 10px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px 0 10px;
+    gap: 6px;
+  }
+  .gl-old-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+  .fb-dot {
+    width: 14px; height: 14px; border-radius: 50%; background: #1877f2;
+    color: #fff; font-size: 9px; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .old-lbl { font-size: 11.5px; font-weight: 600; color: #f5f2eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .old-host {
+    font-size: 9.5px; color: #e2be68; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; padding: 1px 6px;
+    white-space: nowrap;
+  }
+  .old-acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .mini-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: #c8c0b0; border-radius: 999px; padding: 2px 6px; font-size: 10px;
+  }
+
+  /* Mock Web Content (Facebook Photo) */
+  .fb-mock-body {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    background: #ffffff;
+    color: #111827;
+    min-height: 196px;
+  }
+  .fb-photo {
+    background: #111317;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 10px;
+  }
+  .fb-img-box {
+    width: 82%;
+    height: 150px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #3c4f28, #6b8e3f 55%, #5a3822);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255,255,255,0.85);
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .fb-side {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 11px;
+    border-left: 1px solid #e5e7eb;
+  }
+  .fb-author { font-weight: 700; color: #111827; font-size: 11.5px; }
+  .fb-sub { font-size: 10px; color: #6b7280; }
+  .fb-cmt-box {
+    margin-top: auto;
+    background: #f3f4f6;
+    border-radius: 14px;
+    padding: 5px 9px;
+    font-size: 10px;
+    color: #6b7280;
+  }
+
+  /* Option A: AURELIA Floating Glass Card */
+  .gl-a-frame {
+    position: relative;
+    z-index: 2;
+    border-radius: 14px;
+    border: 1px solid rgba(226, 190, 104, 0.42);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(226, 190, 104, 0.12);
+    overflow: hidden;
+    background: #13161e;
+  }
+  .gl-a-hdr {
+    min-height: 44px;
+    padding: 6px 10px;
+    background: linear-gradient(180deg, #1b1f2a 0%, #141720 100%);
+    border-bottom: 1px solid rgba(226, 190, 104, 0.22);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+  }
+  .gl-a-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 68%;
+    background: linear-gradient(90deg, transparent, #e2be68, #f7e3a8);
+  }
+  .gl-a-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .ico-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.04);
+    color: #d6cfc2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+  }
+  .ico-btn.primary {
+    background: rgba(226, 190, 104, 0.16);
+    border-color: rgba(226, 190, 104, 0.45);
+    color: #f4d684;
+  }
+  .ico-btn.danger {
+    color: #fca5a5;
+  }
+  .gl-a-urlbar {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    background: rgba(9, 11, 16, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 999px;
+    padding: 0 9px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gl-a-url-text {
+    font-size: 11px;
+    color: #f3efe6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+  .gl-a-url-path {
+    color: #8f887b;
+    font-weight: 400;
+  }
+  .cont-chip {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.15);
+    color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    white-space: nowrap;
+  }
+  .gl-a-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .gl-a-footer {
+    height: 22px;
+    background: #12151c;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #8f887b;
+  }
+
+  /* Option B: Zen Floating Rail */
+  .gl-b-wrap {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .gl-b-card {
+    flex: 1;
+    min-width: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 24px 50px rgba(0, 0, 0, 0.65);
+    position: relative;
+  }
+  .gl-b-float-pill {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    background: rgba(20, 23, 31, 0.9);
+    border: 1px solid rgba(226, 190, 104, 0.35);
+    border-radius: 999px;
+    padding: 3px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    color: #f3efe6;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    max-width: 85%;
+  }
+  .gl-b-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 4px;
+    flex-shrink: 0;
+  }
+  .rail-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: #1d212b;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e5c372;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+  }
+  .rail-btn.close {
+    background: #2a181b;
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #fca5a5;
+  }
+
+  /* Notes list */
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: #d6d0c4;
+  }
+  .note-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  .dot-bad { color: #f87171; font-weight: 700; }
+  .dot-good { color: #34d399; font-weight: 700; }
+  .dot-info { color: #60a5fa; font-weight: 700; }
+
+  svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <div>
+      <h1>TPbrowser — Phân tích lỗi Click Con Lăn & Đề xuất Giao diện Zen Glance Mới</h1>
+      <p>Đối chiếu trực tiếp từ ảnh anh gửi (Alt+Click bên trái vs Click con lăn bên phải) và code thật trong <code>src/main.rs</code>, <code>src/layout.rs</code>, <code>src/glance_header.html</code>.</p>
+    </div>
+    <span class="pill-tag">Brainstorming Mockup • Chưa sửa code</span>
+  </div>
+
+  <div class="bug-banner">
+    <div class="bug-box bad">
+      <div class="bug-title">Nguyên nhân Click con lăn mở cửa sổ trắng bên phải ảnh</div>
+      <div class="bug-desc">
+        Trong <code>src/main.rs:5931</code>, điều kiện <code>is_call_or_auth</code> đang gộp cứng <code>popup_url.contains("facebook.com")</code> nên <b>mọi link Facebook</b> khi click con lăn đều trả <code>NewWindowResponse::Allow</code> → Edge WebView2 tự bung cửa sổ OS mặc định có thanh URL trắng ở trên.
+      </div>
+    </div>
+    <div class="bug-box good">
+      <div class="bug-title">Hướng khắc phục đồng bộ (để anh chọn)</div>
+      <div class="bug-desc">
+        Siết <code>is_call_or_auth</code> chỉ cho phép popup thật (có kích thước riêng <code>features.size</code> hoặc trang đăng nhập/gọi video). Còn link thường khi click con lăn có thể chọn: <b>Mở bằng Zen Glance</b> (giống Alt+Click) hoặc <b>Mở Tab mới cùng Container</b>.
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- HIỆN TẠI -->
+    <div class="col-card">
+      <div class="col-head">
+        <span class="col-title">1. Hiện tại (Trong ảnh anh gửi)</span>
+        <span class="badge badge-old">Chưa đồng bộ</span>
+      </div>
+      <div class="stage">
+        <div class="bg-page-hint">Facebook Feed phía sau...</div>
+        <div class="scrim"></div>
+        <div class="gl-old-card">
+          <div class="gl-old-hdr">
+            <div class="gl-old-left">
+              <span class="fb-dot">f</span>
+              <span class="old-lbl">Facebook</span>
+              <span class="old-host">facebook.com</span>
+            </div>
+            <div class="old-acts">
+              <span class="mini-pill">&lt; &gt; ↻</span>
+              <span class="mini-pill">Ghim</span>
+              <span class="mini-pill">Copy | Split | Tab | X</span>
+            </div>
+          </div>
+          <div class="fb-mock-body">
+            <div class="fb-photo"><div class="fb-img-box">Ảnh bài viết (960×720 cố định)</div></div>
+            <div class="fb-side">
+              <div>
+                <div class="fb-author">Lan Anh Đặng</div>
+                <div class="fb-sub">2 ngày · Thanh Hóa</div>
+              </div>
+              <div class="fb-sub">Bình luận...</div>
+              <div class="fb-cmt-box">Viết bình luận...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="notes">
+        <div class="note-item"><span class="dot-bad">[-]</span><span>Thanh trên chỉ hiện chữ <code>Facebook</code> + pill nhỏ, không xem/sửa được URL đầy đủ.</span></div>
+        <div class="note-item"><span class="dot-bad">[-]</span><span>Header bo góc trên nhưng thân dưới WebView2 góc vuông sắc, khi bấm <b>Ghim</b> mất luôn nền bóng đổ nên dính bệt vào trang sau.</span></div>
+        <div class="note-item"><span class="dot-bad">[-]</span><span>Khóa cứng tối đa <code>960×720</code>, không có nút chuyển cỡ Rộng/Gọn và không hiển thị tiến trình đang tải.</span></div>
+        <div class="note-item"><span class="dot-bad">[-]</span><span>Mở từ tab Container vẫn bị ép dùng cookie <code>default</code> (<code>main.rs:14683</code>).</span></div>
+      </div>
+    </div>
+
+    <!-- ĐỀ XUẤT A -->
+    <div class="col-card recommended">
+      <div class="col-head">
+        <span class="col-title">2. Đề xuất A — AURELIA Glass Card</span>
+        <span class="badge badge-rec">Đề xuất chính</span>
+      </div>
+      <div class="stage">
+        <div class="bg-page-hint">Facebook Feed phía sau...</div>
+        <div class="scrim aurelia"></div>
+        <div class="gl-a-frame">
+          <div class="gl-a-hdr">
+            <div class="gl-a-nav">
+              <span class="ico-btn" title="Quay lại">←</span>
+              <span class="ico-btn" title="Tải lại">↻</span>
+            </div>
+            <div class="gl-a-urlbar">
+              <span class="fb-dot">f</span>
+              <span class="gl-a-url-text"><b>facebook.com</b><span class="gl-a-url-path">/photo/?fbid=12221266...</span></span>
+              <span class="cont-chip">Nick Chính</span>
+              <span class="ico-btn" style="width:20px;height:20px;border-radius:999px;" title="Copy URL">
+                <svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v6.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>
+              </span>
+            </div>
+            <div class="gl-a-actions">
+              <span class="ico-btn" title="Gọn / Rộng"><svg viewBox="0 0 16 16"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg></span>
+              <span class="ico-btn" title="Ghim"><svg viewBox="0 0 16 16"><path d="M9.8 2.4l3.8 3.8-1.2 1.2-.8-.5-2.6 2.6.4 2-.9.9-2.2-2.2-3 3-.7-.7 3-3-2.2-2.2.9-.9 2 .4 2.6-2.6-.5-.8 1.2-1.2Z"/></svg></span>
+              <span class="ico-btn" title="Split View"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.6"/><path d="M8 2.5v11"/></svg></span>
+              <span class="ico-btn primary" title="Mở thành Tab"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5"/><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/></svg></span>
+              <span class="ico-btn danger" title="Đóng (Esc)"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span>
+            </div>
+            <div class="gl-a-progress"></div>
+          </div>
+          <div class="fb-mock-body">
+            <div class="fb-photo"><div class="fb-img-box">Nội dung thoáng hơn (84% / Rộng 92%)</div></div>
+            <div class="fb-side">
+              <div>
+                <div class="fb-author">Lan Anh Đặng</div>
+                <div class="fb-sub">2 ngày · Thanh Hóa</div>
+              </div>
+              <div class="fb-sub">Bình luận...</div>
+              <div class="fb-cmt-box">Viết bình luận...</div>
+            </div>
+          </div>
+          <div class="gl-a-footer">
+            <span>Alt+Click / Esc để đóng nhanh</span>
+            <span>Cỡ: Rộng (1180×820) • Đã tách viền 3D</span>
+          </div>
+        </div>
+      </div>
+      <div class="notes">
+        <div class="note-item"><span class="dot-good">[+]</span><span><b>Smart URL Pill ở giữa</b>: Hiện domain + path gọn, click vào gõ/dán link mới ngay trong cửa sổ tạm, có chip Container & nút Copy 1-click.</span></div>
+        <div class="note-item"><span class="dot-good">[+]</span><span><b>Khung viền AURELIA liền khối</b>: Viền vàng đồng mảnh + bóng đổ sâu vẽ bao trọn 4 cạnh (kể cả khi Ghim), thêm thanh progress 2px khi đang tải.</span></div>
+        <div class="note-item"><span class="dot-good">[+]</span><span><b>Nút đổi cỡ (Chuẩn ↔ Rộng)</b>: Phóng tới ~90% màn hình khi xem ảnh/video/Google Sheet.</span></div>
+        <div class="note-item"><span class="dot-good">[+]</span><span><b>Kế thừa Container</b> của tab đang mở (không bị văng nick).</span></div>
+      </div>
+    </div>
+
+    <!-- ĐỀ XUẤT B -->
+    <div class="col-card">
+      <div class="col-head">
+        <span class="col-title">3. Đề xuất B — Zen Floating Rail</span>
+        <span class="badge badge-alt">Tối giản kiểu Zen</span>
+      </div>
+      <div class="stage">
+        <div class="bg-page-hint">Facebook Feed phía sau...</div>
+        <div class="scrim"></div>
+        <div class="gl-b-wrap">
+          <div class="gl-b-card">
+            <div class="gl-b-float-pill">
+              <span class="fb-dot">f</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">facebook.com/photo/...</span>
+            </div>
+            <div class="fb-mock-body" style="min-height:230px;">
+              <div class="fb-photo"><div class="fb-img-box">Tối đa chiều cao hiển thị ảnh</div></div>
+              <div class="fb-side">
+                <div>
+                  <div class="fb-author">Lan Anh Đặng</div>
+                  <div class="fb-sub">2 ngày · Thanh Hóa</div>
+                </div>
+                <div class="fb-sub">Bình luận...</div>
+                <div class="fb-cmt-box">Viết bình luận...</div>
+              </div>
+            </div>
+          </div>
+          <div class="gl-b-rail">
+            <div class="rail-btn close" title="Đóng"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></div>
+            <div class="rail-btn" title="Mở Tab"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5"/><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/></svg></div>
+            <div class="rail-btn" title="Split View"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.6"/><path d="M8 2.5v11"/></svg></div>
+            <div class="rail-btn" title="Ghim"><svg viewBox="0 0 16 16"><path d="M9.8 2.4l3.8 3.8-1.2 1.2-.8-.5-2.6 2.6.4 2-.9.9-2.2-2.2-3 3-.7-.7 3-3-2.2-2.2.9-.9 2 .4 2.6-2.6-.5-.8 1.2-1.2Z"/></svg></div>
+            <div class="rail-btn" title="Rộng / Gọn"><svg viewBox="0 0 16 16"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg></div>
+            <div class="rail-btn" title="Copy URL"><svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v6.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="notes">
+        <div class="note-item"><span class="dot-info">[i]</span><span>Giống <b>Zen Browser gốc</b>: bỏ thanh header cứng phía trên, thay bằng cụm nút tròn nổi sát cạnh phải thẻ + viên URL nổi nhỏ trên đỉnh.</span></div>
+        <div class="note-item"><span class="dot-info">[i]</span><span>Lợi thế: Tối đa diện tích xem nội dung theo chiều dọc, nhìn rất gọn & hiện đại.</span></div>
+        <div class="note-item"><span class="dot-bad">[-]</span><span>Nhược điểm trên WebView2 Windows: khó gõ URL trực tiếp và nút <code>← → ↻</code> ít chỗ đặt hơn Phương án A (cần thêm 1 lớp overlay nữa).</span></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

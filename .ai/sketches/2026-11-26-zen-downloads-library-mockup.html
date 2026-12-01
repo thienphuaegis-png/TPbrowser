@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>TPbrowser — Đối Chuẩn Chức Năng Tải Xuống Zen Browser (1.24.1b)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F4EFE6;
+    color: #18130C;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 22px 26px;
+    line-height: 1.45;
+  }
+  .hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #D8CCB6;
+    margin-bottom: 18px;
+  }
+  .hdr h1 { font-size: 18.5px; color: #18130C; font-weight: 700; }
+  .hdr p { font-size: 12.5px; color: #5C4F3D; margin-top: 3px; }
+  .pill-gold {
+    background: #E2BE68;
+    color: #141720;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .card {
+    background: #FFFFFF;
+    border: 1px solid #DDD2BE;
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 8px 24px rgba(32, 24, 12, 0.06);
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #7A510B;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .zen-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .zen-feat {
+    border: 1px solid #EAE2D3;
+    background: #FAF7F1;
+    border-radius: 10px;
+    padding: 9px 11px;
+  }
+  .zen-feat > b:first-child { display: block; font-size: 12.5px; color: #18130C; margin-bottom: 3px; }
+  .zen-feat span { font-size: 11.5px; color: #5C4F3D; }
+
+  /* Simulated TPbrowser Window with Zen Downloads Drawer */
+  .app-frame {
+    background: #0B0D12;
+    border: 1px solid rgba(226, 190, 104, 0.3);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    min-height: 490px;
+    color: #F5F2EB;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.3);
+  }
+  .sidebar {
+    width: 224px;
+    background: #0F1117;
+    border-right: 1px solid rgba(226,190,104,0.16);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .sb-url {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 11px;
+    color: #A8A296;
+  }
+  .sb-tabs {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .sb-tab {
+    padding: 7px 9px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: #C9C3B8;
+    background: rgba(255,255,255,0.03);
+  }
+  .sb-tab.active {
+    background: rgba(226,190,104,0.14);
+    border: 1px solid rgba(226,190,104,0.34);
+    color: #F5F2EB;
+    font-weight: 600;
+  }
+  .sb-foot {
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sb-space {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .sb-foot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .foot-btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #F5F2EB;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .foot-btn.active {
+    background: rgba(226,190,104,0.18);
+    border-color: #E2BE68;
+    color: #E2BE68;
+    font-weight: 700;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: #E2BE68;
+    color: #141720;
+  }
+
+  /* Zen Library / Downloads Drawer */
+  .drawer {
+    flex: 1;
+    background: linear-gradient(165deg, rgba(226,190,104,0.07) 0%, #12151E 40%);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .drw-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .drw-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #E2BE68;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .kbd {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.16);
+    color: #A8A296;
+    font-family: Consolas, monospace;
+  }
+  .drw-actions { display: flex; gap: 6px; align-items: center; }
+  .act-btn {
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.05);
+    color: #E5E0D5;
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .act-btn:hover { border-color: #E2BE68; color: #E2BE68; }
+  .act-btn.danger:hover { border-color: #F87171; color: #FCA5A5; }
+
+  .search-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .search-inp {
+    flex: 1;
+    background: #0B0D12;
+    border: 1px solid rgba(226,190,104,0.25);
+    color: #F5F2EB;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    outline: none;
+  }
+  .filter-pills {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .f-pill {
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+    color: #B6B0A4;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .f-pill.active {
+    background: #E2BE68;
+    color: #141720;
+    border-color: #E2BE68;
+    font-weight: 700;
+  }
+  .dl-items {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .dl-item {
+    border: 1px solid rgba(255,255,255,0.09);
+    background: rgba(255,255,255,0.03);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .dl-item.fail { border-color: rgba(248,113,113,0.38); background: rgba(248,113,113,0.06); }
+  .dl-row-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dl-ico {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: rgba(226,190,104,0.14);
+    color: #E2BE68;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .dl-meta { flex: 1; min-width: 0; }
+  .dl-name { font-size: 12px; font-weight: 600; color: #F5F2EB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dl-sub { font-size: 10.5px; color: #9C968B; margin-top: 1px; }
+  .dl-sub.fail { color: #FCA5A5; }
+  .dl-sub.ok { color: #6EE7B7; }
+  .dl-btns { display: flex; gap: 4px; flex-shrink: 0; flex-wrap: wrap; }
+  .prog-bar {
+    height: 3px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .prog-fill {
+    width: 64%;
+    height: 100%;
+    background: #E2BE68;
+  }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>Đối Chuẩn Zen Browser (1.24.1b): Ngăn Tải Xuống Chuẩn Zen Library</h1>
+      <p>Đọc trực tiếp từ profile &amp; omni.ja Zen Browser trên máy anh — không chiếm chỗ Tab, đủ tìm kiếm, lọc, thử lại, ẩn hoặc xóa tệp</p>
+    </div>
+    <span class="pill-gold">Mockup Tương Tác (Ctrl+J)</span>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: REAL ZEN FEATURES BENCHMARK -->
+    <div class="card">
+      <div class="card-title">
+        <span>Chức Năng Thật Của Zen Browser</span>
+        <span>omni.ja + prefs.js</span>
+      </div>
+      <div class="zen-list">
+        <div class="zen-feat">
+          <b>1. Nút gọn ở chân Sidebar + Ctrl+J</b>
+          <span>Trong Zen, nút Library/Downloads nằm gọn ở <code>zen-sidebar-foot-buttons</code>. Bình thường không chiếm chỗ danh sách Tab; bấm nút hoặc <code>Ctrl+J</code> mới trượt ngăn rộng (~420px).</span>
+        </div>
+        <div class="zen-feat">
+          <b>2. Bộ lọc Loại Tệp &amp; Thời Gian</b>
+          <span>Lọc nhanh theo: <b>Ảnh / Video / Âm thanh / Tài liệu / Nén</b> + <b>Hôm nay / Tuần này / Tháng này</b> + tìm theo tên file.</span>
+        </div>
+        <div class="zen-feat">
+          <b>3. Thử Lại (Retry) &amp; Hủy Đang Tải</b>
+          <span>Mục tải lỗi (như <code>Facebook.mp4</code>) có nút <b>↻ Thử lại</b> ngay trên dòng; mục đang tải có tốc độ + nút <b>Hủy</b> + <b>Mở khi xong</b>.</span>
+        </div>
+        <div class="zen-feat">
+          <b>4. Tách bạch "Ẩn khỏi danh sách" vs "Xóa Tệp"</b>
+          <span>Bấm <b>× Ẩn</b> chỉ gỡ khỏi danh sách (giữ nguyên file trên máy), hoặc menu <b>Xóa tệp</b> xóa cả file trên ổ cứng, plus <b>Dọn tất cả</b>.</span>
+        </div>
+        <div class="zen-feat">
+          <b>5. Lưu lịch sử bền vững (downloads.json)</b>
+          <span>Không mất danh sách sau khi tắt mở lại TPbrowser; ghi kèm kích thước, thời gian và nguồn trang tải.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: INTERACTIVE TPBROWSER + ZEN LIBRARY DRAWER -->
+    <div class="card">
+      <div class="card-title">
+        <span>Giao Diện Đề Xuất Cho TPbrowser (AURELIA)</span>
+        <span>Bấm chip lọc / tìm kiếm để thử</span>
+      </div>
+      <div class="app-frame">
+        <div class="sidebar">
+          <div class="sb-url">https://www.facebook.com</div>
+          <div class="sb-tabs">
+            <div class="sb-tab active">📘 Facebook</div>
+            <div class="sb-tab">🛒 Shopee Seller</div>
+            <div class="sb-tab">🎬 YouTube</div>
+            <div class="sb-tab">💬 Zalo Web</div>
+          </div>
+          <div class="sb-foot">
+            <div class="sb-space">✦ Default ▾</div>
+            <div class="sb-foot-row">
+              <span class="foot-btn">◈</span>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="foot-btn active" onclick="toggleDrawer()" title="Tải xuống (Ctrl+J)">⬇ <span class="badge" id="sb_cnt">4</span></button>
+                <span class="foot-btn">🧩 2</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer" id="zen_drawer">
+          <div class="drw-top">
+            <div class="drw-title">
+              <span>⬇ Tải Xuống (Zen Library)</span>
+              <span class="kbd">Ctrl+J</span>
+            </div>
+            <div class="drw-actions">
+              <button type="button" class="act-btn" onclick="clearFinished()">Dọn sạch</button>
+              <button type="button" class="act-btn">📁 Thư mục</button>
+              <button type="button" class="act-btn danger" onclick="toggleDrawer()">×</button>
+            </div>
+          </div>
+
+          <div class="search-row">
+            <input id="q_inp" class="search-inp" type="text" placeholder="Tìm tệp đã tải (Search Downloads...)" oninput="renderList()" />
+            <select id="time_sel" class="act-btn" style="background:#0B0D12;" onchange="renderList()">
+              <option value="all">Mọi lúc</option>
+              <option value="today">Hôm nay</option>
+              <option value="week">Tuần này</option>
+            </select>
+          </div>
+
+          <div class="filter-pills">
+            <button type="button" class="f-pill active" onclick="setCat('all', this)">Tất cả</button>
+            <button type="button" class="f-pill" onclick="setCat('image', this)">Ảnh</button>
+            <button type="button" class="f-pill" onclick="setCat('video', this)">Video</button>
+            <button type="button" class="f-pill" onclick="setCat('audio', this)">Âm thanh</button>
+            <button type="button" class="f-pill" onclick="setCat('doc', this)">Tài liệu</button>
+            <button type="button" class="f-pill" onclick="setCat('failed', this)">Lỗi</button>
+          </div>
+
+          <div class="dl-items" id="dl_items"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var currentCat = "all";
+    var items = [
+      { id: 1, name: "clip_review_san_pham.mp4", cat: "video", time: "today", status: "downloading", size: "14.2 / 22.0 MB • 3.4 MB/s" },
+      { id: 2, name: "Facebook.mp4", cat: "video", time: "today", status: "failed", size: "Lỗi stream blob: — bấm Thử lại bằng yt-dlp" },
+      { id: 3, name: "product_banner_1200x800.png", cat: "image", time: "today", status: "complete", size: "428 KB • Chuyển từ WebP • Hôm nay" },
+      { id: 4, name: "bao_cao_doanh_thu_thang11.xlsx", cat: "doc", time: "week", status: "complete", size: "1.1 MB • Tuần này" },
+      { id: 5, name: "nhac_nen_video.mp3", cat: "audio", time: "week", status: "complete", size: "4.6 MB • Tách từ MP4 • Tuần này" }
+    ];
+    function toggleDrawer() {
+      var d = document.getElementById("zen_drawer");
+      d.style.display = (d.style.display === "none") ? "flex" : "none";
+    }
+    function setCat(c, btn) {
+      currentCat = c;
+      document.querySelectorAll(".f-pill").forEach(function(b) { b.classList.remove("active"); });
+      if (btn) btn.classList.add("active");
+      renderList();
+    }
+    function removeItem(id) {
+      items = items.filter(function(x) { return x.id !== id; });
+      renderList();
+    }
+    function retryItem(id) {
+      items = items.map(function(x) {
+        return x.id === id ? { id: x.id, name: x.name, cat: x.cat, time: x.time, status: "downloading", size: "Đang thử lại qua yt-dlp..." } : x;
+      });
+      renderList();
+    }
+    function clearFinished() {
+      items = items.filter(function(x) { return x.status === "downloading"; });
+      renderList();
+    }
+    function renderList() {
+      var q = (document.getElementById("q_inp").value || "").toLowerCase();
+      var tm = document.getElementById("time_sel").value;
+      var box = document.getElementById("dl_items");
+      document.getElementById("sb_cnt").textContent = String(items.length);
+      var filtered = items.filter(function(x) {
+        if (currentCat === "failed" && x.status !== "failed") return false;
+        if (currentCat !== "all" && currentCat !== "failed" && x.cat !== currentCat) return false;
+        if (tm !== "all" && x.time !== tm) return false;
+        if (q && x.name.toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+      box.replaceChildren();
+      if (!filtered.length) {
+        var em = document.createElement("div");
+        em.style.cssText = "padding:24px;text-align:center;color:#9C968B;font-size:12px;";
+        em.textContent = "Không có tệp tải xuống nào khớp bộ lọc";
+        box.appendChild(em);
+        return;
+      }
+      filtered.forEach(function(x) {
+        var el = document.createElement("div");
+        el.className = "dl-item" + (x.status === "failed" ? " fail" : "");
+        var top = document.createElement("div");
+        top.className = "dl-row-top";
+        var ico = document.createElement("div");
+        ico.className = "dl-ico";
+        ico.textContent = x.cat === "image" ? "🖼" : x.cat === "video" ? "🎬" : x.cat === "audio" ? "🎵" : "📄";
+        var meta = document.createElement("div");
+        meta.className = "dl-meta";
+        var nm = document.createElement("div");
+        nm.className = "dl-name";
+        nm.textContent = x.name;
+        var sub = document.createElement("div");
+        sub.className = "dl-sub" + (x.status === "failed" ? " fail" : x.status === "complete" ? " ok" : "");
+        sub.textContent = x.size;
+        meta.appendChild(nm);
+        meta.appendChild(sub);
+
+        var btns = document.createElement("div");
+        btns.className = "dl-btns";
+        if (x.status === "complete") {
+          var b1 = document.createElement("button"); b1.className = "act-btn"; b1.textContent = "Mở"; btns.appendChild(b1);
+          var b2 = document.createElement("button"); b2.className = "act-btn"; b2.textContent = "📁"; btns.appendChild(b2);
+          var b3 = document.createElement("button"); b3.className = "act-btn"; b3.textContent = "Copy"; btns.appendChild(b3);
+        } else if (x.status === "failed") {
+          var br = document.createElement("button"); br.className = "act-btn"; br.textContent = "↻ Thử lại"; br.onclick = function() { retryItem(x.id); }; btns.appendChild(br);
+        } else {
+          var bc = document.createElement("button"); bc.className = "act-btn danger"; bc.textContent = "Hủy"; bc.onclick = function() { removeItem(x.id); }; btns.appendChild(bc);
+        }
+        var bx = document.createElement("button"); bx.className = "act-btn danger"; bx.title = "Ẩn khỏi danh sách"; bx.textContent = "×"; bx.onclick = function() { removeItem(x.id); };
+        btns.appendChild(bx);
+
+        top.appendChild(ico); top.appendChild(meta); top.appendChild(btns);
+        el.appendChild(top);
+        if (x.status === "downloading") {
+          var pb = document.createElement("div"); pb.className = "prog-bar";
+          var pf = document.createElement("div"); pf.className = "prog-fill";
+          pb.appendChild(pf); el.appendChild(pb);
+        }
+        box.appendChild(el);
+      });
+    }
+    renderList();
+  </script>
+</body>
+</html>

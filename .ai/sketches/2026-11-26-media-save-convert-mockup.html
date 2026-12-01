@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>TPbrowser — Mockup Lưu &amp; Chuyển Đổi Ảnh / Video (Submenu + Save As + Tools)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F4EFE6;
+    color: #18130C;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 24px 28px;
+    line-height: 1.45;
+  }
+  .hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #D8CCB6;
+    margin-bottom: 20px;
+  }
+  .hdr h1 { font-size: 19px; color: #18130C; font-weight: 700; }
+  .hdr p { font-size: 12.5px; color: #5C4F3D; margin-top: 3px; }
+  .badge-gold {
+    background: #E2BE68;
+    color: #141720;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .card {
+    background: #FFFFFF;
+    border: 1px solid #DDD2BE;
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 8px 24px rgba(32, 24, 12, 0.06);
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #7A510B;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stage-dark {
+    background: #0D1017;
+    border: 1px solid #2A2F3D;
+    border-radius: 12px;
+    padding: 18px;
+    color: #F5F2EB;
+    min-height: 360px;
+    position: relative;
+  }
+  .stage-light {
+    background: #EFE9DF;
+    border: 1px solid #D5C9B4;
+    border-radius: 12px;
+    padding: 18px;
+    color: #18130C;
+    min-height: 360px;
+    position: relative;
+  }
+  .fake-media {
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 12px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stage-dark .fake-media {
+    background: #171C27;
+    border: 1px dashed rgba(226, 190, 104, 0.35);
+    color: #D8D2C5;
+  }
+  .stage-light .fake-media {
+    background: #FFFFFF;
+    border: 1px dashed rgba(122, 81, 11, 0.35);
+    color: #332B1E;
+  }
+  .ctx-wrap {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .ctx-menu {
+    width: 228px;
+    padding: 6px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stage-dark .ctx-menu {
+    background: #141720;
+    border: 1px solid rgba(226, 190, 104, 0.32);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.56);
+    color: #F5F2EB;
+  }
+  .stage-light .ctx-menu {
+    background: #FAF6EE;
+    border: 1px solid rgba(122, 81, 11, 0.28);
+    box-shadow: 0 12px 28px rgba(48, 34, 12, 0.16);
+    color: #18130C;
+  }
+  .ctx-nav {
+    display: flex;
+    gap: 4px;
+    padding-bottom: 4px;
+  }
+  .ctx-nav span {
+    flex: 1;
+    text-align: center;
+    padding: 4px 0;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .stage-dark .ctx-nav span { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); }
+  .stage-light .ctx-nav span { background: rgba(24,24,27,0.05); border: 1px solid rgba(24,24,27,0.1); }
+  .ctx-item {
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .stage-dark .ctx-item.active {
+    background: rgba(226, 190, 104, 0.18);
+    color: #E2BE68;
+    font-weight: 600;
+  }
+  .stage-light .ctx-item.active {
+    background: rgba(122, 81, 11, 0.14);
+    color: #7A510B;
+    font-weight: 600;
+  }
+  .ctx-item.dim { opacity: 0.72; }
+  .submenu {
+    width: 224px;
+    padding: 6px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 44px;
+  }
+  .stage-dark .submenu {
+    background: #181C27;
+    border: 1px solid rgba(226, 190, 104, 0.42);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+    color: #F5F2EB;
+  }
+  .stage-light .submenu {
+    background: #FFFFFF;
+    border: 1px solid rgba(122, 81, 11, 0.36);
+    box-shadow: 0 14px 30px rgba(48, 34, 12, 0.2);
+    color: #18130C;
+  }
+  .sub-note {
+    font-size: 10px;
+    padding: 4px 10px 2px;
+    opacity: 0.68;
+  }
+  .ext-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+  .stage-dark .ext-pill { background: rgba(226, 190, 104, 0.16); color: #E2BE68; }
+  .stage-light .ext-pill { background: rgba(122, 81, 11, 0.12); color: #7A510B; }
+
+  .flow-box {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .win-dlg {
+    background: #FFFFFF;
+    border: 1px solid #C8C8C8;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 12px;
+    color: #111827;
+  }
+  .win-dlg-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #E5E7EB;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .win-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .win-field label { width: 105px; color: #4B5563; font-size: 11.5px; }
+  .win-input {
+    flex: 1;
+    border: 1px solid #9CA3AF;
+    border-radius: 4px;
+    padding: 5px 8px;
+    background: #F9FAFB;
+    font-size: 12px;
+    color: #111827;
+  }
+  .win-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .win-btn {
+    border: 1px solid #9CA3AF;
+    background: #F3F4F6;
+    color: #111827;
+    padding: 5px 14px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .win-btn.primary {
+    border-color: #0067C0;
+    background: #0067C0;
+    color: #FFFFFF;
+  }
+  .settings-card {
+    background: #141720;
+    color: #F5F2EB;
+    border-radius: 12px;
+    padding: 14px 16px;
+    border: 1px solid rgba(226, 190, 104, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .set-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .set-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .set-title { font-size: 12.5px; font-weight: 600; color: #F5F2EB; }
+  .set-desc { font-size: 11px; color: #A8A296; margin-top: 2px; }
+  .set-pill {
+    background: #E2BE68;
+    color: #141720;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 7px;
+    white-space: nowrap;
+  }
+  .set-pill.sec {
+    background: #1F2430;
+    color: #F5F2EB;
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .status-ok { color: #6EE7B7; font-weight: 700; font-size: 11px; }
+  .status-miss { color: #FBBF24; font-weight: 700; font-size: 11px; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>Thiết Kế: Lưu Ảnh &amp; Video + Đổi Định Dạng Trước Khi Lưu</h1>
+      <p>Submenu trực tiếp trong Zen Context Menu → Hộp thoại Save As Windows → Xử lý nền (Canvas / GDI+ / FFmpeg / yt-dlp)</p>
+    </div>
+    <span class="badge-gold">CHỜ DUYỆT THIẾT KẾ</span>
+  </div>
+
+  <div class="grid">
+    <!-- IMAGE SUBMENU -->
+    <div class="card">
+      <div class="card-title">
+        <span>1. Chuột phải vào ẢNH (Obsidian Gold)</span>
+        <span>img / picture / canvas / bg</span>
+      </div>
+      <div class="stage-dark">
+        <div class="fake-media">
+          <span>🖼 product_banner.webp (1200×800)</span>
+          <span class="ext-pill">Chuột phải</span>
+        </div>
+        <div class="ctx-wrap">
+          <div class="ctx-menu">
+            <div class="ctx-nav"><span>←</span><span>→</span><span>↻</span></div>
+            <div class="ctx-item dim">Mở ảnh ở Tab mới</div>
+            <div class="ctx-item dim">Sao chép URL ảnh</div>
+            <div class="ctx-item active"><span>💾 Lưu ảnh thành...</span><span>▸</span></div>
+            <div class="ctx-item dim">Sao chép URL trang (Sạch)</div>
+            <div class="ctx-item dim">⚡ Quét ô mật khẩu (Autofill)</div>
+            <div class="ctx-item dim">📸 Chụp khung trang</div>
+          </div>
+          <div class="submenu">
+            <div class="ctx-item active"><span>PNG (Nét chuẩn, giữ nền)</span><span class="ext-pill">.png</span></div>
+            <div class="ctx-item"><span>JPG (Nhẹ, chất lượng 90%)</span><span class="ext-pill">.jpg</span></div>
+            <div class="ctx-item"><span>WebP (Siêu nhẹ cho Web)</span><span class="ext-pill">.webp</span></div>
+            <div class="ctx-item"><span>ICO (Icon Windows / Favicon)</span><span class="ext-pill">.ico</span></div>
+            <div class="ctx-item"><span>Giữ nguyên bản gốc</span><span class="ext-pill">.webp</span></div>
+            <div class="sub-note">Chọn định dạng → mở Save As Windows</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIDEO SUBMENU -->
+    <div class="card">
+      <div class="card-title">
+        <span>2. Chuột phải vào VIDEO (Carrara Light)</span>
+        <span>video / blob: / m3u8 / YT / TikTok</span>
+      </div>
+      <div class="stage-light">
+        <div class="fake-media">
+          <span>🎬 Video đang phát (MP4 hoặc blob: stream)</span>
+          <span class="ext-pill">Chuột phải</span>
+        </div>
+        <div class="ctx-wrap">
+          <div class="ctx-menu">
+            <div class="ctx-nav"><span>←</span><span>→</span><span>↻</span></div>
+            <div class="ctx-item dim">◰ Hình trong hình (PiP)</div>
+            <div class="ctx-item dim">🔇 Tắt tiếng video</div>
+            <div class="ctx-item active"><span>🎬 Lưu video thành...</span><span>▸</span></div>
+            <div class="ctx-item dim">Sao chép URL trang (Sạch)</div>
+            <div class="ctx-item dim">📸 Chụp khung trang</div>
+          </div>
+          <div class="submenu">
+            <div class="ctx-item active"><span>MP4 (H.264 — Tương thích nhất)</span><span class="ext-pill">.mp4</span></div>
+            <div class="ctx-item"><span>WebM (VP9 — Nhẹ)</span><span class="ext-pill">.webm</span></div>
+            <div class="ctx-item"><span>GIF động (15fps, tối ưu màu)</span><span class="ext-pill">.gif</span></div>
+            <div class="ctx-item"><span>Tách âm thanh MP3</span><span class="ext-pill">.mp3</span></div>
+            <div class="ctx-item"><span>Tách âm thanh M4A</span><span class="ext-pill">.m4a</span></div>
+            <div class="ctx-item"><span>Giữ nguyên bản gốc</span><span class="ext-pill">gốc</span></div>
+            <div class="sub-note">Luồng blob:/YT/TikTok tự định tuyến qua yt-dlp</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-box">
+    <!-- SAVE AS DIALOG -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. Hộp thoại Save As Windows (Gợi ý sẵn tên + đuôi)</span>
+        <span>Nhớ thư mục gần nhất</span>
+      </div>
+      <div class="win-dlg">
+        <div class="win-dlg-top">
+          <span>Lưu tệp đã chuyển đổi — TPbrowser</span>
+          <span>📁 Downloads</span>
+        </div>
+        <div class="win-field">
+          <label>File name:</label>
+          <div class="win-input">product_banner.png</div>
+        </div>
+        <div class="win-field">
+          <label>Save as type:</label>
+          <div class="win-input">PNG Image (*.png) | JPG (*.jpg) | WebP (*.webp) | ICO (*.ico)</div>
+        </div>
+        <div class="win-actions">
+          <span class="win-btn primary">Save</span>
+          <span class="win-btn">Cancel</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS PANEL -->
+    <div class="card">
+      <div class="card-title">
+        <span>4. Cài Đặt Công Cụ Chuyển Đổi (Settings &gt; Bảo Mật &amp; Công Cụ)</span>
+        <span>Portable Ready</span>
+      </div>
+      <div class="settings-card">
+        <div class="set-row">
+          <div>
+            <div class="set-title">Chất lượng nén JPG / WebP mặc định</div>
+            <div class="set-desc">Áp dụng khi chuyển đổi ảnh sang .jpg hoặc .webp</div>
+          </div>
+          <span class="set-pill">90% (Khuyên dùng)</span>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">FFmpeg (Chuyển đổi Video / GIF / MP3 / ICO)</div>
+            <div class="set-desc"><span class="status-ok">Đã tìm thấy:</span> C:\Program Files\File Converter\ffmpeg.exe</div>
+          </div>
+          <span class="set-pill sec">Chọn đường dẫn...</span>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-title">yt-dlp (Tải stream YouTube / TikTok / Facebook blob:)</div>
+            <div class="set-desc"><span class="status-miss">Chưa có trên máy</span> — Cài 1-click vào tools\yt-dlp.exe</div>
+          </div>
+          <span class="set-pill">⬇ Cài yt-dlp Portable</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Demo Nâng Cấp Tab Folders Thu Gọn — TPbrowser AURELIA</title>
+<style>
+  :root {
+    --bg-app: #090b10;
+    --bg-sidebar: rgba(16, 18, 25, 0.88);
+    --bg-card: rgba(24, 27, 36, 0.92);
+    --bg-soft: rgba(255, 255, 255, 0.045);
+    --bg-hover: rgba(255, 255, 255, 0.08);
+    --bg-subtle: rgba(255, 255, 255, 0.07);
+    --border-col: rgba(255, 255, 255, 0.10);
+    --border-subtle: rgba(255, 255, 255, 0.07);
+    --text-primary: #f4f1ea;
+    --text-muted: #989fb0;
+    --accent: #d4af37;
+    --accent-text: #f3d778;
+    --accent-soft: rgba(212, 175, 55, 0.16);
+    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.52);
+    --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.light {
+    --bg-app: #eef1f6;
+    --bg-sidebar: rgba(252, 252, 253, 0.90);
+    --bg-card: rgba(255, 255, 255, 0.96);
+    --bg-soft: rgba(15, 23, 42, 0.045);
+    --bg-hover: rgba(15, 23, 42, 0.075);
+    --bg-subtle: rgba(15, 23, 42, 0.06);
+    --border-col: rgba(15, 23, 42, 0.12);
+    --border-subtle: rgba(15, 23, 42, 0.08);
+    --text-primary: #171a21;
+    --text-muted: #646d80;
+    --accent: #b88918;
+    --accent-text: #8c6306;
+    --accent-soft: rgba(184, 137, 24, 0.14);
+    --shadow-card: 0 18px 40px rgba(15, 23, 42, 0.16);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(circle at 18% 20%, rgba(212, 175, 55, 0.16), transparent 40%),
+      radial-gradient(circle at 82% 80%, rgba(56, 189, 248, 0.14), transparent 45%),
+      var(--bg-app);
+    color: var(--text-primary);
+    display: flex;
+    align-items: stretch;
+    padding: 20px;
+    gap: 20px;
+  }
+  .demo-shell {
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* Sidebar Prototype */
+  .tp-sidebar {
+    width: 282px;
+    min-height: 670px;
+    background: var(--bg-sidebar);
+    backdrop-filter: blur(22px);
+    border: 1px solid var(--border-col);
+    border-radius: 18px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: var(--shadow-card);
+    transition: width 0.22s var(--ease-ui), padding 0.22s var(--ease-ui);
+    position: relative;
+  }
+  .tp-sidebar.is-collapsed {
+    width: 68px;
+    padding: 12px 8px;
+  }
+  .sb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px;
+    gap: 6px;
+  }
+  .sb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: var(--accent-text);
+  }
+  .sb-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #f3d778, #b88918);
+    color: #14120c;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .sb-top-actions { display: flex; gap: 4px; }
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-soft);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-col); }
+  .tp-sidebar.is-collapsed .hide-col { display: none !important; }
+
+  .sb-url {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border-radius: 11px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .sb-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 2px 0;
+  }
+  .sb-newtab-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px dashed var(--border-col);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sb-newtab-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--accent); }
+  .sb-newfolder-btn {
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-soft);
+    color: var(--accent-text);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .sb-newfolder-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+  .sb-tabs-scroll {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  /* Upgraded Tab Folder Block */
+  .v-folder-block {
+    --f-color: #d4af37;
+    display: flex;
+    flex-direction: column;
+    margin: 2px 0;
+    border-radius: 11px;
+    transition: background-color 0.16s var(--ease-ui);
+    position: relative;
+  }
+  .v-folder-block.is-drop-hover {
+    background: color-mix(in srgb, var(--f-color) 14%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--f-color);
+  }
+  .v-folder-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 7px;
+    border-radius: 10px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.14s var(--ease-ui);
+    position: relative;
+  }
+  .v-folder-header:hover { background: var(--bg-hover); }
+  .v-folder-header.has-active-collapsed {
+    background: color-mix(in srgb, var(--f-color) 11%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--f-color) 32%, transparent);
+  }
+  .v-folder-caret {
+    width: 12px;
+    height: 12px;
+    display: grid;
+    place-items: center;
+    color: var(--text-muted);
+    transition: transform 0.18s var(--ease-ui);
+    transform: rotate(90deg);
+    flex-shrink: 0;
+  }
+  .v-folder-block.collapsed .v-folder-caret { transform: rotate(0deg); }
+  .v-folder-badge-ico {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--f-color) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--f-color) 42%, transparent);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    flex-shrink: 0;
+    color: var(--f-color);
+  }
+  .v-folder-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+  .v-folder-rename-inp {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--f-color);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .v-folder-favicons {
+    display: flex;
+    align-items: center;
+    margin-right: 2px;
+  }
+  .v-folder-mini-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 99px;
+    border: 1.5px solid var(--bg-sidebar);
+    margin-left: -4px;
+    display: grid;
+    place-items: center;
+    font-size: 8px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .v-folder-mini-dot:first-child { margin-left: 0; }
+  .v-folder-count {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--f-color) 16%, transparent);
+    color: var(--f-color);
+    flex-shrink: 0;
+  }
+  .v-folder-actions {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .v-folder-header:hover .v-folder-actions { display: flex; }
+  .v-folder-header:hover .v-folder-favicons { display: none; }
+  .v-folder-act-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+  }
+  .v-folder-act-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+  /* Tree guide line under folder */
+  .v-folder-children {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 14px;
+    padding-left: 8px;
+    border-left: 1.5px solid color-mix(in srgb, var(--f-color) 42%, transparent);
+    margin-top: 2px;
+    margin-bottom: 3px;
+  }
+  .v-folder-children.is-empty-hint {
+    padding: 6px 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .v-folder-children.is-hidden { display: none; }
+
+  /* Tab Row */
+  .v-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    transition: all 0.14s var(--ease-ui);
+    position: relative;
+  }
+  .v-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .v-tab.active {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-color: var(--border-col);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  }
+  .v-tab.sleeping { opacity: 0.62; }
+  .v-tab-ico {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    display: grid;
+    place-items: center;
+    font-size: 9px;
+    font-weight: 800;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .v-tab-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .v-tab-pill {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .v-tab-close {
+    opacity: 0;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+  }
+  .v-tab:hover .v-tab-close { opacity: 1; }
+  .v-tab-close:hover { background: rgba(248, 113, 113, 0.22); color: #fca5a5; }
+
+  .end-drop-zone {
+    min-height: 22px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10.5px;
+    color: transparent;
+    transition: all 0.15s;
+  }
+  .end-drop-zone.active {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px dashed var(--accent);
+  }
+
+  /* Collapsed Sidebar Folder Badge */
+  .tp-sidebar.is-collapsed .v-folder-header {
+    justify-content: center;
+    padding: 6px 4px;
+  }
+  .tp-sidebar.is-collapsed .v-folder-badge-ico { width: 34px; height: 34px; font-size: 15px; position: relative; }
+  .tp-sidebar.is-collapsed .v-folder-count {
+    position: absolute;
+    right: 6px;
+    top: 2px;
+    padding: 0 4px;
+    font-size: 9px;
+  }
+  .tp-sidebar.is-collapsed .v-folder-children { margin-left: 0; padding-left: 0; border-left: none; align-items: center; }
+  .tp-sidebar.is-collapsed .v-tab { justify-content: center; padding: 7px 4px; }
+
+  /* Floating Popovers (Color/Icon Picker + Context Menu + Peek) */
+  .floating-pop {
+    position: fixed;
+    z-index: 90;
+    background: var(--bg-card);
+    border: 1px solid var(--border-col);
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: var(--shadow-card);
+    display: none;
+    min-width: 210px;
+  }
+  .floating-pop.open { display: block; }
+  .pop-title { font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 2px 4px 6px; }
+  .color-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-bottom: 8px; }
+  .color-dot {
+    width: 20px; height: 20px; border-radius: 99px; border: 2px solid transparent; cursor: pointer;
+  }
+  .color-dot.selected { border-color: var(--text-primary); transform: scale(1.1); }
+  .emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .emoji-btn {
+    padding: 4px; border-radius: 7px; border: 1px solid transparent; background: var(--bg-soft); cursor: pointer; font-size: 13px;
+  }
+  .emoji-btn:hover { background: var(--bg-hover); border-color: var(--border-col); }
+
+  .ctx-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .ctx-item:hover { background: var(--bg-hover); }
+  .ctx-item.danger { color: #f87171; }
+  .ctx-sep { height: 1px; background: var(--border-subtle); margin: 4px 2px; }
+
+  /* Right Info & Guide Panel */
+  .demo-panel {
+    background: var(--bg-sidebar);
+    backdrop-filter: blur(22px);
+    border: 1px solid var(--border-col);
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .demo-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 14px;
+  }
+  .demo-head h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+  }
+  .demo-sub { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill-btn {
+    padding: 7px 12px;
+    border-radius: 99px;
+    border: 1px solid var(--border-col);
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+  .pill-btn.cta { background: var(--accent); color: #161209; border-color: var(--accent); }
+
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+  }
+  .feature-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 13px;
+    padding: 13px 15px;
+  }
+  .feature-card b { display: block; font-size: 13px; margin-bottom: 5px; color: var(--accent-text); }
+  .feature-card p { margin: 0; font-size: 12.2px; line-height: 1.5; color: var(--text-muted); }
+
+  .preview-box {
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 16px;
+    background: var(--bg-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .active-tab-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .log-box {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 10px 12px;
+    max-height: 130px;
+    overflow-y: auto;
+  }
+  body.light .log-box { background: rgba(15, 23, 42, 0.05); }
+</style>
+</head>
+<body>
+  <div class="demo-shell">
+    <!-- Interactive Sidebar Mockup -->
+    <aside class="tp-sidebar" id="sidebar">
+      <div class="sb-top">
+        <div class="sb-brand">
+          <div class="sb-logo">TP</div>
+          <span class="hide-col">AURELIA</span>
+        </div>
+        <div class="sb-top-actions hide-col">
+          <button class="icon-btn" title="Thu gọn / Bung Sidebar" onclick="toggleSidebarCollapsed()">⇄</button>
+          <button class="icon-btn" title="Đổi Tối / Sáng" onclick="document.body.classList.toggle('light')">◐</button>
+        </div>
+      </div>
+
+      <div class="sb-url hide-col">
+        <span>🔒</span>
+        <span id="sb_url_text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">banhang.shopee.vn/portal</span>
+      </div>
+
+      <div class="sb-list-head hide-col">
+        <button class="sb-newtab-btn" onclick="createTabInRoot()">+ Tab mới</button>
+        <button class="sb-newfolder-btn" onclick="createNewFolder()">+ Thư mục</button>
+      </div>
+
+      <div class="sb-tabs-scroll" id="tabs_scroll"></div>
+    </aside>
+
+    <!-- Guide & Live Action Log -->
+    <main class="demo-panel">
+      <div class="demo-head">
+        <div>
+          <h1>Demo: Nâng Cấp Tab Folders Thu Gọn Trên Sidebar</h1>
+          <p class="demo-sub">Thử tương tác trực tiếp ở Sidebar bên trái (kéo thả tab, bấm thu gọn, đổi màu/icon, menu chuột phải, chế độ thu gọn Sidebar).</p>
+        </div>
+        <div class="toolbar">
+          <button class="pill-btn" onclick="toggleSidebarCollapsed()">⇄ Thử Sidebar 68px</button>
+          <button class="pill-btn" onclick="document.body.classList.toggle('light')">◐ Đổi Sáng / Tối</button>
+          <button class="pill-btn cta" onclick="createNewFolder()">+ Tạo Thư mục mới</button>
+        </div>
+      </div>
+
+      <div class="preview-box">
+        <div class="active-tab-banner">
+          <div>
+            <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Tab đang mở giả lập</div>
+            <div id="active_view_title" style="font-size:16px;font-weight:700;margin-top:2px;">Shopee Seller Center — Đơn hàng</div>
+          </div>
+          <span id="active_folder_chip" style="font-size:12px;padding:4px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent-text);font-weight:600;">Thư mục: 🛒 Shopee Ops</span>
+        </div>
+        <div class="log-box" id="action_log">[Sẵn sàng] Hãy thử bấm mũi tên/header để thu gọn folder, rê chuột vào header để đổi màu 🎨 / thêm tab + / mở menu ⋯, hoặc kéo thả tab!</div>
+      </div>
+
+      <div class="feature-grid">
+        <div class="feature-card">
+          <b>1. Màu sắc & Biểu tượng riêng từng Thư mục</b>
+          <p>Mỗi Tab Folder có badge màu + emoji riêng (8 màu chuẩn AURELIA + icon picker) và đường kẻ dọc cây thư mục đồng bộ theo đúng màu đó.</p>
+        </div>
+        <div class="feature-card">
+          <b>2. Thu gọn thông minh kiểu Zen</b>
+          <p>Khi thu gọn, header hiện cụm mini favicon stack + số tab. Nếu tab đang xem nằm trong thư mục thu gọn, vẫn giữ tab đó hiện nổi hoặc highlight header để không mất dấu.</p>
+        </div>
+        <div class="feature-card">
+          <b>3. Thao tác nhanh ngay trên Header & Chuột phải</b>
+          <p>Nút <b>+</b> tạo tab mới nằm thẳng trong thư mục; nút <b>🎨</b> đổi màu/icon; menu <b>⋯</b> / chuột phải để Ngủ đông tab trong nhóm, Chia lưới, Tách nhóm, hoặc Đóng cả thư mục.</p>
+        </div>
+        <div class="feature-card">
+          <b>4. Tạo Thư mục mới & Kéo thả 2 chiều</b>
+          <p>Nút <b>+ Thư mục</b> tạo được cả thư mục trống; kéo tab từ ngoài thả vào header (kể cả lúc đang thu gọn) hoặc kéo xuống vùng cuối để đưa tab ra khỏi thư mục.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Color & Icon Picker Popover -->
+  <div class="floating-pop" id="style_popover" onclick="event.stopPropagation()">
+    <div class="pop-title">Màu thư mục</div>
+    <div class="color-grid" id="pop_colors"></div>
+    <div class="pop-title">Biểu tượng</div>
+    <div class="emoji-grid" id="pop_emojis"></div>
+  </div>
+
+  <!-- Folder Context / More Menu -->
+  <div class="floating-pop" id="ctx_popover" onclick="event.stopPropagation()"></div>
+
+<script>
+  const COLORS = ["#d4af37", "#38bdf8", "#34d399", "#fb7185", "#a78bfa", "#f97316", "#2dd4bf", "#94a3b8"];
+  const EMOJIS = ["📁", "🛒", "🎨", "🤖", "🎬", "💼", "📌", "⚡", "📚", "💬", "🔍", "🌐"];
+
+  let nextId = 100;
+  let dragTabId = null;
+  let editingFolderId = null;
+  let activeTabId = 2;
+
+  let folders = [
+    { id: 1, name: "Shopee Ops", color: "#f97316", icon: "🛒", collapsed: false },
+    { id: 2, name: "AI & Nghiên cứu", color: "#a78bfa", icon: "🤖", collapsed: true },
+    { id: 3, name: "Thiết kế UI", color: "#38bdf8", icon: "🎨", collapsed: false }
+  ];
+
+  let tabs = [
+    { id: 1, title: "Quản lý Đơn Hàng — Shopee", url: "banhang.shopee.vn/orders", badge: "SP", bg: "#ee4d2d", folderId: 1, sleeping: false },
+    { id: 2, title: "Shopee Ads — Hiệu quả", url: "banhang.shopee.vn/ads", badge: "AD", bg: "#f97316", folderId: 1, sleeping: false },
+    { id: 3, title: "Pancake POS — Kho", url: "pos.pages.fm", badge: "PK", bg: "#0ea5e9", folderId: 1, sleeping: true },
+    { id: 4, title: "Gemini 2.5 Pro", url: "gemini.google.com", badge: "G", bg: "#8b5cf6", folderId: 2, sleeping: false },
+    { id: 5, title: "Claude Artifacts", url: "claude.ai", badge: "C", bg: "#d97706", folderId: 2, sleeping: true },
+    { id: 6, title: "Rust wry Docs", url: "docs.rs/wry", badge: "RS", bg: "#64748b", folderId: 2, sleeping: true },
+    { id: 7, title: "Figma — TPbrowser Kit", url: "figma.com/file/tp", badge: "F", bg: "#0284c7", folderId: 3, sleeping: false },
+    { id: 8, title: "Trang mới — Ghi chú", url: "tp://newtab", badge: "TP", bg: "#b88918", folderId: null, sleeping: false },
+    { id: 9, title: "YouTube — Lo-fi Chill", url: "youtube.com", badge: "YT", bg: "#dc2626", folderId: null, sleeping: false }
+  ];
+
+  function logAction(msg) {
+    const box = document.getElementById("action_log");
+    const line = document.createElement("div");
+    line.textContent = "[" + new Date().toLocaleTimeString("vi-VN") + "] " + msg;
+    box.prepend(line);
+  }
+
+  function closePopovers() {
+    document.getElementById("style_popover").classList.remove("open");
+    document.getElementById("ctx_popover").classList.remove("open");
+  }
+  document.addEventListener("click", closePopovers);
+
+  function toggleSidebarCollapsed() {
+    const sb = document.getElementById("sidebar");
+    sb.classList.toggle("is-collapsed");
+    logAction(sb.classList.contains("is-collapsed") ? "Thu gọn Sidebar (68px)" : "Mở rộng Sidebar (282px)");
+  }
+
+  function createNewFolder() {
+    const id = ++nextId;
+    const color = COLORS[folders.length % COLORS.length];
+    const icon = EMOJIS[(folders.length + 1) % EMOJIS.length];
+    folders.unshift({ id, name: "Thư mục mới " + folders.length, color, icon, collapsed: false });
+    editingFolderId = id;
+    logAction("Tạo thư mục mới #" + id);
+    render();
+  }
+
+  function createTabInFolder(folderId) {
+    const id = ++nextId;
+    const f = folders.find(x => x.id === folderId);
+    tabs.push({
+      id,
+      title: "Tab mới trong " + (f ? f.name : "nhóm"),
+      url: "tp://newtab",
+      badge: "TP",
+      bg: f ? f.color : "#b88918",
+      folderId,
+      sleeping: false
+    });
+    if (f) f.collapsed = false;
+    activeTabId = id;
+    logAction("Mở tab mới #" + id + " bên trong thư mục \"" + (f ? f.name : "") + "\"");
+    render();
+  }
+
+  function createTabInRoot() {
+    const id = ++nextId;
+    tabs.push({ id, title: "Tab mới #" + id, url: "tp://newtab", badge: "TP", bg: "#b88918", folderId: null, sleeping: false });
+    activeTabId = id;
+    logAction("Mở tab mới #" + id + " ngoài thư mục");
+    render();
+  }
+
+  function openStylePopover(folderId, anchorEl) {
+    closePopovers();
+    const pop = document.getElementById("style_popover");
+    const f = folders.find(x => x.id === folderId);
+    if (!f) return;
+
+    const cGrid = document.getElementById("pop_colors");
+    cGrid.replaceChildren();
+    COLORS.forEach(col => {
+      const btn = document.createElement("button");
+      btn.className = "color-dot" + (f.color === col ? " selected" : "");
+      btn.style.background = col;
+      btn.onclick = () => {
+        f.color = col;
+        logAction("Đổi màu thư mục \"" + f.name + "\" -> " + col);
+        closePopovers();
+        render();
+      };
+      cGrid.appendChild(btn);
+    });
+
+    const eGrid = document.getElementById("pop_emojis");
+    eGrid.replaceChildren();
+    EMOJIS.forEach(em => {
+      const btn = document.createElement("button");
+      btn.className = "emoji-btn";
+      btn.textContent = em;
+      btn.onclick = () => {
+        f.icon = em;
+        logAction("Đổi biểu tượng \"" + f.name + "\" -> " + em);
+        closePopovers();
+        render();
+      };
+      eGrid.appendChild(btn);
+    });
+
+    const r = anchorEl.getBoundingClientRect();
+    pop.style.left = Math.min(window.innerWidth - 230, r.left) + "px";
+    pop.style.top = (r.bottom + 6) + "px";
+    pop.classList.add("open");
+  }
+
+  function openFolderMenu(folderId, anchorEl) {
+    closePopovers();
+    const f = folders.find(x => x.id === folderId);
+    if (!f) return;
+    const pop = document.getElementById("ctx_popover");
+    pop.replaceChildren();
+
+    const actions = [
+      { label: "➕ Mở tab mới trong nhóm", fn: () => createTabInFolder(folderId) },
+      { label: "✎ Đổi tên thư mục", fn: () => { editingFolderId = folderId; render(); } },
+      { label: "💤 Ngủ đông các tab nền", fn: () => {
+        let count = 0;
+        tabs.forEach(t => { if (t.folderId === folderId && t.id !== activeTabId) { t.sleeping = true; count++; } });
+        logAction("Đưa " + count + " tab nền trong \"" + f.name + "\" vào chế độ ngủ đông");
+        render();
+      }},
+      { label: "⊞ Chia lưới các tab trong nhóm", fn: () => logAction("Chia lưới màn hình cho thư mục \"" + f.name + "\"") },
+      { sep: true },
+      { label: "↥ Tách nhóm (giữ nguyên các tab)", fn: () => {
+        tabs.forEach(t => { if (t.folderId === folderId) t.folderId = null; });
+        folders = folders.filter(x => x.id !== folderId);
+        logAction("Tách nhóm \"" + f.name + "\" — giữ toàn bộ tab");
+        render();
+      }},
+      { label: "✕ Đóng cả thư mục", danger: true, fn: () => {
+        tabs = tabs.filter(t => t.folderId !== folderId);
+        folders = folders.filter(x => x.id !== folderId);
+        if (!tabs.some(t => t.id === activeTabId) && tabs[0]) activeTabId = tabs[0].id;
+        logAction("Đóng toàn bộ thư mục \"" + f.name + "\"");
+        render();
+      }}
+    ];
+
+    actions.forEach(item => {
+      if (item.sep) {
+        const sep = document.createElement("div");
+        sep.className = "ctx-sep";
+        pop.appendChild(sep);
+        return;
+      }
+      const btn = document.createElement("button");
+      btn.className = "ctx-item" + (item.danger ? " danger" : "");
+      btn.textContent = item.label;
+      btn.onclick = () => { closePopovers(); item.fn(); };
+      pop.appendChild(btn);
+    });
+
+    const r = anchorEl.getBoundingClientRect();
+    pop.style.left = Math.min(window.innerWidth - 230, r.left) + "px";
+    pop.style.top = (r.bottom + 6) + "px";
+    pop.classList.add("open");
+  }
+
+  function makeTabRow(t) {
+    const row = document.createElement("div");
+    row.className = "v-tab" + (t.id === activeTabId ? " active" : "") + (t.sleeping ? " sleeping" : "");
+    row.draggable = true;
+    row.ondragstart = (e) => {
+      dragTabId = t.id;
+      e.dataTransfer.setData("text/plain", String(t.id));
+    };
+    row.ondragend = () => { dragTabId = null; document.getElementById("end_drop")?.classList.remove("active"); };
+    row.onclick = () => {
+      activeTabId = t.id;
+      t.sleeping = false;
+      logAction("Chuyển sang tab: " + t.title);
+      render();
+    };
+
+    const ico = document.createElement("span");
+    ico.className = "v-tab-ico";
+    ico.style.background = t.bg;
+    ico.textContent = t.badge;
+    row.appendChild(ico);
+
+    const ttl = document.createElement("span");
+    ttl.className = "v-tab-title hide-col";
+    ttl.textContent = t.title;
+    row.appendChild(ttl);
+
+    if (t.sleeping) {
+      const sl = document.createElement("span");
+      sl.className = "v-tab-pill hide-col";
+      sl.textContent = "💤";
+      row.appendChild(sl);
+    }
+
+    const cls = document.createElement("button");
+    cls.className = "v-tab-close hide-col";
+    cls.textContent = "×";
+    cls.onclick = (e) => {
+      e.stopPropagation();
+      tabs = tabs.filter(x => x.id !== t.id);
+      if (activeTabId === t.id && tabs[0]) activeTabId = tabs[0].id;
+      logAction("Đóng tab: " + t.title);
+      render();
+    };
+    row.appendChild(cls);
+    return row;
+  }
+
+  function render() {
+    const container = document.getElementById("tabs_scroll");
+    container.replaceChildren();
+
+    folders.forEach(f => {
+      const childTabs = tabs.filter(t => t.folderId === f.id);
+      const hasActiveInside = childTabs.some(t => t.id === activeTabId);
+
+      const block = document.createElement("div");
+      block.className = "v-folder-block" + (f.collapsed ? " collapsed" : "");
+      block.style.setProperty("--f-color", f.color);
+
+      block.ondragover = (e) => {
+        if (!dragTabId) return;
+        e.preventDefault();
+        block.classList.add("is-drop-hover");
+      };
+      block.ondragleave = () => block.classList.remove("is-drop-hover");
+      block.ondrop = (e) => {
+        e.preventDefault();
+        block.classList.remove("is-drop-hover");
+        if (!dragTabId) return;
+        const moving = tabs.find(t => t.id === dragTabId);
+        if (moving) {
+          moving.folderId = f.id;
+          logAction("Đã thả tab \"" + moving.title + "\" vào \"" + f.name + "\"");
+        }
+        dragTabId = null;
+        render();
+      };
+
+      const header = document.createElement("div");
+      header.className = "v-folder-header" + (f.collapsed && hasActiveInside ? " has-active-collapsed" : "");
+      header.onclick = (e) => {
+        if (e.target.closest(".v-folder-act-btn") || e.target.closest(".v-folder-rename-inp")) return;
+        f.collapsed = !f.collapsed;
+        logAction((f.collapsed ? "Thu gọn" : "Mở rộng") + " thư mục \"" + f.name + "\"");
+        render();
+      };
+      header.ondblclick = (e) => {
+        e.stopPropagation();
+        editingFolderId = f.id;
+        render();
+      };
+      header.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openFolderMenu(f.id, header);
+      };
+
+      const caret = document.createElement("span");
+      caret.className = "v-folder-caret hide-col";
+      caret.textContent = "▸";
+      header.appendChild(caret);
+
+      const badge = document.createElement("span");
+      badge.className = "v-folder-badge-ico";
+      badge.textContent = f.icon;
+      header.appendChild(badge);
+
+      if (editingFolderId === f.id) {
+        const inp = document.createElement("input");
+        inp.className = "v-folder-rename-inp hide-col";
+        inp.value = f.name;
+        inp.onclick = e => e.stopPropagation();
+        inp.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            const v = inp.value.trim();
+            if (v) f.name = v;
+            editingFolderId = null;
+            logAction("Đổi tên thư mục -> \"" + f.name + "\"");
+            render();
+          } else if (e.key === "Escape") {
+            editingFolderId = null;
+            render();
+          }
+        };
+        inp.onblur = () => {
+          const v = inp.value.trim();
+          if (v) f.name = v;
+          editingFolderId = null;
+          render();
+        };
+        header.appendChild(inp);
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+      } else {
+        const title = document.createElement("span");
+        title.className = "v-folder-title hide-col";
+        title.textContent = f.name;
+        header.appendChild(title);
+      }
+
+      if (f.collapsed && childTabs.length) {
+        const stack = document.createElement("div");
+        stack.className = "v-folder-favicons hide-col";
+        childTabs.slice(0, 3).forEach(ct => {
+          const dot = document.createElement("span");
+          dot.className = "v-folder-mini-dot";
+          dot.style.background = ct.bg;
+          dot.textContent = ct.badge[0] || "•";
+          stack.appendChild(dot);
+        });
+        header.appendChild(stack);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "v-folder-actions hide-col";
+
+      const addBtn = document.createElement("button");
+      addBtn.className = "v-folder-act-btn";
+      addBtn.title = "Mở tab mới trong thư mục";
+      addBtn.textContent = "+";
+      addBtn.onclick = (e) => { e.stopPropagation(); createTabInFolder(f.id); };
+
+      const styleBtn = document.createElement("button");
+      styleBtn.className = "v-folder-act-btn";
+      styleBtn.title = "Đổi màu & biểu tượng";
+      styleBtn.textContent = "🎨";
+      styleBtn.onclick = (e) => { e.stopPropagation(); openStylePopover(f.id, styleBtn); };
+
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "v-folder-act-btn";
+      moreBtn.title = "Tùy chọn thư mục";
+      moreBtn.textContent = "⋯";
+      moreBtn.onclick = (e) => { e.stopPropagation(); openFolderMenu(f.id, moreBtn); };
+
+      actions.append(addBtn, styleBtn, moreBtn);
+      header.appendChild(actions);
+
+      const cnt = document.createElement("span");
+      cnt.className = "v-folder-count";
+      cnt.textContent = String(childTabs.length);
+      header.appendChild(cnt);
+
+      block.appendChild(header);
+
+      const children = document.createElement("div");
+      const visibleChildren = childTabs.filter(ct => !f.collapsed || ct.id === activeTabId);
+      if (!childTabs.length && !f.collapsed) {
+        children.className = "v-folder-children is-empty-hint hide-col";
+        children.textContent = "Kéo tab vào đây hoặc bấm +";
+      } else if (visibleChildren.length === 0) {
+        children.className = "v-folder-children is-hidden";
+      } else {
+        children.className = "v-folder-children";
+        visibleChildren.forEach(ct => children.appendChild(makeTabRow(ct)));
+      }
+      block.appendChild(children);
+      container.appendChild(block);
+    });
+
+    // Ungrouped tabs
+    tabs.filter(t => !t.folderId).forEach(t => container.appendChild(makeTabRow(t)));
+
+    // Drop zone to ungroup
+    const dropOut = document.createElement("div");
+    dropOut.id = "end_drop";
+    dropOut.className = "end-drop-zone hide-col";
+    dropOut.textContent = "Thả vào đây để tách ra ngoài thư mục";
+    dropOut.ondragover = (e) => {
+      if (!dragTabId) return;
+      e.preventDefault();
+      dropOut.classList.add("active");
+    };
+    dropOut.ondragleave = () => dropOut.classList.remove("active");
+    dropOut.ondrop = (e) => {
+      e.preventDefault();
+      dropOut.classList.remove("active");
+      const moving = tabs.find(t => t.id === dragTabId);
+      if (moving && moving.folderId) {
+        moving.folderId = null;
+        logAction("Tách tab \"" + moving.title + "\" ra ngoài thư mục");
+      }
+      dragTabId = null;
+      render();
+    };
+    container.appendChild(dropOut);
+
+    // Update banner
+    const cur = tabs.find(t => t.id === activeTabId) || tabs[0];
+    if (cur) {
+      document.getElementById("sb_url_text").textContent = cur.url;
+      document.getElementById("active_view_title").textContent = cur.title;
+      const cf = folders.find(x => x.id === cur.folderId);
+      document.getElementById("active_folder_chip").textContent = cf ? ("Thư mục: " + cf.icon + " " + cf.name) : "Không thuộc thư mục";
+    }
+  }
+
+  render();
+</script>
+</body>
+</html>

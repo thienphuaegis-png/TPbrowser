@@ -88,11 +88,15 @@ def test_vertical_orientation_uses_full_height_sidebar_and_preserves_commands():
     for command in ('open_settings_modal', 'win_minimize', 'win_toggle_maximize', 'win_close'):
         assert "cmd:'" + command + "'" in tab_shell
     assert tab_shell.index('id="v_tab_list"') < tab_shell.index('class="space-section')
-    vertical_header = tab_shell.split('id="v_tab_list"', 1)[0]
+    vertical_top_header = tab_shell.split('<form class="v-controls', 1)[0]
+    url_form_section = tab_shell.split('id="v_url_form"', 1)[1].split('id="v_essentials_section"', 1)[0]
     assert 'toggle_tab_orientation' not in tab_shell
-    assert 'nav_back' not in vertical_header
-    assert 'nav_forward' not in vertical_header
-    assert "cmd:'reload'" not in vertical_header
+    assert 'nav_back' not in vertical_top_header
+    assert 'nav_forward' not in vertical_top_header
+    assert "cmd:'reload'" not in vertical_top_header
+    assert 'id="v_nav_back"' in url_form_section and "cmd:'nav_back'" in url_form_section
+    assert 'id="v_nav_fwd"' in url_form_section and "cmd:'nav_forward'" in url_form_section
+    assert 'id="v_nav_reload"' in url_form_section and "cmd:'reload'" in url_form_section
 
     assert 'send({ cmd: "toggle_tab_orientation" });' not in native
     assert "toggle_tab_orientation" not in titlebar
@@ -119,7 +123,8 @@ def test_vertical_header_uses_menu_and_native_window_controls_only():
 
     assert 'id="vertical_brand"' in header
     assert 'class="ghost-btn vertical-menu"' in header
-    assert 'menu-glyph' in header
+    assert 'id="vertical_brand_img"' in header
+    assert 'class="brand-logo-img"' in header
     assert 'id="btn_collapse_side"' not in header
     assert 'toggle_sidebar_collapse' not in header
     for command in ("nav_back", "nav_forward", "reload"):
@@ -198,7 +203,8 @@ def test_tab_selection_grouping_is_workspace_worker_scoped():
 def test_tab_metadata_is_bound_to_sender_and_session_groups_round_trip():
     native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
 
-    assert 'Self::handle_ipc(&proxy_ipc, req.body(), Some(tab_id));' in native
+    assert 'install_stealth_ipc_handler(&webview, proxy_ipc, Some(tab_id));' in native
+    assert 'TpBrowserApp::handle_ipc(&proxy, &js, tab_id);' in native
     meta = native.split('} else if body.contains("\\\"cmd\\\":\\\"tab_meta\\\"") {', 1)[1].split('} else if body.contains("\\\"cmd\\\":\\\"channel_unread\\\"") {', 1)[0]
     assert 'sender_tab_id.unwrap_or(0)' in meta
     assert 'extract_u64(body, "\\\"tab_id\\\":")' not in meta
@@ -216,7 +222,7 @@ def test_worker_tabs_cannot_be_pinned_and_shell_uses_stable_ids_for_actions():
     assert 'if (t.worker_kind) { sendRust({ cmd: "focus_tab_by_id", tab_id: t.id }); return; }' in vertical
     assert 'cmd: "focus_tab_by_id", tab_id: t.id' in vertical
     assert 'cmd: "close_tab_by_id", tab_id: t.id' in vertical
-    assert 'if (isAct && !iconOnly && !t.worker_kind) {' in vertical
+    assert 'tab-pin' not in vertical
 
 
 def test_tab_drag_reorder_uses_local_drag_state_and_separate_grouping_controls():

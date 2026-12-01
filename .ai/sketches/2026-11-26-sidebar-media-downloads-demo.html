@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>TPbrowser — Demo Tối Ưu Media Card &amp; Tải Xuống Sidebar Dọc</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F4EFE6;
+    color: #18130C;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 22px 26px;
+    line-height: 1.42;
+  }
+  .hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #D8CCB6;
+    margin-bottom: 18px;
+  }
+  .hdr h1 { font-size: 18.5px; color: #18130C; font-weight: 700; }
+  .hdr p { font-size: 12.5px; color: #5C4F3D; margin-top: 3px; }
+  .hdr-pill {
+    background: #E2BE68;
+    color: #141720;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(260px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .col-card {
+    background: #FFFFFF;
+    border: 1px solid #DDD2BE;
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 8px 22px rgba(32, 24, 12, 0.06);
+  }
+  .col-card.rec {
+    border: 2px solid #C89D3C;
+    box-shadow: 0 10px 28px rgba(170, 125, 28, 0.14);
+  }
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .col-title { font-size: 13px; font-weight: 700; color: #18130C; }
+  .tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .tag.cur { background: #FEE2E2; color: #991B1B; }
+  .tag.rec { background: #FEF3C7; color: #92400E; }
+  .tag.alt { background: #E0E7FF; color: #1E40AF; }
+  .col-note { font-size: 11.5px; color: #4B4236; margin-bottom: 12px; min-height: 34px; }
+
+  /* Simulated Dark Obsidian-Gold Sidebar */
+  .sb-sim {
+    background: #0F1116;
+    border: 1px solid rgba(226, 190, 104, 0.22);
+    border-radius: 14px;
+    padding: 10px;
+    color: #F5F2EB;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 430px;
+    position: relative;
+  }
+  .sb-tabs-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 90px;
+  }
+  .sb-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: #C9C3B8;
+    background: rgba(255,255,255,0.03);
+  }
+  .sb-tab.active {
+    background: rgba(226, 190, 104, 0.14);
+    border: 1px solid rgba(226, 190, 104, 0.34);
+    color: #F5F2EB;
+    font-weight: 600;
+  }
+  .sb-gain {
+    font-size: 10px;
+    color: #6EE7B7;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px dashed rgba(110, 231, 183, 0.35);
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+    margin-top: auto;
+  }
+
+  /* Current Media Card */
+  .card-dark {
+    background: linear-gradient(155deg, rgba(226,190,104,0.12) 0%, transparent 56%), #161922;
+    border: 1px solid rgba(226, 190, 104, 0.24);
+    border-radius: 12px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .card-dark.plain {
+    background: #161922;
+  }
+  .m-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .m-ico {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(226, 190, 104, 0.16);
+    border: 1px solid rgba(226, 190, 104, 0.3);
+    color: #E2BE68;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .m-txt { flex: 1; min-width: 0; }
+  .m-title { font-size: 11.5px; font-weight: 600; color: #F5F2EB; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-sub { font-size: 10px; color: #9C968B; }
+  .m-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .m-btn {
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    color: #E5E0D5;
+    border-radius: 7px;
+    padding: 5px 0;
+    font-size: 11px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .m-btn.cta {
+    background: #E2BE68;
+    color: #141720;
+    border-color: #E2BE68;
+    font-weight: 700;
+  }
+
+  /* Compact 1-row Media Pill (Option A) */
+  .m-strip {
+    background: linear-gradient(135deg, rgba(226,190,104,0.14) 0%, #161922 70%);
+    border: 1px solid rgba(226, 190, 104, 0.3);
+    border-radius: 10px;
+    padding: 6px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .m-strip-play {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: #E2BE68;
+    color: #141720;
+    border: 0;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .m-strip-actions { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .mini-ico-btn {
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.05);
+    color: #E5E0D5;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 10px;
+    cursor: pointer;
+    line-height: 1.2;
+  }
+  .mini-ico-btn:hover { border-color: #E2BE68; color: #E2BE68; }
+  .mini-ico-btn.danger:hover { border-color: #F87171; color: #F87171; }
+
+  /* Downloads Card */
+  .dl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #E2BE68;
+    letter-spacing: 0.4px;
+  }
+  .dl-head-actions { display: flex; align-items: center; gap: 4px; }
+  .dl-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .dl-row.fail { border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.06); }
+  .dl-status { font-size: 10px; color: #9C968B; }
+  .dl-status.fail { color: #FCA5A5; }
+  .dl-status.ok { color: #6EE7B7; }
+
+  /* Space & Bottom Bar */
+  .space-box {
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .space-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid rgba(226,190,104,0.45);
+    color: #E2BE68;
+    font-size: 12px;
+  }
+  .space-sel {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #F5F2EB;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .ext-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ext-left, .ext-right { display: flex; align-items: center; gap: 5px; }
+  .ext-pill {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #F5F2EB;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ext-pill.has-fail { border-color: rgba(248,113,113,0.5); color: #FCA5A5; }
+  .ext-pill.active { border-color: #E2BE68; color: #E2BE68; background: rgba(226,190,104,0.14); }
+  .cnt-dot {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 99px;
+    background: rgba(226,190,104,0.2);
+    color: #E2BE68;
+  }
+
+  /* Popover inside Option A */
+  .dl-popover {
+    background: #171B26;
+    border: 1px solid rgba(226,190,104,0.38);
+    border-radius: 11px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 12px 26px rgba(0,0,0,0.6);
+  }
+  .restore-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .demo-btn {
+    background: #F3F4F6;
+    border: 1px solid #D1D5DB;
+    color: #111827;
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .demo-btn:hover { background: #E5E7EB; }
+  .issue-badge {
+    font-size: 10.5px;
+    color: #DC2626;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 7px;
+    padding: 5px 8px;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>Demo Tối Ưu Sidebar Dọc: Media Card &amp; Tải Xuống</h1>
+      <p>So sánh trực tiếp ảnh hiện tại với 2 phương án tối ưu — anh bấm thử các nút <b>×</b>, <b>Dọn</b>, <b>⬇</b> ngay trên demo</p>
+    </div>
+    <span class="hdr-pill">Tương tác trực tiếp</span>
+  </div>
+
+  <div class="cols">
+    <!-- COLUMN 1: CURRENT -->
+    <div class="col-card">
+      <div class="col-head">
+        <span class="col-title">HIỆN TẠI (Như ảnh anh gửi)</span>
+        <span class="tag cur">Chiếm ~190px + Kẹt lỗi</span>
+      </div>
+      <div class="col-note">Card Tải xuống &amp; Media xếp chồng cố định. Mục lỗi không tắt/xóa được, không ẩn được card.</div>
+
+      <div class="sb-sim">
+        <div class="sb-tabs-area">
+          <div class="sb-tab active"><span>📘</span><span>Facebook</span></div>
+          <div class="sb-tab"><span>🛒</span><span>Shopee Seller</span></div>
+        </div>
+
+        <div class="card-dark">
+          <div class="m-top">
+            <div class="m-ico">ılı</div>
+            <div class="m-txt">
+              <div class="m-title">Facebook</div>
+              <div class="m-sub">www.facebook.com</div>
+            </div>
+            <span class="mini-ico-btn">◰</span>
+          </div>
+          <div class="m-btns">
+            <div class="m-btn">⏮</div>
+            <div class="m-btn cta">⏸</div>
+            <div class="m-btn">⏭</div>
+            <div class="m-btn">🔊</div>
+          </div>
+        </div>
+
+        <div class="card-dark plain">
+          <div class="dl-head">
+            <span>⬇ TẢI XUỐNG</span>
+            <span class="mini-ico-btn">📁</span>
+          </div>
+          <div class="dl-row">
+            <div class="m-txt">
+              <div class="m-title">Facebook.mp4</div>
+              <div class="dl-status">Tải thất bại</div>
+            </div>
+            <span class="mini-ico-btn">📁</span>
+          </div>
+        </div>
+
+        <div class="space-box">
+          <div class="space-chip">✦</div>
+          <div class="space-sel">✦ Default ▾</div>
+          <div class="ext-row">
+            <div class="ext-left"><span class="ext-pill">◈</span></div>
+            <div class="ext-right"><span class="ext-pill">🧩 <span class="cnt-dot">2</span></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="issue-badge">Vấn đề: Không có nút <b>×</b> xóa mục <i>Tải thất bại</i>, không có nút ẩn/đóng card, chiếm chỗ danh sách Tab.</div>
+    </div>
+
+    <!-- COLUMN 2: OPTION A (RECOMMENDED) -->
+    <div class="col-card rec">
+      <div class="col-head">
+        <span class="col-title">PHƯƠNG ÁN A — Zen Popover + Strip 1 Dòng</span>
+        <span class="tag rec">Khuyên dùng</span>
+      </div>
+      <div class="col-note">Đưa Tải xuống thành nút <b>⬇</b> cạnh <b>🧩 2</b> (Popover mở lên khi bấm hoặc đang tải). Media thu gọn còn 1 dải 38px có nút <b>×</b> ẩn.</div>
+
+      <div class="sb-sim">
+        <div class="sb-tabs-area">
+          <div class="sb-tab active"><span>📘</span><span>Facebook</span></div>
+          <div class="sb-tab"><span>🛒</span><span>Shopee Seller</span></div>
+          <div class="sb-tab"><span>🎬</span><span>YouTube Studio</span></div>
+          <div class="sb-gain" id="optA_gain">+145px chiều cao cho danh sách Tab</div>
+        </div>
+
+        <!-- Compact 1-line media strip -->
+        <div class="m-strip" id="optA_media">
+          <button type="button" class="m-strip-play" title="Phát / Tạm dừng">⏸</button>
+          <div class="m-txt">
+            <div class="m-title">Facebook</div>
+            <div class="m-sub">Đang phát</div>
+          </div>
+          <div class="m-strip-actions">
+            <button type="button" class="mini-ico-btn" title="Tắt tiếng">🔊</button>
+            <button type="button" class="mini-ico-btn" title="PiP">◰</button>
+            <button type="button" class="mini-ico-btn danger" title="Ẩn trình phát" onclick="document.getElementById('optA_media').style.display='none'">×</button>
+          </div>
+        </div>
+
+        <!-- Popover Downloads (toggled by ⬇ button) -->
+        <div class="dl-popover" id="optA_dl_pop">
+          <div class="dl-head">
+            <span>⬇ TẢI XUỐNG</span>
+            <div class="dl-head-actions">
+              <button type="button" class="mini-ico-btn" onclick="clearList('optA_list', 'optA_dl_badge')">Dọn</button>
+              <button type="button" class="mini-ico-btn" title="Mở thư mục">📁</button>
+              <button type="button" class="mini-ico-btn" title="Đóng popover" onclick="document.getElementById('optA_dl_pop').style.display='none'">×</button>
+            </div>
+          </div>
+          <div id="optA_list" style="display:flex;flex-direction:column;gap:5px;">
+            <div class="dl-row fail">
+              <div class="m-txt">
+                <div class="m-title">Facebook.mp4</div>
+                <div class="dl-status fail">Thất bại (thiếu yt-dlp)</div>
+              </div>
+              <button type="button" class="mini-ico-btn danger" title="Xóa dòng" onclick="this.parentElement.remove(); updateBadge('optA_list','optA_dl_badge')">×</button>
+            </div>
+            <div class="dl-row">
+              <div class="m-txt">
+                <div class="m-title">banner_hero.webp</div>
+                <div class="dl-status ok">Đã lưu PNG</div>
+              </div>
+              <button type="button" class="mini-ico-btn">Mở</button>
+              <button type="button" class="mini-ico-btn danger" title="Xóa dòng" onclick="this.parentElement.remove(); updateBadge('optA_list','optA_dl_badge')">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-box">
+          <div class="space-chip">✦</div>
+          <div class="space-sel">✦ Default ▾</div>
+          <div class="ext-row">
+            <div class="ext-left"><span class="ext-pill">◈</span></div>
+            <div class="ext-right">
+              <button type="button" class="ext-pill active" id="optA_dl_btn" onclick="toggleEl('optA_dl_pop')">⬇ <span class="cnt-dot" id="optA_dl_badge">2</span></button>
+              <span class="ext-pill">🧩 <span class="cnt-dot">2</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="restore-bar">
+        <button type="button" class="demo-btn" onclick="resetOptA()">↺ Khôi phục Demo A</button>
+      </div>
+    </div>
+
+    <!-- COLUMN 3: OPTION B -->
+    <div class="col-card">
+      <div class="col-head">
+        <span class="col-title">PHƯƠNG ÁN B — Giữ Card Inline + Đủ Nút Tắt/Ẩn</span>
+        <span class="tag alt">Giữ bố cục quen</span>
+      </div>
+      <div class="col-note">Vẫn hiện card ngay trên Space nhưng thêm nút <b>▾ Thu gọn</b>, <b>Dọn</b>, <b>× Ẩn card</b> và <b>×</b> xóa từng mục lỗi.</div>
+
+      <div class="sb-sim">
+        <div class="sb-tabs-area">
+          <div class="sb-tab active"><span>📘</span><span>Facebook</span></div>
+          <div class="sb-tab"><span>🛒</span><span>Shopee Seller</span></div>
+          <div class="sb-gain">+ Gọn ngay khi bấm ▾ hoặc ×</div>
+        </div>
+
+        <div class="card-dark" id="optB_media">
+          <div class="m-top">
+            <div class="m-ico">ılı</div>
+            <div class="m-txt">
+              <div class="m-title">Facebook</div>
+              <div class="m-sub">www.facebook.com</div>
+            </div>
+            <button type="button" class="mini-ico-btn" title="PiP">◰</button>
+            <button type="button" class="mini-ico-btn danger" title="Ẩn trình phát" onclick="document.getElementById('optB_media').style.display='none'">×</button>
+          </div>
+          <div class="m-btns">
+            <div class="m-btn">⏮</div>
+            <div class="m-btn cta">⏸</div>
+            <div class="m-btn">⏭</div>
+            <div class="m-btn">🔊</div>
+          </div>
+        </div>
+
+        <div class="card-dark plain" id="optB_dl">
+          <div class="dl-head">
+            <span>⬇ TẢI XUỐNG (1)</span>
+            <div class="dl-head-actions">
+              <button type="button" class="mini-ico-btn" onclick="clearList('optB_list')">Dọn</button>
+              <button type="button" class="mini-ico-btn" title="Thu gọn / Mở rộng" onclick="toggleEl('optB_list')">▾</button>
+              <button type="button" class="mini-ico-btn" title="Mở thư mục">📁</button>
+              <button type="button" class="mini-ico-btn danger" title="Ẩn thẻ tải xuống" onclick="document.getElementById('optB_dl').style.display='none'">×</button>
+            </div>
+          </div>
+          <div id="optB_list" style="display:flex;flex-direction:column;gap:5px;">
+            <div class="dl-row fail">
+              <div class="m-txt">
+                <div class="m-title">Facebook.mp4</div>
+                <div class="dl-status fail">Tải thất bại</div>
+              </div>
+              <button type="button" class="mini-ico-btn">📁</button>
+              <button type="button" class="mini-ico-btn danger" title="Xóa mục này" onclick="this.parentElement.remove()">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-box">
+          <div class="space-chip">✦</div>
+          <div class="space-sel">✦ Default ▾</div>
+          <div class="ext-row">
+            <div class="ext-left"><span class="ext-pill">◈</span></div>
+            <div class="ext-right"><span class="ext-pill">🧩 <span class="cnt-dot">2</span></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="restore-bar">
+        <button type="button" class="demo-btn" onclick="resetOptB()">↺ Khôi phục Demo B</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toggleEl(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.style.display = (el.style.display === "none") ? "flex" : "none";
+    }
+    function updateBadge(listId, badgeId) {
+      if (!badgeId) return;
+      var list = document.getElementById(listId);
+      var badge = document.getElementById(badgeId);
+      if (list && badge) {
+        var n = list.children.length;
+        badge.textContent = String(n);
+        badge.style.display = n > 0 ? "inline" : "none";
+      }
+    }
+    function clearList(listId, badgeId) {
+      var list = document.getElementById(listId);
+      if (!list) return;
+      list.innerHTML = '<div style="font-size:10.5px;color:#9C968B;padding:6px 4px;text-align:center;">Đã dọn sạch danh sách</div>';
+      if (badgeId) {
+        var badge = document.getElementById(badgeId);
+        if (badge) { badge.textContent = "0"; badge.style.display = "none"; }
+      }
+    }
+    var optAInitial = document.getElementById("optA_list").innerHTML;
+    var optBInitial = document.getElementById("optB_list").innerHTML;
+    function resetOptA() {
+      document.getElementById("optA_media").style.display = "flex";
+      document.getElementById("optA_dl_pop").style.display = "flex";
+      document.getElementById("optA_list").innerHTML = optAInitial;
+      updateBadge("optA_list", "optA_dl_badge");
+    }
+    function resetOptB() {
+      document.getElementById("optB_media").style.display = "flex";
+      document.getElementById("optB_dl").style.display = "flex";
+      document.getElementById("optB_list").style.display = "flex";
+      document.getElementById("optB_list").innerHTML = optBInitial;
+    }
+  </script>
+</body>
+</html>

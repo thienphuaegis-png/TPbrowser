@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Thiết kế Space ↔ Multi-Container &amp; Extension theo Space</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F6F2EA;
+    color: #14110C;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 22px 26px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    background: #FFFFFF;
+    border: 1px solid #DFD3BC;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  h1 { font-size: 18px; color: #5C3D08; margin-bottom: 4px; }
+  p.sub { font-size: 13px; color: #332B1E; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .dark-sim {
+    background: #14171F;
+    color: #F3EFE6;
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pop-compact {
+    width: 220px;
+    background: #1B1F2A;
+    border: 1px solid #D4AF37;
+    border-radius: 12px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .sp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(226, 190, 104, 0.14);
+    color: #E2BE68;
+  }
+  .sp-add {
+    display: flex;
+    gap: 5px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding-top: 7px;
+  }
+  .sp-inp {
+    flex: 1;
+    background: #11141C;
+    border: 1px solid #4B5563;
+    border-radius: 7px;
+    padding: 5px 8px;
+    color: #fff;
+    font-size: 11px;
+  }
+  .sp-btn {
+    background: #E2BE68;
+    color: #14110C;
+    border: 0;
+    border-radius: 7px;
+    padding: 0 10px;
+    font-weight: 700;
+  }
+  .modal-2col {
+    background: #181C26;
+    color: #F3EFE6;
+    border: 1px solid #D4AF37;
+    border-radius: 14px;
+    display: grid;
+    grid-template-columns: 165px 1fr;
+    overflow: hidden;
+    min-height: 290px;
+  }
+  .m-rail {
+    background: #12151D;
+    border-right: 1px solid rgba(255,255,255,0.08);
+    padding: 12px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .m-tab {
+    padding: 7px 9px;
+    border-radius: 8px;
+    color: #CBD5E1;
+  }
+  .m-tab.active {
+    background: rgba(226, 190, 104, 0.18);
+    color: #E2BE68;
+    font-weight: 700;
+  }
+  .m-body {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .box {
+    background: #11141C;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 9px;
+    padding: 9px 11px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    margin: 3px 4px 0 0;
+    border: 1px solid #38BDF8;
+    color: #BAE6FD;
+    background: rgba(56, 189, 248, 0.14);
+  }
+  .pill.rep {
+    border-color: #E2BE68;
+    color: #FDE68A;
+    background: rgba(226, 190, 104, 0.2);
+    font-weight: 700;
+  }
+  .pill.off {
+    border-color: #475569;
+    color: #94A3B8;
+    background: transparent;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #EDE5D4; text-align: left; vertical-align: top; }
+  th { background: #FAF5EC; color: #5C3D08; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Đề Xuất Giao Diện &amp; Kiến Trúc Mới: Space ↔ Nhiều Container + Extension Theo Space</h1>
+    <p class="sub">Gọn nhẹ đúng bề rộng Sidebar ở popup chọn nhanh (sửa nút + bị đè bởi backdrop), chuyển bảng cấu hình chi tiết thành cửa sổ/modal 2 cột sạch sẽ không bị dài.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <b style="color:#5C3D08;font-size:13px;">1. Popup Chọn / Tạo Space (Đáy Sidebar)</b>
+      <p style="font-size:12px;color:#332B1E;margin:4px 0 10px;">Nằm gọn đúng khung Sidebar (~224px), đưa ra ngoài #vertical_root để nút <b>+</b> bấm ăn 100%.</p>
+      <div class="dark-sim">
+        <div class="pop-compact">
+          <div style="font-size:10px;color:#9CA3AF;font-weight:700;">SPACES (KHÔNG GIAN)</div>
+          <div class="sp-row">
+            <span>✦</span><b style="flex:1;">Default</b><span style="font-size:10px;opacity:0.8;">2t</span><span>⚙</span>
+          </div>
+          <div class="sp-row" style="background:transparent;color:#E5E7EB;">
+            <span>🛒</span><span style="flex:1;">Shopee</span><span style="font-size:10px;color:#EE4D2D;">3 kho</span><span>⚙</span>
+          </div>
+          <div class="sp-add">
+            <input class="sp-inp" value="Shop A" readonly />
+            <button class="sp-btn" type="button">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <b style="color:#5C3D08;font-size:13px;">2. Bảng Quản Lý Chi Tiết Space (Khi bấm ⚙ hoặc chuột phải Space)</b>
+      <p style="font-size:12px;color:#332B1E;margin:4px 0 10px;">Modal 2 cột nổi giữa màn hình (giống Zen Library), tách tab gọn để không bao giờ bị dài dọc.</p>
+      <div class="modal-2col">
+        <div class="m-rail">
+          <div style="font-size:10px;color:#E2BE68;font-weight:700;padding:0 6px 6px;">🛒 SHOPEE SPACE</div>
+          <div class="m-tab active">📦 Container Cookie</div>
+          <div class="m-tab">🧩 Extension (Riêng)</div>
+          <div class="m-tab">🎨 Giao diện &amp; Domain</div>
+        </div>
+        <div class="m-body">
+          <div class="box">
+            <b>Container được mở trong Space này (1 Space ↔ nhiều Container):</b>
+            <div style="margin-top:4px;">
+              <span class="pill rep">★ Đại diện: shop-1</span>
+              <span class="pill">✓ shop-2</span>
+              <span class="pill">✓ shop-3</span>
+              <span class="pill off">+ Gắn thêm / Tạo Container mới</span>
+            </div>
+          </div>
+          <div class="box">
+            <b>Mở cùng 1 Tab ở nhiều Container trong Space:</b>
+            <div style="color:#94A3B8;font-size:11px;margin-top:3px;">Chuột phải Tab → "Mở tab này ở nhiều Container..." → Tick [shop-1] [shop-2] [shop-3] → Mở song song ngay!</div>
+          </div>
+          <div class="box">
+            <b>Extension của Space này:</b>
+            <div style="margin-top:4px;">
+              <span class="pill rep">Dùng riêng cho Space</span>
+              <span class="pill off">Dùng chung trình duyệt</span>
+            </div>
+            <div style="color:#94A3B8;font-size:11px;margin-top:4px;">Tick bật/tắt từng Extension: [✓] uBlock Origin · [✓] Shopee Tool · [ ] DevTools Ext</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>TPbrowser — Demo Nâng Cấp Giao Diện Sidebar & Hoạt Ảnh Chuyển Tab</title>
+<style>
+  :root {
+    --page-bg: #111318;
+    --card-bg: #181b22;
+    --card-border: rgba(212, 175, 55, 0.24);
+    --text: #f3efe6;
+    --muted: #a8a296;
+    --gold: #d4af37;
+    --mint: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at top left, #1c2230 0%, #0f1116 62%);
+    color: var(--text);
+    padding: 22px 24px 36px;
+    min-height: 100vh;
+  }
+  .top {
+    max-width: 1120px;
+    margin: 0 auto 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .top h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f8e7b4;
+    margin-bottom: 4px;
+  }
+  .top p { font-size: 12.5px; color: var(--muted); }
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill-btn {
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    background: rgba(212, 175, 55, 0.12);
+    color: #f8e7b4;
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-btn.active {
+    background: #d4af37;
+    color: #111318;
+  }
+
+  .grid {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .panel {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .badge.bad { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+  .badge.good { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+  .panel-sub { font-size: 12px; color: var(--muted); }
+
+  .stage {
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  /* Sidebar frame 222px exact width like TPbrowser screenshot */
+  .sb-shell {
+    width: 222px;
+    height: 600px;
+    border-radius: 14px;
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 9px 9px;
+    gap: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+    font-size: 12px;
+  }
+  .sb-bg-art {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 46% 34%, rgba(253, 224, 71, 0.85) 0%, rgba(251, 146, 60, 0.56) 36%, rgba(120, 113, 108, 0.52) 78%),
+      linear-gradient(175deg, #c2b8a3 0%, #9b9282 55%, #756d5f 100%);
+    filter: saturate(1.15);
+    z-index: 0;
+  }
+  .sb-shell.theme-dark .sb-bg-art {
+    background:
+      radial-gradient(circle at 45% 32%, rgba(212, 175, 55, 0.42) 0%, rgba(36, 48, 72, 0.62) 48%, rgba(12, 14, 19, 0.92) 90%);
+  }
+  .sb-frost {
+    position: absolute;
+    inset: 0;
+    background: rgba(246, 242, 234, 0.48);
+    backdrop-filter: blur(22px) saturate(140%);
+    z-index: 1;
+  }
+  .sb-shell.theme-dark .sb-frost {
+    background: rgba(16, 18, 24, 0.60);
+  }
+  .sb-inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 7px;
+    color: #18130c;
+  }
+  .sb-shell.theme-dark .sb-inner { color: #f3efe6; }
+
+  /* Top window bar */
+  .sb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    height: 28px;
+  }
+  .brand-dot {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: linear-gradient(135deg, #e879f9, #818cf8);
+    border: 1px solid rgba(255,255,255,0.45);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 11px; color: #fff;
+  }
+  .win-btns { display: flex; gap: 3px; align-items: center; }
+  .win-ico {
+    width: 26px; height: 24px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    color: inherit; opacity: 0.78;
+    font-size: 12px;
+  }
+  .win-ico.pin { border: 1px solid rgba(24,19,12,0.16); background: rgba(255,255,255,0.28); }
+  .sb-shell.theme-dark .win-ico.pin { border-color: rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); }
+
+  /* ================= CURRENT (BAD) ================= */
+  .old-url {
+    display: flex; align-items: center; gap: 4px;
+    background: #ffffff;
+    border: 1px solid rgba(24, 19, 12, 0.12);
+    border-radius: 10px;
+    padding: 3px 5px;
+    height: 30px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .old-url span.txt {
+    flex: 1; min-width: 0; font-size: 11px; color: #6c5d49;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .old-cont-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6px; border-radius: 99px;
+    border: 1px solid #10b981;
+    background: rgba(16, 185, 129, 0.14);
+    font-size: 10px; font-weight: 700; color: #18130c;
+    flex-shrink: 0;
+  }
+  .dot-mint { width: 6px; height: 6px; border-radius: 50%; background: #10b981; display: inline-block; }
+  .old-row-newtab {
+    display: flex; align-items: center; gap: 3px; height: 28px;
+  }
+  .old-nt-btn {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px;
+    padding: 4px 6px; font-size: 11px; color: #3a3024;
+    overflow: hidden;
+  }
+  .old-kbd-clip {
+    font-size: 9.5px; background: rgba(24,19,12,0.08); color: #6c5d49;
+    padding: 1px 4px; border-radius: 4px; overflow: hidden; max-width: 24px; white-space: nowrap;
+  }
+  .old-tab-active {
+    position: relative;
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px 6px 10px;
+    border-radius: 9px;
+    background: linear-gradient(90deg, rgba(16,185,129,0.16), transparent 65%), #ffffff;
+    border: 1px solid rgba(16,185,129,0.75);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.09);
+    color: #18130c;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .old-tab-active::after {
+    content: ""; position: absolute; left: 2px; top: 6px; bottom: 6px; width: 3px;
+    border-radius: 99px; background: #10b981;
+  }
+  .old-tab-idle {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px 6px 10px;
+    border-radius: 9px;
+    color: #3a3024;
+    cursor: pointer;
+  }
+  .old-tab-idle:hover { background: rgba(24,19,12,0.07); }
+  .old-drop-end {
+    min-height: 24px;
+    border: 1px dashed rgba(24,19,12,0.28);
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #6c5d49; opacity: 0.78;
+  }
+  .old-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(24,19,12,0.10);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .old-space-strip { display: flex; gap: 5px; align-items: center; }
+  .old-sp-ico {
+    width: 28px; height: 28px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(24,19,12,0.08); font-size: 12px;
+  }
+  .old-sp-ico.active { background: #fff; border: 1.5px solid #10b981; }
+  .old-sp-add {
+    margin-left: auto; width: 28px; height: 28px; border-radius: 8px;
+    border: 1px dashed rgba(24,19,12,0.28); display: flex; align-items: center; justify-content: center;
+  }
+  .old-space-bar {
+    background: #ffffff;
+    border: 1px solid rgba(24,19,12,0.12);
+    border-radius: 9px;
+    padding: 5px 9px;
+    font-size: 11.5px; font-weight: 600; color: #18130c;
+  }
+  .old-bottom-tools {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .old-ext-btn {
+    height: 24px; padding: 0 7px; border-radius: 7px;
+    border: 1px solid rgba(24,19,12,0.10);
+    background: rgba(24,19,12,0.10);
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 700; color: #18130c;
+  }
+
+  /* ================= PROPOSED (GOOD - ZEN FROSTED GLASS) ================= */
+  .new-url {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(24, 19, 12, 0.11);
+    backdrop-filter: blur(12px);
+    border-radius: 10px;
+    padding: 0 6px 0 8px;
+    height: 31px;
+    box-shadow: 0 2px 10px rgba(24, 19, 12, 0.05);
+  }
+  .sb-shell.theme-dark .new-url {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .new-url .txt {
+    flex: 1; min-width: 0; font-size: 11.5px; color: #574936;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sb-shell.theme-dark .new-url .txt { color: #b8b2a6; }
+  .new-cont-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 20px; padding: 0 7px; border-radius: 99px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    font-size: 10px; font-weight: 600; color: #065f46;
+    flex-shrink: 0;
+  }
+  .sb-shell.theme-dark .new-cont-chip { color: #6ee7b7; background: rgba(16,185,129,0.18); }
+
+  .new-action-row {
+    display: flex; align-items: center; gap: 4px; height: 29px;
+  }
+  .new-nt-btn {
+    flex: 1; min-width: 0; height: 28px;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 0 8px; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.34);
+    border: 1px solid rgba(24, 19, 12, 0.08);
+    color: inherit; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .sb-shell.theme-dark .new-nt-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .new-nt-btn:hover { background: rgba(255,255,255,0.62); }
+  .sb-shell.theme-dark .new-nt-btn:hover { background: rgba(255,255,255,0.12); }
+
+  .new-ico-btn {
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #4f4232;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .sb-shell.theme-dark .new-ico-btn { color: #b8b2a6; }
+  .new-ico-btn:hover {
+    background: rgba(255, 255, 255, 0.45);
+    color: #18130c;
+  }
+  .sb-shell.theme-dark .new-ico-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #f8e7b4;
+  }
+  svg.svg-ico {
+    width: 14px; height: 14px;
+    stroke: currentColor; fill: none;
+    stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  /* Tab list with SMOOTH SLIDING INDICATOR */
+  .new-tabs-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+  }
+  .new-active-indicator {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.66);
+    border: 1px solid rgba(24, 19, 12, 0.11);
+    box-shadow: 0 3px 12px rgba(24, 19, 12, 0.08);
+    backdrop-filter: blur(10px);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), height 0.18s ease;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .sb-shell.theme-dark .new-active-indicator {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(212, 175, 55, 0.35);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+  .new-active-indicator::before {
+    content: "";
+    position: absolute;
+    left: 3px; top: 7px; bottom: 7px; width: 3px;
+    border-radius: 99px;
+    background: #10b981;
+  }
+  .new-tab-item {
+    position: relative;
+    z-index: 1;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px 0 11px;
+    border-radius: 9px;
+    color: #3a3024;
+    cursor: pointer;
+    font-weight: 500;
+    transition: color 0.14s ease, background 0.14s ease;
+  }
+  .sb-shell.theme-dark .new-tab-item { color: #b8b2a6; }
+  .new-tab-item:hover:not(.active) { background: rgba(255, 255, 255, 0.28); }
+  .sb-shell.theme-dark .new-tab-item:hover:not(.active) { background: rgba(255, 255, 255, 0.05); }
+  .new-tab-item.active { font-weight: 650; color: #18130c; }
+  .sb-shell.theme-dark .new-tab-item.active { color: #f8f5ee; }
+  .new-tab-title {
+    flex: 1; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: 12px;
+  }
+  .new-tab-cont-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    flex-shrink: 0;
+  }
+
+  /* New compact Zen footer */
+  .new-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(24, 19, 12, 0.10);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sb-shell.theme-dark .new-footer { border-top-color: rgba(255, 255, 255, 0.09); }
+  .new-space-bar {
+    display: flex; align-items: center; gap: 4px;
+    height: 30px;
+    padding: 2px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.40);
+    border: 1px solid rgba(24, 19, 12, 0.09);
+  }
+  .sb-shell.theme-dark .new-space-bar {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+  .new-sp-pill {
+    flex: 1; min-width: 0; height: 24px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 7px;
+    border-radius: 7px;
+    font-size: 11.5px; font-weight: 650;
+    cursor: pointer;
+  }
+  .new-sp-ico {
+    width: 24px; height: 24px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 11px;
+    color: #574936;
+  }
+  .new-sp-ico.active {
+    background: rgba(255, 255, 255, 0.72);
+    color: #18130c;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  }
+  .sb-shell.theme-dark .new-sp-ico { color: #a8a296; }
+  .sb-shell.theme-dark .new-sp-ico.active { background: rgba(255,255,255,0.14); color: #f8e7b4; }
+
+  .new-bottom-tools {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  }
+  .new-tool-group { display: flex; align-items: center; gap: 3px; }
+  .new-tool-pill {
+    height: 26px; padding: 0 7px; border-radius: 8px;
+    border: 1px solid rgba(24, 19, 12, 0.08);
+    background: rgba(255, 255, 255, 0.36);
+    color: #3a3024;
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    transition: background 0.14s ease;
+  }
+  .new-tool-pill:hover { background: rgba(255, 255, 255, 0.65); }
+  .sb-shell.theme-dark .new-tool-pill {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.09);
+    color: #e5e0d5;
+  }
+  .new-tool-cnt {
+    font-size: 10px; font-weight: 700; opacity: 0.72;
+  }
+
+  .notes {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .note-item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 10px 11px;
+  }
+  .note-item b { display: block; margin-bottom: 3px; font-size: 12.5px; }
+  .note-item.bad b { color: #fca5a5; }
+  .note-item.good b { color: #6ee7b7; }
+  .note-item span { color: var(--muted); font-size: 12px; }
+  .fav-tp {
+    width: 16px; height: 16px; border-radius: 4px;
+    background: #141720; color: #f8e7b4;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 800; flex-shrink: 0;
+  }
+  .lag-chip {
+    display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 600;
+  }
+  .lag-chip.bad { background: rgba(239,68,68,0.16); color: #fca5a5; }
+  .lag-chip.good { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1>Nâng Cấp Sidebar Kính Mờ Chuẩn Zen &amp; Sửa Hoạt Ảnh Chuyển Tab Trễ 1 Nhịp</h1>
+      <p>Click thử các tab bên trong 2 khung giả lập để cảm nhận sự khác biệt giữa "chậm 1 nhịp + xóa DOM" và "trượt mượt 0ms".</p>
+    </div>
+    <div class="controls">
+      <button class="pill-btn active" id="btn_light" onclick="setPreviewTheme('light')">Nền Sáng (Như ảnh anh gửi)</button>
+      <button class="pill-btn" id="btn_dark" onclick="setPreviewTheme('dark')">Nền Tối Obsidian Gold</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- HIỆN TẠI -->
+    <div class="panel">
+      <div class="panel-head">
+        <span class="badge bad">Hiện Tại (Theo ảnh gửi)</span>
+        <span class="panel-sub">Click thử tab bên dưới để thấy trễ ~150ms</span>
+      </div>
+      <div class="stage">
+        <div class="sb-shell" id="sb_old">
+          <div class="sb-bg-art"></div>
+          <div class="sb-frost"></div>
+          <div class="sb-inner">
+            <div class="sb-top">
+              <div class="brand-dot">TP</div>
+              <div class="win-btns">
+                <div class="win-ico pin">📌</div>
+                <div class="win-ico">─</div>
+                <div class="win-ico pin">❐</div>
+                <div class="win-ico">✕</div>
+              </div>
+            </div>
+
+            <div class="old-url">
+              <svg class="svg-ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+              <span class="txt">Tìm kiếm, URL h...</span>
+              <span class="old-cont-pill"><span class="dot-mint"></span> login</span>
+            </div>
+
+            <div class="old-row-newtab">
+              <div class="old-nt-btn">
+                <svg class="svg-ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+                <span class="old-kbd-clip">Ctrl+T</span>
+              </div>
+              <span style="display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:0 4px;"><span class="dot-mint"></span>▾</span>
+              <span style="padding:0 4px;font-size:12px;">📁+</span>
+              <span style="padding:0 4px;font-size:12px;">🔍</span>
+            </div>
+
+            <div id="old_tab_list" style="display:flex;flex-direction:column;gap:2px;"></div>
+
+            <div class="old-drop-end">Thả ở cuối danh sách</div>
+
+            <div class="old-footer">
+              <div class="old-space-strip">
+                <div class="old-sp-ico">✦</div>
+                <div class="old-sp-ico active">✦</div>
+                <div class="old-sp-add">+</div>
+              </div>
+              <div class="old-space-bar">✦ login · ★ login ⚙</div>
+              <div class="old-bottom-tools">
+                <span class="fav-tp" style="width:20px;height:20px;background:linear-gradient(135deg,#60a5fa,#a78bfa);">◆</span>
+                <div style="display:flex;gap:4px;">
+                  <span class="old-ext-btn">⬇ 13</span>
+                  <span class="old-ext-btn">🕘</span>
+                  <span class="old-ext-btn">🧩 2</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="notes">
+          <div class="note-item bad">
+            <b>1. Hàng "+ Tab mới" bị đè gãy chữ</b>
+            <span>Nhét 5 thứ vào chiều rộng ~200px khiến chữ "Tab mới" mất sạch, "Ctrl+T" bị cắt cụt thành "Ctr", còn 📁+ và 🔍 dùng emoji Windows màu mè lạc quẻ.</span>
+          </div>
+          <div class="note-item bad">
+            <b>2. Hộp "Thả ở cuối danh sách" đứng chắn chỗ</b>
+            <span>Không kéo tab vẫn hiện khung nét đứt lớn dưới tab đầu tiên.</span>
+          </div>
+          <div class="note-item bad">
+            <b>3. Thẻ trắng đặc + lặp chữ "login"</b>
+            <span>Nền thẻ trắng 100% (#FFF) đè lên nền Naruto trông cứng như sticker; nhãn "login" lặp tới 4 chỗ (URL bar, Tab, Space, ✦ login · ★ login).</span>
+          </div>
+          <div class="note-item bad">
+            <b>4. Chuyển tab chậm 1 nhịp</b>
+            <span>Click gửi 2 IPC (<code>set_tab_selection</code> + <code>focus_tab_by_id</code>) → Rust vẽ lại toàn bộ bằng <code>replaceChildren()</code> 2 lần → tab highlight nhảy trễ hơn trang web!</span>
+            <div class="lag-chip bad" id="old_lag_chip">Thử click tab bên cạnh</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ĐỀ XUẤT MỚI -->
+    <div class="panel">
+      <div class="panel-head">
+        <span class="badge good">Đề Xuất Mới (Zen Frosted + 0ms Slide)</span>
+        <span class="panel-sub">Click thử để thấy thanh sáng trượt 0ms</span>
+      </div>
+      <div class="stage">
+        <div class="sb-shell" id="sb_new">
+          <div class="sb-bg-art"></div>
+          <div class="sb-frost"></div>
+          <div class="sb-inner">
+            <div class="sb-top">
+              <div class="brand-dot">TP</div>
+              <div class="win-btns">
+                <div class="win-ico pin">📌</div>
+                <div class="win-ico">─</div>
+                <div class="win-ico pin">❐</div>
+                <div class="win-ico">✕</div>
+              </div>
+            </div>
+
+            <div class="new-url">
+              <svg class="svg-ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+              <span class="txt">Tìm kiếm, URL hoặc @ai...</span>
+              <span class="new-cont-chip"><span class="dot-mint"></span> login</span>
+            </div>
+
+            <div class="new-action-row">
+              <button type="button" class="new-nt-btn" title="Mở Tab mới (Ctrl+T)">
+                <svg class="svg-ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+                <span>Tab mới</span>
+              </button>
+              <button type="button" class="new-ico-btn" title="Đổi Container cho Tab mới" style="width:auto;padding:0 6px;gap:3px;">
+                <span class="dot-mint"></span>
+                <svg class="svg-ico" style="width:10px;height:10px;" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>
+              </button>
+              <button type="button" class="new-ico-btn" title="Tạo Thư mục Tab mới">
+                <svg class="svg-ico" viewBox="0 0 16 16"><path d="M2.2 4.5h4l1.2 1.4h6.4v6.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1z"/><path d="M8 7.8v3.2M6.4 9.4h3.2"/></svg>
+              </button>
+              <button type="button" class="new-ico-btn" title="Lọc nhanh Tab">
+                <svg class="svg-ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3l3.2 3.2"/></svg>
+              </button>
+            </div>
+
+            <div class="new-tabs-wrap" id="new_tabs_wrap">
+              <div class="new-active-indicator" id="new_active_pill"></div>
+            </div>
+
+            <div class="new-footer">
+              <div class="new-space-bar">
+                <div class="new-sp-ico">✦</div>
+                <div class="new-sp-ico active">✦</div>
+                <div class="new-sp-pill">
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">login</span>
+                  <svg class="svg-ico" style="width:12px;height:12px;opacity:0.65;" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg>
+                </div>
+                <button type="button" class="new-ico-btn" style="width:24px;height:24px;" title="Tạo Space mới">
+                  <svg class="svg-ico" style="width:12px;height:12px;" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
+                </button>
+              </div>
+
+              <div class="new-bottom-tools">
+                <span class="fav-tp" style="width:22px;height:22px;background:linear-gradient(135deg,#60a5fa,#a78bfa);" title="Extension đã ghim">◆</span>
+                <div class="new-tool-group">
+                  <button type="button" class="new-tool-pill" title="Tải xuống">
+                    <svg class="svg-ico" style="width:12px;height:12px;" viewBox="0 0 16 16"><path d="M8 3v6.8M5.2 7.5 8 10.3l2.8-2.8M3.2 12.8h9.6"/></svg>
+                    <span class="new-tool-cnt">13</span>
+                  </button>
+                  <button type="button" class="new-tool-pill" title="Lịch sử">
+                    <svg class="svg-ico" style="width:12px;height:12px;" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M8 5v3.2l2.1 1.3"/></svg>
+                  </button>
+                  <button type="button" class="new-tool-pill" title="Tiện ích mở rộng">
+                    <svg class="svg-ico" style="width:12px;height:12px;" viewBox="0 0 16 16"><path d="M6.2 3a1.4 1.4 0 0 1 2.8 0v1h2.4a1 1 0 0 1 1 1v2.2h1a1.4 1.4 0 0 1 0 2.8h-1v2.5a1 1 0 0 1-1 1H9v-1a1.4 1.4 0 0 0-2.8 0v1H3.6a1 1 0 0 1-1-1V9.8h1a1.4 1.4 0 0 0 0-2.8h-1V5a1 1 0 0 1 1-1h2.6V3z"/></svg>
+                    <span class="new-tool-cnt">2</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="notes">
+          <div class="note-item good">
+            <b>1. Hàng "+ Tab mới" đủ chữ + Icon SVG đồng bộ</b>
+            <span>Bỏ chip <code>Ctrl+T</code> bị cắt thành <code>Ctr</code> (chỉ hiện tooltip khi hover), giữ trọn chữ <b>Tab mới</b>, đổi 📁+ và 🔍 sang SVG nét mảnh 1 tông màu.</span>
+          </div>
+          <div class="note-item good">
+            <b>2. Ẩn "Thả ở cuối danh sách" khi không kéo tab</b>
+            <span>Chỉ hiện khi thực sự kéo <code>dragstart</code> — giữ danh sách tab cực sạch.</span>
+          </div>
+          <div class="note-item good">
+            <b>3. Kính mờ Frosted Glass + Gom chân 2 tầng</b>
+            <span>Thay nền trắng đặc (#FFF) bằng kính mờ bán trong suốt hòa cùng hình nền Naruto; chấm màu Container nhỏ gọn trên Tab (thay vì lặp chữ "login"); gộp 2 tầng Space thành 1 thanh gọn + toàn bộ nút dùng SVG sắc nét.</span>
+          </div>
+          <div class="note-item good">
+            <b>4. Thanh Active trượt 0ms cùng nhịp chuyển trang</b>
+            <span>Đổi class <code>.active</code> &amp; dịch <b>thanh nền trượt</b> ngay tại click (0ms trước IPC), gộp <code>set_tab_selection + focus_tab_by_id</code> và giữ nguyên DOM tab theo ID (không xóa <code>replaceChildren()</code> lúc chuyển tab).</span>
+            <div class="lag-chip good" id="new_lag_chip">Thử click tab bên cạnh</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  var demoTabs = [
+    { id: 1, title: "Không gian bắt đầu", short: "TP" },
+    { id: 2, title: "YouTube — Season 19", short: "YT" },
+    { id: 3, title: "Google Sheets — Báo cáo", short: "GS" },
+    { id: 4, title: "Shopee Seller Center", short: "SP" }
+  ];
+  var oldActive = 0;
+  var newActive = 0;
+
+  function renderOldTabs() {
+    var box = document.getElementById("old_tab_list");
+    box.replaceChildren();
+    demoTabs.forEach(function(t, idx) {
+      var el = document.createElement("div");
+      el.className = idx === oldActive ? "old-tab-active" : "old-tab-idle";
+      var ico = document.createElement("span");
+      ico.className = "fav-tp";
+      ico.textContent = t.short;
+      var lbl = document.createElement("span");
+      lbl.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;";
+      lbl.textContent = t.title;
+      el.appendChild(ico);
+      el.appendChild(lbl);
+      if (idx === oldActive) {
+        var tag = document.createElement("span");
+        tag.className = "old-cont-pill";
+        tag.style.padding = "1px 5px";
+        tag.style.borderRadius = "5px";
+        tag.textContent = "login";
+        el.appendChild(tag);
+      }
+      el.onclick = function() {
+        var chip = document.getElementById("old_lag_chip");
+        chip.textContent = "Trang đã chuyển... chờ 140ms mới sync DOM!";
+        setTimeout(function() {
+          oldActive = idx;
+          renderOldTabs();
+          chip.textContent = "Xong (vừa bị trễ 1 nhịp & mất CSS transition!)";
+        }, 140);
+      };
+      box.appendChild(el);
+    });
+  }
+
+  function renderNewTabsInitial() {
+    var wrap = document.getElementById("new_tabs_wrap");
+    demoTabs.forEach(function(t, idx) {
+      var el = document.createElement("div");
+      el.className = "new-tab-item" + (idx === newActive ? " active" : "");
+      el.dataset.idx = String(idx);
+      var ico = document.createElement("span");
+      ico.className = "fav-tp";
+      ico.textContent = t.short;
+      var lbl = document.createElement("span");
+      lbl.className = "new-tab-title";
+      lbl.textContent = t.title;
+      var dot = document.createElement("span");
+      dot.className = "new-tab-cont-dot";
+      dot.title = "Container: login";
+      el.appendChild(ico);
+      el.appendChild(lbl);
+      el.appendChild(dot);
+      el.onclick = function() {
+        newActive = idx;
+        updateNewActiveVisual();
+        document.getElementById("new_lag_chip").textContent = "Khớp 0ms ngay tức thì + trượt mượt!";
+      };
+      wrap.appendChild(el);
+    });
+    updateNewActiveVisual();
+  }
+
+  function updateNewActiveVisual() {
+    var wrap = document.getElementById("new_tabs_wrap");
+    var pill = document.getElementById("new_active_pill");
+    var rows = wrap.querySelectorAll(".new-tab-item");
+    rows.forEach(function(r, idx) {
+      r.classList.toggle("active", idx === newActive);
+    });
+    if (pill) {
+      pill.style.transform = "translateY(" + (newActive * 36) + "px)";
+    }
+  }
+
+  function setPreviewTheme(mode) {
+    var oldSb = document.getElementById("sb_old");
+    var newSb = document.getElementById("sb_new");
+    var isDark = mode === "dark";
+    oldSb.classList.toggle("theme-dark", isDark);
+    newSb.classList.toggle("theme-dark", isDark);
+    document.getElementById("btn_light").classList.toggle("active", !isDark);
+    document.getElementById("btn_dark").classList.toggle("active", isDark);
+  }
+
+  renderOldTabs();
+  renderNewTabsInitial();
+</script>
+</body>
+</html>

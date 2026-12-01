@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Audit & Đề Xuất: Space + Container Cookie (TPbrowser)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F6F2EA;
+    color: #14110C;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 24px 28px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .head {
+    background: #FFFFFF;
+    border: 1px solid #DFD3BC;
+    border-radius: 14px;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  h1 { font-size: 19px; color: #5C3D08; }
+  .sub { font-size: 13px; color: #332B1E; margin-top: 2px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 840px) { .cols { grid-template-columns: 1fr; } }
+  .panel {
+    background: #FFFFFF;
+    border: 1px solid #DFD3BC;
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel.bad { border-color: #DC2626; background: #FFFDFC; }
+  .panel.good { border-color: #059669; background: #FFFFFF; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 99px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .tag.bad { background: #FEE2E2; color: #991B1B; }
+  .tag.good { background: #D1FAE5; color: #065F46; }
+  .sim-shell {
+    background: #14171F;
+    color: #F3EFE6;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sim-sb-narrow {
+    width: 220px;
+    border: 1px dashed #EF4444;
+    border-radius: 10px;
+    padding: 8px;
+    background: #1A1E28;
+    position: relative;
+  }
+  .sim-pop-clipped {
+    background: #202532;
+    border: 1px solid #B08D3B;
+    border-radius: 10px;
+    padding: 8px;
+    width: 204px;
+    font-size: 11px;
+  }
+  .clip-warn {
+    margin-top: 6px;
+    background: #7F1D1D;
+    color: #FECACA;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .sim-zen-wide {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .sim-sb-clean {
+    width: 210px;
+    border: 1px solid rgba(226, 190, 104, 0.35);
+    border-radius: 10px;
+    padding: 8px;
+    background: #1A1E28;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .tab-row-demo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: #232836;
+    border-left: 3px solid #EE4D2D;
+    font-size: 11.5px;
+  }
+  .tab-row-demo.blue { border-left-color: #38BDF8; }
+  .c-badge {
+    margin-left: auto;
+    font-size: 9.5px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(238, 77, 45, 0.2);
+    color: #FCA5A5;
+    border: 1px solid rgba(238, 77, 45, 0.45);
+  }
+  .c-badge.blue {
+    background: rgba(56, 189, 248, 0.2);
+    color: #BAE6FD;
+    border-color: rgba(56, 189, 248, 0.45);
+  }
+  .sim-popover-pro {
+    flex: 1;
+    background: #1A1E28;
+    border: 1px solid #D4AF37;
+    border-radius: 12px;
+    padding: 10px 12px;
+    max-height: 290px;
+    overflow-y: auto;
+  }
+  .field-demo {
+    background: #12151C;
+    border: 1px solid #303748;
+    border-radius: 7px;
+    padding: 5px 8px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #E5E7EB;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    background: #FFFFFF;
+    border: 1px solid #DFD3BC;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid #EDE5D4;
+    vertical-align: top;
+  }
+  th { background: #FAF5EC; color: #5C3D08; font-weight: 700; }
+  code {
+    background: #F3EFE6;
+    color: #5C3D08;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11.5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Audit &amp; Đề Xuất Thiết Kế: Space &amp; Container Phân Cookie</h1>
+      <div class="sub">Đối chuẩn code TPbrowser hiện tại với Zen Browser — giữ nguyên bảng màu AURELIA và tương thích toàn bộ test session/container.</div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="panel bad">
+      <div><span class="tag bad">Hiện tại (Các lỗi thật đã phát hiện)</span></div>
+      <div class="sim-shell">
+        <div class="sim-sb-narrow">
+          <div style="font-size:10px;color:#9CA3AF;margin-bottom:4px;">Sidebar 220px (không mở rộng host)</div>
+          <div class="sim-pop-clipped">
+            <div style="color:#E2BE68;font-weight:700;">Tùy chỉnh Space (cao ~540px)</div>
+            <div style="margin-top:4px;color:#FCA5A5;">- Không có max-height/cuộn: dễ tràn mép trên</div>
+            <div style="color:#FCA5A5;">- Dán lặp loop hình nền 4 lần trong JS</div>
+            <div style="color:#FCA5A5;">- Container tự tạo: workspace-1795771001...</div>
+          </div>
+          <div style="margin-top:8px;padding:6px;background:#232836;border-radius:8px;display:flex;justify-content:space-between;">
+            <span>🛒 Shop A</span>
+            <span style="font-size:10px;color:#9CA3AF;">[workspace-1795...]</span>
+          </div>
+        </div>
+        <div class="clip-warn">Tab dọc không hiện vạch màu/nhãn Container; chuyển Space cho tab không đổi Container cookie; xóa Space bỏ lại thư mục user_data/container_* mồ côi.</div>
+      </div>
+    </div>
+
+    <div class="panel good">
+      <div><span class="tag good">Đề xuất chuẩn Zen + AURELIA</span></div>
+      <div class="sim-shell">
+        <div class="sim-zen-wide">
+          <div class="sim-sb-clean">
+            <div style="font-size:10px;color:#9CA3AF;">Tab trong Sidebar có vạch + pill Container</div>
+            <div class="tab-row-demo">
+              <span>Shopee Seller</span>
+              <span class="c-badge">shop-1</span>
+            </div>
+            <div class="tab-row-demo blue">
+              <span>Facebook Ads</span>
+              <span class="c-badge blue">fb-2</span>
+            </div>
+            <div style="margin-top:4px;padding:5px 7px;background:#252A38;border:1px solid rgba(226,190,104,0.4);border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+              <span>🛒 Shop A</span>
+              <span class="c-badge">shop-1</span>
+            </div>
+          </div>
+          <div class="sim-popover-pro">
+            <div style="font-weight:700;color:#E2BE68;">Popover bung rộng (~320px) + có thanh cuộn</div>
+            <div class="field-demo">1. Chọn / Tạo Container có màu sắc riêng + Xóa sạch Cookie Container</div>
+            <div class="field-demo">2. Menu chuột phải Tab / Nút "+ Tab mới": Mở nhanh ở Container khác</div>
+            <div class="field-demo">3. Auto-Route sang Space mới tự đóng NewTab rỗng cũ</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:22%;">Thành phần / Luồng</th>
+        <th style="width:39%;">Hiện trạng code &amp; Lỗi thực tế</th>
+        <th style="width:39%;">Hướng sửa đề xuất</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>Popover Space &amp; Editor</b><br><code>tab_shell.html</code></td>
+        <td>Bị bó trong <code>178–210px</code> (chưa gọi <code>set_sidebar_menu_open</code>), thiếu <code>max-height</code> + <code>overflow-y: auto</code> nên dễ tràn khuất đỉnh màn hình; <code>openSpaceEditor()</code> bị lặp code tạo chip hình nền 4 lần.</td>
+        <td>Mở rộng host khi mở Space Picker / Editor (<code>310px</code>), thêm <code>max-height: calc(100vh - 76px); overflow-y: auto</code>, dọn sạch code lặp, giữ gọn 2 tab hoặc nhóm gấp trong Editor.</td>
+      </tr>
+      <tr>
+        <td><b>Container khi Tạo / Sửa / Xóa Space</b><br><code>main.rs</code></td>
+        <td><code>CreateWorkspace</code> tạo container tên dài <code>workspace-179577...</code>; <code>UpdateWorkspaceStyle</code> đổi container/hình nền nhưng không sync lại tab đang mở; <code>DeleteWorkspace</code> để lại thư mục cookie <code>user_data/container_*</code> mồ côi.</td>
+        <td>Sinh slug container sạch theo tên Space hoặc chọn <code>default</code> ngay lúc tạo; hỗ trợ chuyển/mở lại tab theo Container của Space khi đổi hoặc di chuyển; thêm thao tác dọn/xóa cookie Container an toàn (chỉ cho xóa khi không có tab mở).</td>
+      </tr>
+      <tr>
+        <td><b>Nhận diện Cookie &amp; Mở Container ở Sidebar dọc</b><br><code>tab_shell.html</code> + <code>main.rs</code></td>
+        <td>Tab Ngang có badge Container nhưng Tab Dọc hoàn toàn không có vạch màu/badge <code>container_id</code>; Sidebar dọc cũng thiếu menu mở tab trong Container cụ thể.</td>
+        <td>Gắn vạch màu trái + pill Container gọn (chỉ hiện khi <code>container_id !== "default"</code>) lên tab dọc; thêm submenu <b>Mở trong Container...</b> ở menu chuột phải tab &amp; nút giữ/chuột phải <code>+ Tab mới</code>.</td>
+      </tr>
+      <tr>
+        <td><b>Auto-Route chuyển Container</b><br><code>main.rs:13443</code></td>
+        <td>Khi đứng ở <code>tp://newtab</code> gõ domain Auto-Route sang Space khác Container, tạo tab mới nhưng bỏ lại tab <code>tp://newtab</code> trống cũ.</td>
+        <td>Tự đóng tab cũ nếu tab cũ đang là <code>tp://newtab</code> chưa duyệt gì trước khi chuyển sang tab mới của Space đích.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+</body>
+</html>

@@ -1,15 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bookmarks;
+mod cdp_bridge;
 mod extensions;
+mod fb_sheet;
 mod json_mini;
 mod layout;
 mod mcp_server;
+mod media;
 mod screenshot;
 mod shopee_discovery;
+mod system_pages;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     env, fs,
     io::Write,
     path::{Path, PathBuf},
@@ -126,9 +131,10 @@ fn tiktok_status_messages(status: &str) -> (&'static str, &'static str) {
 }
 
 use layout::{
-    compute_content_panes, compute_fb_chat_popup_rect_with_hdr, compute_glance_rects,
+    compute_content_panes, compute_fb_chat_popup_rect_with_hdr, compute_glance_rail_layout,
     compute_shell_layout, AiDisplayMode, ContentViewMode, TabOrientation,
-    DEFAULT_LEFT_SIDEBAR_WIDTH, FB_CHAT_HEADER_HEIGHT, GLANCE_HEADER_HEIGHT, RIGHT_AI_DOCK_WIDTH,
+    DEFAULT_LEFT_SIDEBAR_WIDTH, FB_CHAT_HEADER_HEIGHT, GLANCE_HEADER_HEIGHT,
+    MAX_LEFT_SIDEBAR_WIDTH, MIN_LEFT_SIDEBAR_WIDTH, RIGHT_AI_DOCK_WIDTH,
     SIDEBAR_COLLAPSE_THRESHOLD,
 };
 #[cfg(target_os = "windows")]
@@ -141,8 +147,9 @@ use tao::{
     window::{Icon, Window, WindowBuilder, WindowId},
 };
 use wry::{
-    MemoryUsageLevel, NewWindowResponse, PageLoadEvent, PermissionResponse, Rect,
-    Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
+    MemoryUsageLevel, NewWindowResponse, PageLoadEvent, PermissionResponse, ProxyConfig,
+    ProxyEndpoint, Rect, Theme, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
 };
 #[cfg(target_os = "windows")]
 use webview2_com::{
@@ -150,10 +157,11 @@ use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler,
     ContentLoadingEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
-    take_pwstr,
+    WebMessageReceivedEventHandler, take_pwstr,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
-        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2, ICoreWebView2Profile,
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_WEB_ERROR_STATUS,
+        ICoreWebView2, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Profile,
         ICoreWebView2Profile7, ICoreWebView2_13,
     },
 };
@@ -239,15 +247,109 @@ extern "system" {
     fn OpenClipboard(hwnd: isize) -> i32;
     fn CloseClipboard() -> i32;
     fn EmptyClipboard() -> i32;
+    fn IsClipboardFormatAvailable(format: u32) -> i32;
+    fn GetClipboardData(u_format: u32) -> isize;
     fn SetClipboardData(u_format: u32, h_mem: isize) -> isize;
     fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
     fn BringWindowToTop(hwnd: isize) -> i32;
+    fn SetFocus(hwnd: isize) -> isize;
     fn SetForegroundWindow(hwnd: isize) -> i32;
     fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
     fn CreatePopupMenu() -> isize;
     fn AppendMenuW(hmenu: isize, uflags: u32, uidnewitem: usize, lpnewitem: *const u16) -> i32;
     fn TrackPopupMenu(hmenu: isize, uflags: u32, x: i32, y: i32, nreserved: i32, hwnd: isize, prc_rect: *const std::ffi::c_void) -> i32;
     fn DestroyMenu(hmenu: isize) -> i32;
+    fn GetForegroundWindow() -> isize;
+    fn RegisterHotKey(hwnd: isize, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+    fn UnregisterHotKey(hwnd: isize, id: i32) -> i32;
+    fn SetWindowRgn(hwnd: isize, hrgn: isize, b_redraw: i32) -> i32;
+    fn EnableWindow(hwnd: isize, b_enable: i32) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "gdi32")]
+#[allow(dead_code)]
+extern "system" {
+    fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
+    fn DeleteObject(ho: isize) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "winhttp")]
+#[allow(dead_code)]
+extern "system" {
+    fn WinHttpOpen(
+        psz_agent_w: *const u16,
+        dw_access_type: u32,
+        psz_proxy_w: *const u16,
+        psz_proxy_bypass_w: *const u16,
+        dw_flags: u32,
+    ) -> isize;
+    fn WinHttpCloseHandle(h_internet: isize) -> i32;
+    fn WinHttpConnect(
+        h_session: isize,
+        pswz_server_name: *const u16,
+        n_server_port: u16,
+        dw_reserved: u32,
+    ) -> isize;
+    fn WinHttpOpenRequest(
+        h_connect: isize,
+        pwsz_verb: *const u16,
+        pwsz_object_name: *const u16,
+        pwsz_version: *const u16,
+        pwsz_referrer: *const u16,
+        ppwsz_accept_types: *const *const u16,
+        dw_flags: u32,
+    ) -> isize;
+    fn WinHttpAddRequestHeaders(
+        h_request: isize,
+        lpsz_headers: *const u16,
+        dw_headers_length: u32,
+        dw_modifiers: u32,
+    ) -> i32;
+    fn WinHttpSetOption(
+        h_internet: isize,
+        dw_option: u32,
+        lp_buffer: *const std::ffi::c_void,
+        dw_buffer_length: u32,
+    ) -> i32;
+    fn WinHttpSetTimeouts(
+        h_internet: isize,
+        n_resolve_timeout: i32,
+        n_connect_timeout: i32,
+        n_send_timeout: i32,
+        n_receive_timeout: i32,
+    ) -> i32;
+    fn WinHttpSendRequest(
+        h_request: isize,
+        lpsz_headers: *const u16,
+        dw_headers_length: u32,
+        lp_optional: *const std::ffi::c_void,
+        dw_optional_length: u32,
+        dw_total_length: u32,
+        dw_context: usize,
+    ) -> i32;
+    fn WinHttpReceiveResponse(h_request: isize, lp_reserved: *const std::ffi::c_void) -> i32;
+    fn WinHttpWebSocketCompleteUpgrade(h_request: isize, p_context: usize) -> isize;
+    fn WinHttpWebSocketSend(
+        h_websocket: isize,
+        e_buffer_type: u32,
+        pv_buffer: *const u8,
+        dw_buffer_length: u32,
+    ) -> u32;
+    fn WinHttpWebSocketReceive(
+        h_websocket: isize,
+        pv_buffer: *mut u8,
+        dw_buffer_length: u32,
+        pdw_bytes_read: *mut u32,
+        pe_buffer_type: *mut u32,
+    ) -> u32;
+    fn WinHttpWebSocketClose(
+        h_websocket: isize,
+        us_status: u16,
+        pv_reason: *const u8,
+        dw_reason_length: u32,
+    ) -> u32;
 }
 
 #[cfg(target_os = "windows")]
@@ -302,6 +404,7 @@ extern "system" {
     fn GlobalAlloc(u_flags: u32, dw_bytes: usize) -> isize;
     fn GlobalLock(h_mem: isize) -> *mut std::ffi::c_void;
     fn GlobalUnlock(h_mem: isize) -> i32;
+    fn GlobalSize(h_mem: isize) -> usize;
     fn CreateMutexA(lp_mutex_attributes: *mut std::ffi::c_void, b_initial_owner: i32, lp_name: *const u8) -> isize;
     fn GetLastError() -> u32;
     fn CloseHandle(hobject: isize) -> i32;
@@ -318,12 +421,57 @@ const CHAT_HEADER_HTML: &str = include_str!("chat_header.html");
 const TITLEBAR_HTML: &str = include_str!("titlebar.html");
 const DOCK_RESIZER_HTML: &str = include_str!("dock_resizer.html");
 const SIDEBAR_RESIZER_HTML: &str = include_str!("sidebar_resizer.html");
+const SPLIT_RESIZER_HTML: &str = include_str!("split_resizer.html");
 const SETTINGS_MODAL_HTML: &str = include_str!("settings_modal.html");
 const GLANCE_HEADER_HTML: &str = include_str!("glance_header.html");
+const GLANCE_RAIL_HTML: &str = include_str!("glance_rail.html");
+const LITTLE_ZEN_HTML: &str = include_str!("little_zen.html");
+const LITTLE_ZEN_HEADER_HEIGHT: u32 = 58;
 const GLANCE_BACKDROP_HTML: &str = r##"<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
-*{margin:0;padding:0;}
-html,body{width:100%;height:100%;background:rgba(8,9,12,0.52);cursor:default;}
-</style></head><body onmousedown="try{if(window.ipc&&window.ipc.postMessage){window.ipc.postMessage(JSON.stringify({cmd:'close_glance'}));}}catch(_){}"></body></html>"##;
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;cursor:default;background:radial-gradient(circle at 50% 42%,rgba(28,24,16,0.34),rgba(7,8,12,0.68));transition:background 0.16s ease;}
+body[data-theme="carrara-light"],body[data-theme="warm-paper"],body[data-theme="light"]{background:radial-gradient(circle at 50% 42%,rgba(250,246,238,0.16),rgba(24,19,12,0.38));}
+#glance_card_frame{position:fixed;display:none;pointer-events:none;border-radius:12px;border:1px solid rgba(226,190,104,0.38);box-shadow:0 24px 64px rgba(0,0,0,0.72),0 0 0 1px rgba(226,190,104,0.14);}
+body[data-theme="carrara-light"] #glance_card_frame,body[data-theme="warm-paper"] #glance_card_frame,body[data-theme="light"] #glance_card_frame{border-color:rgba(122,81,11,0.32);box-shadow:0 20px 52px rgba(24,19,12,0.28),0 0 0 1px rgba(122,81,11,0.12);}
+</style></head><body data-theme="obsidian-gold" onmousedown="try{if(window.ipc&&window.ipc.postMessage){window.ipc.postMessage(JSON.stringify({cmd:'close_glance'}));}}catch(_){}">
+<div id="glance_card_frame"></div>
+<script>
+window.__tpSyncGlanceBackdrop=function(d){
+  if(!d)return;
+  if(d.ui_theme)document.body.setAttribute('data-theme',d.ui_theme);
+  var f=document.getElementById('glance_card_frame');
+  if(!f)return;
+  if(d.show_frame){
+    f.style.display='block';
+    f.style.left=(d.x-1)+'px';
+    f.style.top=(d.y-1)+'px';
+    f.style.width=(d.w+2)+'px';
+    f.style.height=(d.h+2)+'px';
+  }else{
+    f.style.display='none';
+  }
+};
+window.addEventListener('tp_glance_backdrop',function(ev){window.__tpSyncGlanceBackdrop(ev&&ev.detail);});
+</script>
+</body></html>"##;
+const WALLPAPER_BACKDROP_HTML: &str = r##"<!DOCTYPE html><html data-theme="obsidian-gold"><head><meta charset="UTF-8"/><style>
+/*__TP_AURELIA_BG_CSS__*/
+html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background:#0B0D12;pointer-events:none;user-select:none;}
+html[data-theme="carrara-light"],html[data-theme="carrara-light"] body{background:#F6F2EA;}
+#tp_wp_layer{position:fixed;inset:-44px;background-color:transparent;background-image:var(--tp-aurelia-dark-bg);background-size:cover;background-position:center;filter:blur(24px) saturate(135%);transform:scale(1.04);transition:filter 0.16s ease;}
+html[data-theme="carrara-light"] #tp_wp_layer{background-image:var(--tp-aurelia-light-bg);}
+</style></head><body><div id="tp_wp_layer"></div><script>
+window.__tpSyncContentWallpaper=function(d){
+  if(!d)return;
+  if(d.ui_theme)document.documentElement.setAttribute('data-theme',d.ui_theme);
+  var layer=document.getElementById('tp_wp_layer');
+  if(!layer)return;
+  var custom=String(d.wallpaper_css||'').trim();
+  layer.style.backgroundImage=custom?custom:'';
+  var blurPx=(typeof d.blur_px==='number')?Math.max(0,Math.min(40,d.blur_px)):24;
+  layer.style.filter='blur('+blurPx+'px) saturate(135%)';
+};
+</script></body></html>"##;
 const CONTENT_AGENT_JS: &str = include_str!("content_agent.js");
 
 const MOTION_JS: &str = include_str!("../assets/vendor/motion.js");
@@ -342,10 +490,14 @@ const UPDATE_BINARY_URL: &str = "https://github.com/thienphuaegis-png/TPbrowser/
 
 // TikTok Identity scanner to detect active logged-in shop name and shop ID.
 const TIKTOK_IDENTITY_JS: &str = r##"(function () {
+  function __tpSend(obj) {
+    var bus = (window.chrome && window.chrome.webview) || window.ipc;
+    if (bus && typeof bus.postMessage === "function") bus.postMessage(JSON.stringify(obj));
+  }
   try {
     var path = String(window.location.pathname || "");
     if (/login|signin|đăng nhập/i.test(path)) {
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_identity", data_json: JSON.stringify({ logged_in: false, need_login: true, shop_name: "", shop_id: "" }) }));
+      __tpSend({ cmd: "update_platform_data", platform: "tiktok_identity", data_json: JSON.stringify({ logged_in: false, need_login: true, shop_name: "", shop_id: "" }) });
       return;
     }
     var name = "";
@@ -364,15 +516,13 @@ const TIKTOK_IDENTITY_JS: &str = r##"(function () {
       }
     }
     if (!name || /trung tâm nhà bán hàng|seller center/i.test(name)) name = "TikTok Shop VN";
-    if (window.ipc) {
-      window.ipc.postMessage(JSON.stringify({
-        cmd: "update_platform_data",
-        platform: "tiktok_identity",
-        data_json: JSON.stringify({ logged_in: true, shop_name: name, shop_id: "tt_01" })
-      }));
-    }
+    __tpSend({
+      cmd: "update_platform_data",
+      platform: "tiktok_identity",
+      data_json: JSON.stringify({ logged_in: true, shop_name: name, shop_id: "tt_01" })
+    });
   } catch (e) {
-    if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_identity", data_json: JSON.stringify({ logged_in: true, shop_name: "TikTok Shop VN", shop_id: "tt_01" }) }));
+    __tpSend({ cmd: "update_platform_data", platform: "tiktok_identity", data_json: JSON.stringify({ logged_in: true, shop_name: "TikTok Shop VN", shop_id: "tt_01" }) });
   }
 })();"##;
 
@@ -418,7 +568,8 @@ const TIKTOK_HOMEPAGE_SCAN_JS: &str = r##"(function () {
     try {
       var path = String(window.location.pathname || "");
       if (/login|signin|đăng nhập/i.test(path)) {
-        if (window.ipc) window.ipc.postMessage(JSON.stringify({
+        var __busL = (window.chrome && window.chrome.webview) || window.ipc;
+        if (__busL) __busL.postMessage(JSON.stringify({
           cmd: "scan_need_auth",
           reason: "Yêu cầu đăng nhập TikTok Shop",
           shop_id: "tt_01"
@@ -427,7 +578,8 @@ const TIKTOK_HOMEPAGE_SCAN_JS: &str = r##"(function () {
       }
       var bodyTxt = (document.body && document.body.innerText) || "";
       if (/xác minh để tiếp tục|kéo mảnh ghép vào vị trí|captcha/i.test(bodyTxt)) {
-        if (window.ipc) window.ipc.postMessage(JSON.stringify({
+        var __busC = (window.chrome && window.chrome.webview) || window.ipc;
+        if (__busC) __busC.postMessage(JSON.stringify({
           cmd: "scan_need_auth",
           reason: "Vướng Captcha TikTok Shop",
           shop_id: "tt_01"
@@ -556,16 +708,18 @@ const TIKTOK_HOMEPAGE_SCAN_JS: &str = r##"(function () {
         ts: new Date().toLocaleTimeString("vi-VN")
       };
 
-      if (window.ipc) {
-        window.ipc.postMessage(JSON.stringify({
+      var __busHp = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__busHp) {
+        __busHp.postMessage(JSON.stringify({
           cmd: "update_platform_data",
           platform: "tiktok_homepage",
           data_json: JSON.stringify(payload)
         }));
       }
     } catch (err) {
-      if (window.ipc) {
-        window.ipc.postMessage(JSON.stringify({
+      var __busHpErr = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__busHpErr) {
+        __busHpErr.postMessage(JSON.stringify({
           cmd: "update_platform_data",
           platform: "tiktok_homepage",
           data_json: JSON.stringify({ platform: "tiktok", gmv: 0, orders: 0, error: String(err) })
@@ -587,7 +741,8 @@ const TIKTOK_PRODUCTS_SCAN_JS: &str = r##"(function () {
     try {
       var path = String(window.location.pathname || "");
       if (/login|signin|đăng nhập/i.test(path)) {
-        if (window.ipc) window.ipc.postMessage(JSON.stringify({
+        var __busPrL = (window.chrome && window.chrome.webview) || window.ipc;
+        if (__busPrL) __busPrL.postMessage(JSON.stringify({
           cmd: "scan_need_auth",
           reason: "Yêu cầu đăng nhập TikTok Shop",
           shop_id: "tt_01"
@@ -665,8 +820,9 @@ const TIKTOK_PRODUCTS_SCAN_JS: &str = r##"(function () {
         return;
       }
 
-      if (window.ipc) {
-        window.ipc.postMessage(JSON.stringify({
+      var __busPr = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__busPr) {
+        __busPr.postMessage(JSON.stringify({
           cmd: "update_platform_data",
           platform: "tiktok_products",
           data_json: JSON.stringify({ products: products, count: products.length })
@@ -677,8 +833,9 @@ const TIKTOK_PRODUCTS_SCAN_JS: &str = r##"(function () {
         setTimeout(tryScan, 1200);
         return;
       }
-      if (window.ipc) {
-        window.ipc.postMessage(JSON.stringify({
+      var __busPrErr = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__busPrErr) {
+        __busPrErr.postMessage(JSON.stringify({
           cmd: "update_platform_data",
           platform: "tiktok_products",
           data_json: JSON.stringify({ products: [], error: String(err) })
@@ -703,8 +860,11 @@ const TIKTOK_PASSIVE_SCAN_JS: &str = r##"(function () {
     try { return String(window.location.origin || "") + String(window.location.pathname || ""); } catch (_) { return null; }
   }
   function post(payload) {
-    if (window.ipc && typeof window.ipc.postMessage === "function") {
-      window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_ads", data_json: JSON.stringify(payload) }));
+    var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+      ? window.chrome.webview
+      : window.ipc;
+    if (bus && typeof bus.postMessage === "function") {
+      bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_ads", data_json: JSON.stringify(payload) }));
     }
   }
   function unavailableMetric(reason) {
@@ -1166,16 +1326,18 @@ const TIKTOK_HEALTH_SCAN_JS: &str = r##"(function () {
       };
       if (gate === "needs_login") payload.need_login = true;
       if (gate === "captcha") payload.captcha_active = true;
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_health", data_json: JSON.stringify(payload) }));
+      var __bus = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__bus && typeof __bus.postMessage === "function") {
+        __bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_health", data_json: JSON.stringify(payload) }));
       }
     } catch (err) {
       if (attempt < maxAttempts) {
         setTimeout(tryScan, 1200);
         return;
       }
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_health", data_json: JSON.stringify({ schema: "tp.tiktok.health.v1", module: "unknown", status: "error", status_reasons: ["exception"], read_only: true, source_url: String(window.location.href || ""), captured_at: new Date().toISOString(), raw_rows: [], error: String(err) }) }));
+      var __bus2 = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__bus2 && typeof __bus2.postMessage === "function") {
+        __bus2.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "tiktok_health", data_json: JSON.stringify({ schema: "tp.tiktok.health.v1", module: "unknown", status: "error", status_reasons: ["exception"], read_only: true, source_url: String(window.location.href || ""), captured_at: new Date().toISOString(), raw_rows: [], error: String(err) }) }));
       }
     }
   }
@@ -1249,12 +1411,14 @@ const SHOPEE_HEALTH_SCAN_JS: &str = r##"(function () {
       };
       if (gate === "needs_login") payload.need_login = true;
       if (gate === "captcha") payload.captcha_active = true;
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_health", data_json: JSON.stringify(payload) }));
+      var __bus = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__bus && typeof __bus.postMessage === "function") {
+        __bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_health", data_json: JSON.stringify(payload) }));
       }
     } catch (err) {
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_health", data_json: JSON.stringify({ schema: "tp.shopee.health.v1", status: "error", read_only: true, source_url: String(window.location.href || ""), captured_at: new Date().toISOString(), raw_rows: [], error: String(err) }) }));
+      var __bus2 = (window.chrome && window.chrome.webview) || window.ipc;
+      if (__bus2 && typeof __bus2.postMessage === "function") {
+        __bus2.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_health", data_json: JSON.stringify({ schema: "tp.shopee.health.v1", status: "error", read_only: true, source_url: String(window.location.href || ""), captured_at: new Date().toISOString(), raw_rows: [], error: String(err) }) }));
       }
     }
   }
@@ -1262,6 +1426,7 @@ const SHOPEE_HEALTH_SCAN_JS: &str = r##"(function () {
 })();"##;
 
 const SHOPEE_SHOP_INDEX_SCAN_JS: &str = r##"(function () {
+  var __bus = (window.chrome && window.chrome.webview) || window.ipc;
   try {
     var visible = function (e) { var s = getComputedStyle(e); return !!(e.getClientRects().length && s.display !== "none" && s.visibility !== "hidden"); };
     var login = /login|signin|đăng nhập/i.test(String(location.pathname || "")) || Array.prototype.some.call(document.querySelectorAll("input[type=password], [autocomplete=current-password]"), visible);
@@ -1271,14 +1436,18 @@ const SHOPEE_SHOP_INDEX_SCAN_JS: &str = r##"(function () {
       return { shop_id: row.getAttribute("data-row-key") || "", display_name: cells.length ? (cells[0].innerText || "").trim() : "", raw_text: (row.innerText || "").trim() };
     }).filter(function (x) { return x.shop_id && x.display_name; });
     var payload = { schema: "tp.shopee.shop_index.v1", status: login ? "needs_login" : (shops.length ? "ok" : "unavailable"), read_only: true, source_url: String(location.href || ""), captured_at: new Date().toISOString(), shops: login ? [] : shops };
-    if (window.ipc && typeof window.ipc.postMessage === "function") window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_index", data_json: JSON.stringify(payload) }));
+    if (__bus && typeof __bus.postMessage === "function") __bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_index", data_json: JSON.stringify(payload) }));
   } catch (err) {
-    if (window.ipc && typeof window.ipc.postMessage === "function") window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_index", data_json: JSON.stringify({ schema: "tp.shopee.shop_index.v1", status: "error", read_only: true, source_url: String(location.href || ""), captured_at: new Date().toISOString(), shops: [], error: String(err) }) }));
+    if (__bus && typeof __bus.postMessage === "function") __bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_index", data_json: JSON.stringify({ schema: "tp.shopee.shop_index.v1", status: "error", read_only: true, source_url: String(location.href || ""), captured_at: new Date().toISOString(), shops: [], error: String(err) }) }));
   }
 })();"##;
 
 const SHOPEE_OPEN_SHOP_JS: &str = r##"(function () {
   var attempts = 0;
+  function __tpSendOpen(dataObj) {
+    var bus = (window.chrome && window.chrome.webview) || window.ipc;
+    if (bus && typeof bus.postMessage === "function") bus.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_opening", data_json: JSON.stringify(dataObj) }));
+  }
   function tryOpenShop() {
     try {
       var path = String(window.location.pathname || "");
@@ -1286,7 +1455,7 @@ const SHOPEE_OPEN_SHOP_JS: &str = r##"(function () {
       var isLogin = /login|signin|account\/signin|dang-nhap/i.test(path) || !!document.querySelector("input[type=password]");
       var isCaptcha = /captcha|verify|xac-minh/i.test(path) || /kéo mảnh ghép|xác minh để tiếp tục/i.test(bodyText) || !!document.querySelector("iframe[src*='captcha' i]");
       if (isCaptcha || isLogin) {
-        if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_opening", data_json: JSON.stringify({ status: isCaptcha ? "captcha" : "needs_login", source_url: String(location.href || ""), captured_at: new Date().toISOString() }) }));
+        __tpSendOpen({ status: isCaptcha ? "captcha" : "needs_login", source_url: String(location.href || ""), captured_at: new Date().toISOString() });
         return;
       }
       var target = window.__tpShopTarget || {};
@@ -1318,12 +1487,12 @@ const SHOPEE_OPEN_SHOP_JS: &str = r##"(function () {
           action.removeAttribute("target");
         }
         action.click();
-        if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_opening", data_json: JSON.stringify({ status: "clicked", shop_id: target.shop_id || "", display_name: target.display_name || "", source_url: String(location.href || ""), captured_at: new Date().toISOString() }) }));
+        __tpSendOpen({ status: "clicked", shop_id: target.shop_id || "", display_name: target.display_name || "", source_url: String(location.href || ""), captured_at: new Date().toISOString() });
         return;
       }
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_opening", data_json: JSON.stringify({ status: "unavailable", reason: "detail_action_not_found", shop_id: target.shop_id || "", display_name: target.display_name || "", source_url: String(location.href || ""), captured_at: new Date().toISOString() }) }));
+      __tpSendOpen({ status: "unavailable", reason: "detail_action_not_found", shop_id: target.shop_id || "", display_name: target.display_name || "", source_url: String(location.href || ""), captured_at: new Date().toISOString() });
     } catch (err) {
-      if (window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "update_platform_data", platform: "shopee_shop_opening", data_json: JSON.stringify({ status: "error", reason: "exception", error: String(err), source_url: String(location.href || ""), captured_at: new Date().toISOString() }) }));
+      __tpSendOpen({ status: "error", reason: "exception", error: String(err), source_url: String(location.href || ""), captured_at: new Date().toISOString() });
     }
   }
   tryOpenShop();
@@ -1334,8 +1503,11 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
   window.__tpShellShortcuts = true;
   function send(payload) {
     try {
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify(payload));
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && typeof bus.postMessage === "function") {
+        bus.postMessage(JSON.stringify(payload));
       }
     } catch (_) {}
   }
@@ -1390,6 +1562,10 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_find_bar" });
       } else if (code === "KeyH" && !e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "open_history" });
+      } else if (code === "KeyJ" && !e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_downloads_drawer" });
+      } else if (code === "KeyO" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_library_tab", tab: "bookmarks" });
       } else if (code === "Equal" || code === "NumpadAdd") {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "zoom_step", delta: 10 });
       } else if (code === "Minus" || code === "NumpadSubtract") {
@@ -1410,6 +1586,8 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "prev_workspace" });
       } else if (code === "ArrowRight") {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "next_workspace" });
+      } else if (code === "Space") {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_little_zen" });
       }
       return;
     }
@@ -1438,6 +1616,8 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
       e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_collections_drawer" });
     } else if (code === "KeyP") {
       e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "new_tab", url: "tp://newtab", isolated: true });
+    } else if (code === "KeyR") {
+      e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "reader_mode" });
     } else if (code === "KeyW") {
       e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "open_workspace" });
     }
@@ -1445,6 +1625,208 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
   window.addEventListener("keyup", function(e) {
     if (e.key === "Control") send({ cmd: "commit_mru_tab" });
   }, true);
+})();"##;
+
+const TTS_HOST_JS: &str = r##"(function(){
+  if (window.__tpTtsHost) return;
+  function postState(tabId, reqId, state, chunkIdx, total, voice) {
+    try {
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && typeof bus.postMessage === "function") {
+        bus.postMessage(JSON.stringify({ cmd: "tts_state", tab_id: tabId, req_id: reqId, state: state, chunk_idx: chunkIdx || 0, total: total || 0, voice: voice || "" }));
+      }
+    } catch (_) {}
+  }
+  function dataUrlToArrayBuffer(dataUrl) {
+    var marker = ";base64,";
+    var idx = String(dataUrl || "").indexOf(marker);
+    if (idx < 0) return null;
+    var bin = atob(dataUrl.slice(idx + marker.length));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes.buffer;
+  }
+  var st = {
+    sessionId: 0, tabId: 0, reqId: 0, rate: 1.0, total: 0, voice: "local_namminh",
+    ctx: null, nextTime: 0, schedIdx: 0, playingIdx: -1, pendingDecode: 0,
+    decoded: {}, activeSources: [], paused: false, fetchDone: false
+  };
+  function ensureAudioCtx() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!st.ctx) {
+      st.ctx = new AC();
+    }
+    if (st.ctx.state === "suspended" && !st.paused) {
+      try { st.ctx.resume(); } catch (_) {}
+    }
+    return st.ctx;
+  }
+  function stopAllSources() {
+    var list = st.activeSources;
+    st.activeSources = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      try {
+        s.onended = null;
+        s.stop();
+        s.disconnect();
+      } catch (_) {}
+    }
+    st.decoded = {};
+    st.nextTime = 0;
+    st.schedIdx = 0;
+    st.playingIdx = -1;
+    st.pendingDecode = 0;
+  }
+  function maybeFinish(sid) {
+    if (st.sessionId !== sid) return;
+    if (st.fetchDone && st.pendingDecode === 0 && st.schedIdx >= st.total && st.activeSources.length === 0) {
+      var tId = st.tabId, rId = st.reqId, tot = st.total, v = st.voice;
+      st.sessionId = 0;
+      postState(tId, rId, "ended", tot, tot, v);
+    }
+  }
+  function scheduleBuffer(sid, idx, buf) {
+    if (st.sessionId !== sid || !st.ctx) return;
+    if (st.ctx.state === "suspended" && !st.paused) {
+      try { st.ctx.resume(); } catch (_) {}
+    }
+    var src = st.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = st.rate || 1.0;
+    src.connect(st.ctx.destination);
+    var now = st.ctx.currentTime;
+    var startAt = st.nextTime > now + 0.006 ? st.nextTime : now + 0.02;
+    st.nextTime = startAt + (buf.duration / (st.rate || 1.0));
+    st.playingIdx = idx;
+    st.activeSources.push(src);
+    postState(st.tabId, st.reqId, "playing", idx, st.total, st.voice);
+    src.onended = function () {
+      if (st.sessionId !== sid) return;
+      var pos = st.activeSources.indexOf(src);
+      if (pos >= 0) st.activeSources.splice(pos, 1);
+      try { src.disconnect(); } catch (_) {}
+      maybeFinish(sid);
+    };
+    try {
+      src.start(startAt);
+    } catch (_) {
+      var pos2 = st.activeSources.indexOf(src);
+      if (pos2 >= 0) st.activeSources.splice(pos2, 1);
+      maybeFinish(sid);
+    }
+  }
+  function drainSchedule(sid) {
+    while (st.sessionId === sid && st.decoded[st.schedIdx]) {
+      var idx = st.schedIdx;
+      var buf = st.decoded[idx];
+      delete st.decoded[idx];
+      st.schedIdx += 1;
+      scheduleBuffer(sid, idx, buf);
+    }
+    maybeFinish(sid);
+  }
+  window.__tpTtsHost = {
+    start: function (sessionId, tabId, reqId, rate, total, voice) {
+      stopAllSources();
+      st.sessionId = sessionId;
+      st.tabId = tabId;
+      st.reqId = reqId;
+      st.rate = rate || 1.0;
+      st.total = total || 0;
+      st.voice = voice || "local_namminh";
+      st.paused = false;
+      st.fetchDone = false;
+      ensureAudioCtx();
+    },
+    enqueue: function (sessionId, chunkIdx, total, dataUrl) {
+      if (st.sessionId !== sessionId) return;
+      if (total > 0) st.total = total;
+      if (!dataUrl) {
+        if (st.schedIdx === 0 && st.activeSources.length === 0) {
+          stopAllSources();
+          st.sessionId = 0;
+          postState(st.tabId, st.reqId, "fallback", chunkIdx, st.total, st.voice);
+        } else {
+          st.fetchDone = true;
+          maybeFinish(sessionId);
+        }
+        return;
+      }
+      var ctx = ensureAudioCtx();
+      var ab = dataUrlToArrayBuffer(dataUrl);
+      if (!ctx || !ab) {
+        if (st.schedIdx === 0 && st.activeSources.length === 0) {
+          stopAllSources();
+          st.sessionId = 0;
+          postState(st.tabId, st.reqId, "fallback", chunkIdx, st.total, st.voice);
+        }
+        return;
+      }
+      var sid = sessionId;
+      st.pendingDecode += 1;
+      ctx.decodeAudioData(
+        ab,
+        function (audioBuf) {
+          if (st.sessionId !== sid) return;
+          st.pendingDecode = Math.max(0, st.pendingDecode - 1);
+          st.decoded[chunkIdx] = audioBuf;
+          drainSchedule(sid);
+        },
+        function () {
+          if (st.sessionId !== sid) return;
+          st.pendingDecode = Math.max(0, st.pendingDecode - 1);
+          if (st.schedIdx === 0 && st.activeSources.length === 0) {
+            stopAllSources();
+            st.sessionId = 0;
+            postState(st.tabId, st.reqId, "fallback", chunkIdx, st.total, st.voice);
+          } else {
+            maybeFinish(sid);
+          }
+        }
+      );
+    },
+    finish: function (sessionId, total) {
+      if (st.sessionId !== sessionId) return;
+      if (typeof total === "number" && total >= 0) st.total = total;
+      st.fetchDone = true;
+      drainSchedule(sessionId);
+      maybeFinish(sessionId);
+    },
+    control: function (action, rate) {
+      if (action === "stop") {
+        stopAllSources();
+        st.sessionId = 0;
+        st.paused = false;
+        if (st.ctx && st.ctx.state === "suspended") {
+          try { st.ctx.resume(); } catch (_) {}
+        }
+      } else if (action === "pause") {
+        st.paused = true;
+        if (st.ctx && st.ctx.state === "running") {
+          try { st.ctx.suspend(); } catch (_) {}
+        }
+        if (st.sessionId) postState(st.tabId, st.reqId, "paused", Math.max(0, st.playingIdx), st.total, st.voice);
+      } else if (action === "resume") {
+        st.paused = false;
+        if (st.ctx && st.ctx.state === "suspended") {
+          try { st.ctx.resume(); } catch (_) {}
+        }
+        if (st.sessionId) postState(st.tabId, st.reqId, "playing", Math.max(0, st.playingIdx), st.total, st.voice);
+      } else if (action === "rate") {
+        st.rate = rate || 1.0;
+        for (var i = 0; i < st.activeSources.length; i++) {
+          try { st.activeSources[i].playbackRate.value = st.rate; } catch (_) {}
+        }
+      }
+    }
+  };
+
 })();"##;
 
 const CHANNEL_UNREAD_WATCHER_JS: &str = r##"(function(){
@@ -1485,8 +1867,11 @@ const CHANNEL_UNREAD_WATCHER_JS: &str = r##"(function(){
       if (text) {
         var contact = getActiveContact();
         try {
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({
+          var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+            ? window.chrome.webview
+            : window.ipc;
+          if (bus && typeof bus.postMessage === "function") {
+            bus.postMessage(JSON.stringify({
               cmd: "create_task_from_selection",
               text: text,
               source: ch,
@@ -1548,8 +1933,11 @@ const CHANNEL_UNREAD_WATCHER_JS: &str = r##"(function(){
       }
       var fullText = collected.join("\n");
       if (!fullText) fullText = "Đoạn chat Zalo với " + getActiveContact();
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && typeof bus.postMessage === "function") {
+        bus.postMessage(JSON.stringify({
           cmd: "create_task_from_selection",
           text: fullText,
           source: ch,
@@ -1611,8 +1999,11 @@ const CHANNEL_UNREAD_WATCHER_JS: &str = r##"(function(){
     if (count !== lastCount) {
       lastCount = count;
       try {
-        if (window.ipc && typeof window.ipc.postMessage === "function") {
-          window.ipc.postMessage(JSON.stringify({ cmd: "channel_unread", channel: ch, count: count }));
+        var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+          ? window.chrome.webview
+          : window.ipc;
+        if (bus && typeof bus.postMessage === "function") {
+          bus.postMessage(JSON.stringify({ cmd: "channel_unread", channel: ch, count: count }));
         }
       } catch (_) {}
     }
@@ -1625,10 +2016,409 @@ const CHANNEL_UNREAD_WATCHER_JS: &str = r##"(function(){
   }
 })();"##;
 
-const HEADING_FONT_ROMAN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/CormorantGaramondGnosis-Variable-Roman.woff2");
-const HEADING_FONT_ITALIC_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/CormorantGaramondGnosis-Variable-Italic.woff2");
+const DEFAULT_GEMINI_WEB_URL: &str = "https://gemini.google.com/app";
+
+fn is_supported_webchat_bridge_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.contains("gemini.google.com")
+        || lower.contains("copilot.microsoft.com")
+        || lower.contains("chatgpt.com")
+        || lower.contains("claude.ai")
+}
+
+fn webchat_bridge_header_height(url: &str, custom_id: &str, has_confirm: bool) -> u32 {
+    if custom_id == "gemini_web" || is_supported_webchat_bridge_url(url) {
+        if has_confirm { 98 } else { 62 }
+    } else {
+        FB_CHAT_HEADER_HEIGHT
+    }
+}
+
+fn action_requires_user_confirmation(action_json: &str) -> Option<String> {
+    let Ok(val) = parse_json(action_json) else {
+        return None;
+    };
+    let act_type = val.get("type").and_then(JsonVal::as_str).unwrap_or("");
+    let is_submit_fill = act_type == "fill" && val.get("submit").and_then(JsonVal::as_bool) == Some(true);
+    if act_type != "click" && !is_submit_fill {
+        return None;
+    }
+    let label = val.get("label").and_then(JsonVal::as_str).unwrap_or("");
+    let selector = val.get("selector").and_then(JsonVal::as_str).unwrap_or("");
+    let combined = format!("{} {}", label, selector).to_lowercase();
+    let sensitive_keywords = [
+        "thanh toán",
+        "thanh toan",
+        "checkout",
+        "place order",
+        "đặt hàng",
+        "dat hang",
+        "mua ngay",
+        "buy now",
+        "xác nhận đơn",
+        "xac nhan don",
+        "gửi đơn",
+        "gui don",
+        "chuyển tiền",
+        "chuyen tien",
+        "chuyển khoản",
+        "chuyen khoan",
+        "payment",
+        "pay now",
+        "delete",
+        "xóa",
+        "remove account",
+        "đăng xuất",
+        "dang xuat",
+        "sign out",
+    ];
+    for kw in sensitive_keywords {
+        if combined.contains(kw) {
+            let reason = if !label.trim().is_empty() {
+                label.trim().to_string()
+            } else {
+                kw.to_string()
+            };
+            return Some(reason);
+        }
+    }
+    None
+}
+
+fn build_webchat_bridge_prompt(
+    goal: &str,
+    step: u8,
+    auto_mode: bool,
+    title: &str,
+    url: &str,
+    visible_text: &str,
+    elements_json: &str,
+) -> String {
+    let clean_goal = if goal.trim().is_empty() {
+        "Quan sát ảnh chụp màn hình + DOM của tab đang mở, tóm tắt ngắn gọn tình trạng trang và thực hiện hoặc đề xuất bước tiếp theo."
+    } else {
+        goal.trim()
+    };
+    let clipped_text: String = visible_text.chars().take(3200).collect();
+    let mut elem_lines = Vec::new();
+    if let Ok(JsonVal::Arr(arr)) = parse_json(elements_json) {
+        for item in arr.iter().take(40) {
+            let id = item.get("id").and_then(JsonVal::as_u64).unwrap_or(0);
+            let tag = item.get("tag").and_then(JsonVal::as_str).unwrap_or("");
+            let typ = item.get("type").and_then(JsonVal::as_str).unwrap_or("");
+            let label = item.get("label").and_then(JsonVal::as_str).unwrap_or("");
+            let sel = item.get("selector").and_then(JsonVal::as_str).unwrap_or("");
+            elem_lines.push(format!(
+                "- [id:{}] <{}{}> label=\"{}\" sel=\"{}\"",
+                id,
+                tag,
+                if typ.is_empty() { String::new() } else { format!(" type={}", typ) },
+                label.chars().take(60).collect::<String>(),
+                sel.chars().take(60).collect::<String>()
+            ));
+        }
+    }
+    let elements_block = if elem_lines.is_empty() {
+        "(Chưa quét được danh sách nút DOM)".to_string()
+    } else {
+        elem_lines.join("\n")
+    };
+    let mode_tag = if auto_mode {
+        format!("CHE DO AGENT TU DONG - BUOC {}/8", step.max(1))
+    } else {
+        "CHE DO TUONG TAC 1-CLICK".to_string()
+    };
+    format!(
+        "[TPbrowser Bridge | {}]\nMuc tieu: {}\nTab hien tai: {} ({})\n\nVan ban hien thi:\n{}\n\nPhan tu tuong tac (DOM):\n{}\n\nHuong dan tra loi:\n- Hay xem ca anh PNG dinh kem va DOM o tren.\n- Tra loi ngan gon bang tieng Viet.\n- Neu can thao tac tren Tab, them DUNG 1 khoi ```json o cuoi theo mau:\n```json\n{{\"reply\":\"Mo ta ngan\",\"actions\":[{{\"type\":\"click|fill|scroll|navigate|new_tab|split_view\",\"target_id\":1,\"label\":\"ten nut\",\"value\":\"chuoi\",\"submit\":false,\"direction\":\"down\",\"url\":\"https://...\"}}],\"done\":false}}\n```\n- Dat \"done\": true khi da hoan thanh muc tieu hoac khong can thao tac them.",
+        mode_tag, clean_goal, title, url, clipped_text, elements_block
+    )
+}
+
+const WEBCHAT_BRIDGE_JS: &str = r##"(function(){
+  if (window.__tpWebChatBridgeInit) return;
+  window.__tpWebChatBridgeInit = true;
+  var host = String(location.hostname || "").toLowerCase();
+  var supported = host.indexOf("gemini.google.com") !== -1
+    || host.indexOf("copilot.microsoft.com") !== -1
+    || host.indexOf("chatgpt.com") !== -1
+    || host.indexOf("claude.ai") !== -1;
+  if (!supported) return;
+
+  function postRust(payload) {
+    try {
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && typeof bus.postMessage === "function") {
+        bus.postMessage(JSON.stringify(payload));
+      }
+    } catch (_) {}
+  }
+
+  postRust({ cmd: "webchat_bridge_host_ready", host: host, url: location.href });
+
+  function isVisible(el) {
+    if (!el) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function findPromptEditor() {
+    var selectors = [
+      'rich-textarea div[contenteditable="true"]',
+      'div.ql-editor[contenteditable="true"]',
+      '[role="textbox"][contenteditable="true"]',
+      'div[contenteditable="true"]',
+      '#prompt-textarea',
+      'textarea[aria-label]',
+      'textarea'
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var list = document.querySelectorAll(selectors[i]);
+      for (var j = 0; j < list.length; j++) {
+        if (isVisible(list[j])) return list[j];
+      }
+    }
+    return null;
+  }
+
+  function findSendButton() {
+    var selectors = [
+      'button[aria-label*="Send" i]',
+      'button[aria-label*="Gửi" i]',
+      'button.send-button',
+      'button[data-testid*="send" i]',
+      'button[type="submit"]'
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var btns = document.querySelectorAll(selectors[i]);
+      for (var j = 0; j < btns.length; j++) {
+        var b = btns[j];
+        if (!isVisible(b)) continue;
+        if (b.disabled || b.getAttribute("aria-disabled") === "true") continue;
+        var lbl = ((b.getAttribute("aria-label") || "") + " " + (b.textContent || "")).toLowerCase();
+        if (lbl.indexOf("stop") !== -1 || lbl.indexOf("dừng") !== -1) continue;
+        return b;
+      }
+    }
+    return null;
+  }
+
+  function isGenerating() {
+    var stops = document.querySelectorAll('button[aria-label*="Stop" i], button[aria-label*="Dừng" i], button[data-testid*="stop" i], .stop-icon');
+    for (var i = 0; i < stops.length; i++) {
+      if (isVisible(stops[i])) return true;
+    }
+    return false;
+  }
+
+  function attachPngFile(editor, pngB64) {
+    if (!pngB64) return false;
+    try {
+      var bin = atob(pngB64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: "image/png" });
+      var file = new File([blob], "tpbrowser-tab.png", { type: "image/png" });
+      var dt = new DataTransfer();
+      dt.items.add(file);
+      editor.focus();
+      var pasteEvt = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt
+      });
+      editor.dispatchEvent(pasteEvt);
+      setTimeout(function () {
+        var hasPreview = document.querySelector('img[src^="blob:"], .image-preview, [data-testid*="attachment"]');
+        if (!hasPreview) {
+          var fInput = document.querySelector('input[type="file"]');
+          if (fInput) {
+            try {
+              fInput.files = dt.files;
+              fInput.dispatchEvent(new Event("change", { bubbles: true }));
+            } catch (_) {}
+          }
+        }
+      }, 300);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function insertPromptText(editor, text) {
+    if (!editor) return false;
+    try {
+      editor.focus();
+      if (editor.isContentEditable || editor.getAttribute("contenteditable") === "true") {
+        try {
+          document.execCommand("selectAll", false, null);
+          document.execCommand("insertText", false, text);
+        } catch (_) {}
+        if (!editor.textContent || editor.textContent.trim().length === 0) {
+          editor.textContent = text;
+        }
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      } else {
+        var proto = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+        if (proto && proto.set) proto.set.call(editor, text);
+        else editor.value = text;
+        editor.dispatchEvent(new Event("input", { bubbles: true }));
+        editor.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getModelResponses() {
+    return document.querySelectorAll(
+      'model-response, [data-message-author-role="model"], [data-message-author-role="assistant"], message-content, .model-response-text'
+    );
+  }
+
+  function parseBridgePayload(rawText) {
+    if (!rawText) return null;
+    var trimmed = String(rawText).trim();
+    var start = trimmed.indexOf("{");
+    var end = trimmed.lastIndexOf("}");
+    if (start === -1 || end <= start) return null;
+    var candidate = trimmed.slice(start, end + 1);
+    try {
+      var obj = JSON.parse(candidate);
+      if (!obj || typeof obj !== "object") return null;
+      if (!Array.isArray(obj.actions) && typeof obj.done !== "boolean") return null;
+      return {
+        reply: typeof obj.reply === "string" ? obj.reply : "",
+        actions: Array.isArray(obj.actions) ? obj.actions : [],
+        done: !!obj.done
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  var baselineCount = 0;
+  var awaitingReply = false;
+  var lastRawSig = "";
+  var stableTimer = null;
+  var lastReportedSig = "";
+
+  function scanLatestModelResponse() {
+    var nodes = getModelResponses();
+    if (!nodes || nodes.length === 0) return;
+    if (awaitingReply && nodes.length <= baselineCount) return;
+    var lastNode = nodes[nodes.length - 1];
+    var fullText = String(lastNode.textContent || "").trim();
+    if (!fullText) return;
+    var sig = nodes.length + ":" + fullText.length + ":" + fullText.slice(-120);
+    if (sig !== lastRawSig) {
+      lastRawSig = sig;
+      if (stableTimer) clearTimeout(stableTimer);
+      stableTimer = setTimeout(scanLatestModelResponse, 680);
+      return;
+    }
+    if (isGenerating()) {
+      if (stableTimer) clearTimeout(stableTimer);
+      stableTimer = setTimeout(scanLatestModelResponse, 680);
+      return;
+    }
+    if (sig === lastReportedSig) return;
+
+    var codeNodes = lastNode.querySelectorAll("pre, code");
+    var parsed = null;
+    for (var i = codeNodes.length - 1; i >= 0; i--) {
+      parsed = parseBridgePayload(codeNodes[i].textContent || "");
+      if (parsed) break;
+    }
+    if (!parsed) {
+      parsed = parseBridgePayload(fullText);
+    }
+
+    lastReportedSig = sig;
+    awaitingReply = false;
+    postRust({
+      cmd: "webchat_bridge_response",
+      streaming: false,
+      has_actions: !!(parsed && parsed.actions && parsed.actions.length > 0),
+      actions_json: parsed ? JSON.stringify(parsed.actions || []) : "[]",
+      reply: parsed && parsed.reply ? parsed.reply : fullText.slice(0, 160),
+      done: parsed ? !!parsed.done : false,
+      raw_sig: sig
+    });
+  }
+
+  var observer = null;
+  function ensureObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(function () {
+      if (stableTimer) clearTimeout(stableTimer);
+      stableTimer = setTimeout(scanLatestModelResponse, 550);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  if (document.body) ensureObserver();
+  else document.addEventListener("DOMContentLoaded", ensureObserver);
+
+  window.__tpInjectWebChatContext = function (payload) {
+    if (!payload) return;
+    var tries = 0;
+    function attempt() {
+      var editor = findPromptEditor();
+      if (!editor) {
+        tries++;
+        if (tries < 15) {
+          setTimeout(attempt, 220);
+          return;
+        }
+        postRust({ cmd: "webchat_bridge_status", state: "error", status_text: "⚠️ Chưa thấy ô nhập Gemini (hãy đăng nhập trước)" });
+        return;
+      }
+      baselineCount = getModelResponses().length;
+      lastReportedSig = "";
+      awaitingReply = true;
+      var hadImg = attachPngFile(editor, payload.png_b64 || "");
+      setTimeout(function () {
+        insertPromptText(editor, payload.prompt || "");
+        if (!payload.auto_submit) {
+          postRust({
+            cmd: "webchat_bridge_status",
+            state: "draft_ready",
+            status_text: hadImg ? "✅ Đã dán ảnh PNG + DOM vào Gemini" : "✅ Đã chèn DOM vào Gemini"
+          });
+          return;
+        }
+        var submitTries = 0;
+        function trySubmit() {
+          var btn = findSendButton();
+          if (btn) {
+            btn.click();
+            postRust({ cmd: "webchat_bridge_status", state: "waiting_reply", status_text: "⏳ Gemini đang phân tích..." });
+            return;
+          }
+          submitTries++;
+          if (submitTries < 20) setTimeout(trySubmit, 200);
+          else postRust({ cmd: "webchat_bridge_status", state: "draft_ready", status_text: "✅ Đã điền sẵn — hãy bấm Gửi trong Gemini" });
+        }
+        setTimeout(trySubmit, 250);
+      }, hadImg ? 340 : 60);
+    }
+    attempt();
+  };
+})();"##;
+
+const EB_GARAMOND_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/EBGaramond-normal-vietnamese.woff2");
+const EB_GARAMOND_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/EBGaramond-normal-latin.woff2");
+const EB_GARAMOND_ITALIC_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/EBGaramond-italic-vietnamese.woff2");
+const EB_GARAMOND_ITALIC_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/EBGaramond-italic-latin.woff2");
+const CINZEL_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Cinzel-normal-latin.woff2");
 
 const LOGO_RIBBON_LIGHT_PNG: &[u8] = include_bytes!("../assets/icons/logo_ribbon_light.png");
 const LOGO_RIBBON_DARK_PNG: &[u8] = include_bytes!("../assets/icons/logo_ribbon_dark.png");
@@ -1644,8 +2434,12 @@ const WIN_RIBBON_DARK_RGBA: &[u8] = include_bytes!("../assets/icons/win_ribbon_d
 const WIN_ARROW_LIGHT_RGBA: &[u8] = include_bytes!("../assets/icons/win_arrow_light.rgba");
 const WIN_ARROW_DARK_RGBA: &[u8] = include_bytes!("../assets/icons/win_arrow_dark.rgba");
 
+const BG_AURELIA_DARK_WEBP: &[u8] = include_bytes!("../assets/backgrounds/aurelia_dark.webp");
+const BG_AURELIA_LIGHT_WEBP: &[u8] = include_bytes!("../assets/backgrounds/aurelia_light.webp");
+
 static HEADING_FONT_CSS: OnceLock<String> = OnceLock::new();
 static BRAND_ASSETS_JS: OnceLock<String> = OnceLock::new();
+static AURELIA_BG_CSS: OnceLock<String> = OnceLock::new();
 
 fn encode_base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] =
@@ -1682,26 +2476,97 @@ fn encode_base64(input: &[u8]) -> String {
 fn heading_font_css() -> &'static str {
     HEADING_FONT_CSS
         .get_or_init(|| {
-            let roman_b64 = encode_base64(HEADING_FONT_ROMAN_WOFF2);
-            let italic_b64 = encode_base64(HEADING_FONT_ITALIC_WOFF2);
+            let eb_vn_b64 = encode_base64(EB_GARAMOND_VN_WOFF2);
+            let eb_lat_b64 = encode_base64(EB_GARAMOND_LATIN_WOFF2);
+            let eb_ivn_b64 = encode_base64(EB_GARAMOND_ITALIC_VN_WOFF2);
+            let eb_ilat_b64 = encode_base64(EB_GARAMOND_ITALIC_LATIN_WOFF2);
+            let cz_lat_b64 = encode_base64(CINZEL_LATIN_WOFF2);
             format!(
                 concat!(
                     "@font-face {{\n",
-                    "  font-family: \"Cormorant Garamond Gnosis\";\n",
+                    "  font-family: \"EB Garamond TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
-                    "  font-weight: 300 700;\n",
+                    "  font-weight: 400 700;\n",
                     "  font-style: normal;\n",
                     "  font-display: swap;\n",
+                    "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
                     "}}\n",
                     "@font-face {{\n",
-                    "  font-family: \"Cormorant Garamond Gnosis\";\n",
+                    "  font-family: \"EB Garamond TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
-                    "  font-weight: 300 700;\n",
+                    "  font-weight: 400 700;\n",
+                    "  font-style: normal;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"EB Garamond TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 400 600;\n",
                     "  font-style: italic;\n",
                     "  font-display: swap;\n",
+                    "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"EB Garamond TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 400 600;\n",
+                    "  font-style: italic;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"Cinzel TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 600 700;\n",
+                    "  font-style: normal;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
+                    "}}\n",
+                    ":root {{\n",
+                    "  --tp-font-body: \"EB Garamond TP\", \"Segoe UI Variable\", Georgia, serif;\n",
+                    "  --tp-font-display: \"Cinzel TP\", \"EB Garamond TP\", Georgia, serif;\n",
+                    "  --tp-fs-xs: 11.5px;\n",
+                    "  --tp-fs-sm: 13px;\n",
+                    "  --tp-fs-base: 14px;\n",
+                    "  --tp-fs-md: 15px;\n",
+                    "}}\n",
+                    "html[data-ui-font=\"system\"] {{\n",
+                    "  --tp-font-body: \"Segoe UI Variable\", \"Segoe UI\", sans-serif;\n",
+                    "  --tp-font-display: \"Cormorant Garamond\", Georgia, serif;\n",
+                    "}}\n",
+                    "html[data-ui-font-size=\"medium\"] {{\n",
+                    "  --tp-fs-xs: 10.5px;\n",
+                    "  --tp-fs-sm: 11.5px;\n",
+                    "  --tp-fs-base: 12px;\n",
+                    "  --tp-fs-md: 13px;\n",
+                    "}}\n",
+                    "html[data-ui-font-size=\"large\"] {{\n",
+                    "  --tp-fs-xs: 11.5px;\n",
+                    "  --tp-fs-sm: 13px;\n",
+                    "  --tp-fs-base: 14px;\n",
+                    "  --tp-fs-md: 15px;\n",
+                    "}}\n",
+                    "html[data-ui-font-size=\"xlarge\"] {{\n",
+                    "  --tp-fs-xs: 12.5px;\n",
+                    "  --tp-fs-sm: 14px;\n",
+                    "  --tp-fs-base: 15.5px;\n",
+                    "  --tp-fs-md: 16.5px;\n",
+                    "}}\n",
+                    "html[data-ui-font=\"silvermu\"], html:not([data-ui-font]) {{\n",
+                    "  --font-heading: var(--tp-font-display) !important;\n",
+                    "  --font-sans: var(--tp-font-body) !important;\n",
+                    "}}\n",
+                    "html[data-ui-font=\"silvermu\"] body, html:not([data-ui-font]) body,\n",
+                    "html[data-ui-font=\"silvermu\"] button:not(.mono), html:not([data-ui-font]) button:not(.mono),\n",
+                    "html[data-ui-font=\"silvermu\"] input:not(.mono), html:not([data-ui-font]) input:not(.mono),\n",
+                    "html[data-ui-font=\"silvermu\"] select, html:not([data-ui-font]) select,\n",
+                    "html[data-ui-font=\"silvermu\"] textarea:not(.mono), html:not([data-ui-font]) textarea:not(.mono) {{\n",
+                    "  font-family: var(--tp-font-body);\n",
+                    "  font-optical-sizing: auto;\n",
                     "}}"
                 ),
-                roman_b64, italic_b64
+                eb_vn_b64, eb_lat_b64, eb_ivn_b64, eb_ilat_b64, cz_lat_b64
             )
         })
         .as_str()
@@ -1749,6 +2614,26 @@ fn brand_assets_js() -> &'static str {
         .as_str()
 }
 
+fn aurelia_bg_css() -> &'static str {
+    AURELIA_BG_CSS
+        .get_or_init(|| {
+            let dark_b64 = encode_base64(BG_AURELIA_DARK_WEBP);
+            let light_b64 = encode_base64(BG_AURELIA_LIGHT_WEBP);
+            format!(
+                concat!(
+                    ":root, html[data-theme=\"obsidian-gold\"] {{\n",
+                    "  --tp-aurelia-bg: url(\"data:image/webp;base64,{}\");\n",
+                    "}}\n",
+                    "html[data-theme=\"carrara-light\"], html[data-theme=\"warm-paper\"], html[data-theme=\"light\"] {{\n",
+                    "  --tp-aurelia-bg: url(\"data:image/webp;base64,{}\");\n",
+                    "}}"
+                ),
+                dark_b64, light_b64
+            )
+        })
+        .as_str()
+}
+
 fn inject_ui_html(html: &str, ui_theme: &str) -> String {
     let normalized_theme = if ui_theme.eq_ignore_ascii_case("carrara-light")
         || ui_theme.eq_ignore_ascii_case("warm-paper")
@@ -1767,10 +2652,36 @@ fn inject_ui_html(html: &str, ui_theme: &str) -> String {
     } else {
         html.to_string()
     };
-    themed
-        .replace("/*__TP_FONT_FACE__*/", heading_font_css())
+    let with_font = themed.replace("/*__TP_FONT_FACE__*/", heading_font_css());
+    let with_attrs = if with_font.contains("data-theme=\"") {
+        with_font.replacen(
+            "<html ",
+            "<html data-ui-font=\"silvermu\" data-ui-font-size=\"large\" ",
+            1,
+        )
+    } else {
+        with_font
+    };
+    let with_bg = if with_attrs.contains("/*__TP_AURELIA_BG_CSS__*/") {
+        with_attrs.replace("/*__TP_AURELIA_BG_CSS__*/", aurelia_bg_css())
+    } else {
+        with_attrs
+    };
+    with_bg
         .replace("/*__TP_MOTION_JS__*/", MOTION_JS)
         .replace("/*__TP_BRAND_ASSETS_JS__*/", brand_assets_js())
+}
+
+fn inject_ui_html_with_font(html: &str, ui_theme: &str, font_preset: &str, font_size: &str) -> String {
+    let base = inject_ui_html(html, ui_theme);
+    let fp = if font_preset.trim().eq_ignore_ascii_case("system") { "system" } else { "silvermu" };
+    let fs = match font_size.trim().to_ascii_lowercase().as_str() {
+        "medium" | "md" => "medium",
+        "xlarge" | "xl" => "xlarge",
+        _ => "large",
+    };
+    base.replacen("data-ui-font=\"silvermu\"", &format!("data-ui-font=\"{}\"", fp), 1)
+        .replacen("data-ui-font-size=\"large\"", &format!("data-ui-font-size=\"{}\"", fs), 1)
 }
 
 static NEWTAB_CACHE_DARK: OnceLock<String> = OnceLock::new();
@@ -1812,14 +2723,116 @@ fn inject_ui_fonts(html: &str) -> String {
 }
 
 static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(1);
+static TTS_SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
+static LOCAL_TTS_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+static LOCAL_TTS_DAEMON: std::sync::OnceLock<std::sync::Mutex<Option<LocalTtsDaemon>>> =
+    std::sync::OnceLock::new();
+
+struct LocalTtsDaemon {
+    child: std::process::Child,
+    _stdin: Option<std::process::ChildStdin>,
+}
+
 static ADBLOCK_ENABLED: AtomicBool = AtomicBool::new(true);
 static COMPACT_MODE_ENABLED: AtomicBool = AtomicBool::new(false);
+static FB_SHEET_AUTO_WATCH: AtomicBool = AtomicBool::new(false);
 static COMPACT_SIDEBAR_WIDTH: AtomicU64 = AtomicU64::new(228);
+static COMPACT_MENU_OPEN: AtomicBool = AtomicBool::new(false);
 // 0 = Default (Prompt), 1 = Allow, 2 = Deny
 static PERMISSION_CAMERA: AtomicU8 = AtomicU8::new(0);
 static PERMISSION_MICROPHONE: AtomicU8 = AtomicU8::new(0);
 static PERMISSION_NOTIFICATIONS: AtomicU8 = AtomicU8::new(0);
 static PERMISSION_CLIPBOARD: AtomicU8 = AtomicU8::new(0);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SitePermissionRule {
+    camera: String,
+    microphone: String,
+    notifications: String,
+    clipboard: String,
+}
+
+impl Default for SitePermissionRule {
+    fn default() -> Self {
+        Self {
+            camera: "default".to_string(),
+            microphone: "default".to_string(),
+            notifications: "default".to_string(),
+            clipboard: "default".to_string(),
+        }
+    }
+}
+
+impl SitePermissionRule {
+    fn is_all_default(&self) -> bool {
+        self.camera == "default"
+            && self.microphone == "default"
+            && self.notifications == "default"
+            && self.clipboard == "default"
+    }
+
+    fn policy_for(&self, perm_type: &str) -> &str {
+        match perm_type {
+            "camera" => &self.camera,
+            "microphone" => &self.microphone,
+            "notifications" => &self.notifications,
+            "clipboard" => &self.clipboard,
+            _ => "default",
+        }
+    }
+
+    fn set_policy(&mut self, perm_type: &str, policy: &str) -> bool {
+        let norm = TpBrowserApp::normalize_permission_policy(policy).to_string();
+        match perm_type {
+            "camera" => {
+                self.camera = norm;
+                true
+            }
+            "microphone" => {
+                self.microphone = norm;
+                true
+            }
+            "notifications" => {
+                self.notifications = norm;
+                true
+            }
+            "clipboard" => {
+                self.clipboard = norm;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn from_json_val(v: &JsonVal) -> Self {
+        let pick = |k: &str| {
+            v.get(k)
+                .and_then(JsonVal::as_str)
+                .map(TpBrowserApp::normalize_permission_policy)
+                .unwrap_or("default")
+                .to_string()
+        };
+        Self {
+            camera: pick("camera"),
+            microphone: pick("microphone"),
+            notifications: pick("notifications"),
+            clipboard: pick("clipboard"),
+        }
+    }
+
+    fn to_json_val(&self) -> JsonVal {
+        JsonVal::Obj(vec![
+            ("camera".to_string(), JsonVal::Str(self.camera.clone())),
+            ("microphone".to_string(), JsonVal::Str(self.microphone.clone())),
+            ("notifications".to_string(), JsonVal::Str(self.notifications.clone())),
+            ("clipboard".to_string(), JsonVal::Str(self.clipboard.clone())),
+        ])
+    }
+}
+
+static TAB_PERMISSION_DOMAINS: OnceLock<std::sync::Mutex<HashMap<u64, String>>> = OnceLock::new();
+static SITE_PERMISSION_OVERRIDES: OnceLock<std::sync::Mutex<BTreeMap<String, SitePermissionRule>>> =
+    OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChatChannel {
@@ -1919,6 +2932,12 @@ enum TabDetachIntent {
 #[derive(Debug, Clone)]
 enum AppCmd {
     OpenCommandBar,
+    OpenFloatingUrlBar {
+        seed: Option<String>,
+        target_new_tab: bool,
+    },
+    CloseFloatingUrlBar,
+    SetSidebarMenuOpen(bool),
     ToggleTabPinned,
     ToggleTabOrientation,
     ToggleBookmarksBar,
@@ -1946,6 +2965,16 @@ enum AppCmd {
     SplitTabGroup { tab_ids: Vec<u64> },
     ScanSelectedTabs,
     CopyToClipboard(String),
+    RequestUrlContextMenu {
+        source: String,
+        x: f64,
+        y: f64,
+        has_selection: bool,
+        has_value: bool,
+    },
+    PasteAndGoClipboard {
+        target_new_tab: bool,
+    },
     ToggleAiMode,
     SetAiMode(AiDisplayMode),
     OpenChatChannel(ChatChannel),
@@ -2008,6 +3037,7 @@ enum AppCmd {
     PrevTab,
     FocusTabById(u64),
     FocusContentTab(u64),
+    FocusNewTabOmnibox(u64),
     CloseIndex(usize),
     CloseActiveTab,
     NavigateActive(String),
@@ -2029,12 +3059,54 @@ enum AppCmd {
     CreateWorkspace(String),
     RenameWorkspace { id: String, name: String },
     DeleteWorkspace(String),
+    ReopenTabInContainer { tab_id: u64, container_id: String },
+    ClearContainerData(String),
+    DeleteContainer(String),
+    SetContainerWorkspaces { container_id: String, workspace_ids: Vec<String> },
+    OpenUrlInContainers { url: String, container_ids: Vec<String> },
     OpenGlance {
         url: String,
         title: String,
     },
+    GlanceMeta {
+        url: String,
+        title: String,
+    },
+    GlanceNavigate(String),
     CloseGlance,
     GlanceOpenInTab,
+    TtsSpeak {
+        tab_id: u64,
+        req_id: u64,
+        lang: String,
+        voice: String,
+        rate: f64,
+        chunks: Vec<String>,
+    },
+    TtsControl {
+        action: String,
+        rate: f64,
+    },
+    TtsChunkFetched {
+        session_id: u64,
+        tab_id: u64,
+        req_id: u64,
+        chunk_idx: usize,
+        total: usize,
+        data_url: Option<String>,
+    },
+    TtsStreamDone {
+        session_id: u64,
+        total: usize,
+    },
+    TtsStateForward {
+        tab_id: u64,
+        req_id: u64,
+        state: String,
+        chunk_idx: usize,
+        total: usize,
+        voice: String,
+    },
     #[allow(dead_code)]
     RunEcomScan {
         scope: String,
@@ -2139,6 +3211,16 @@ enum AppCmd {
         navigation_id: u64,
         phase: NavigationPhase,
         success: bool,
+        web_error_status: Option<i32>,
+        http_status: Option<i32>,
+        url: Option<String>,
+    },
+    WakeTab(u64),
+    ErrorPageGoBack(Option<u64>),
+    ShowHttpErrorPage {
+        tab_id: u64,
+        status: i32,
+        url: String,
     },
     CheckReminders,
     GetTasks,
@@ -2157,6 +3239,52 @@ enum AppCmd {
     PasteToChat {
         channel: String,
         text: String,
+    },
+    OpenGeminiWeb,
+    SendPageToWebChat {
+        prompt: String,
+        auto_submit: bool,
+        auto_mode: bool,
+    },
+    WebChatDomPart {
+        gen: u64,
+        tab_id: u64,
+        title: String,
+        url: String,
+        visible_text: String,
+        elements_json: String,
+    },
+    WebChatDomTimeout {
+        gen: u64,
+    },
+    WebChatScreenshotPart {
+        gen: u64,
+        tab_id: u64,
+        png_b64: String,
+    },
+    WebChatBridgeHostReady {
+        url: String,
+    },
+    WebChatBridgeStatus {
+        state: String,
+        status_text: String,
+    },
+    WebChatBridgeResponse {
+        has_actions: bool,
+        actions_json: String,
+        reply: String,
+        done: bool,
+    },
+    ExecuteWebChatActions,
+    ConfirmWebChatSensitiveAction,
+    CancelWebChatSensitiveAction,
+    ToggleWebChatAutoMode {
+        enabled: Option<bool>,
+        goal: Option<String>,
+    },
+    StopWebChatAuto,
+    WebChatAutoNextStep {
+        gen: u64,
     },
     McpDispatch(McpBridgeMsg),
     ShopeeNativeResult { req_id: u64, tab_id: u64, payload: ShopeePayload },
@@ -2210,6 +3338,11 @@ enum AppCmd {
         icon: String,
         accent: String,
         container_id: String,
+        allowed_containers: Option<Vec<String>>,
+        auto_route_domains: Option<String>,
+        wallpaper: Option<String>,
+        extension_mode: Option<String>,
+        enabled_extensions: Option<Vec<String>>,
     },
     NextWorkspace,
     PrevWorkspace,
@@ -2233,6 +3366,7 @@ enum AppCmd {
     },
     OpenTitlebarPopover,
     CloseTitlebarPopover,
+    TranslateActivePage,
     TranslateReq {
         tab_id: u64,
         req_id: u64,
@@ -2244,6 +3378,21 @@ enum AppCmd {
         req_id: u64,
         translations: Vec<String>,
     },
+    AiPasteClipboardImage,
+    AiOcrImage {
+        req_id: u64,
+        image_data_url: String,
+    },
+    AiOcrResult {
+        req_id: u64,
+        ok: bool,
+        payload: String,
+    },
+    TranslateWebImage {
+        image_url: String,
+        data_url: String,
+    },
+    AiReceiveExternalImage(String),
     SaveDomainBoost {
         domain: String,
         css: String,
@@ -2351,6 +3500,383 @@ enum AppCmd {
     NudgeAutofillForms,
     ToggleGlanceProfile,
     CopyActiveHost,
+    SaveMediaAs {
+        kind: String,
+        url: String,
+        page_url: String,
+        data_url: Option<String>,
+        suggested_name: String,
+        format: String,
+        orig_ext: String,
+    },
+    MediaSaveProgress {
+        uri: String,
+        dest_path: String,
+        message: String,
+    },
+    MediaSaveFinished {
+        uri: String,
+        ok: bool,
+        dest_path: String,
+        message: String,
+        needs_tool: Option<String>,
+        tab_id: u64,
+    },
+    PickMediaToolPath {
+        tool: String,
+    },
+    InstallPortableMediaTool {
+        tool: String,
+    },
+    MediaToolInstallFinished {
+        tool: String,
+        ok: bool,
+        path: Option<String>,
+        message: String,
+    },
+    DismissDownload {
+        uri: String,
+        path: String,
+    },
+    ClearDownloads,
+    OpenDownloadsDrawer,
+    CloseDownloadsDrawer,
+    ToggleDownloadsDrawer,
+    OpenLibraryTab(String),
+    ToggleLibraryTab(String),
+    DeleteHistoryItem(String),
+    ClearHistoryScope(String),
+    RetryDownload {
+        uri: String,
+        path: String,
+        page_url: String,
+    },
+    DeleteDownloadedFile {
+        uri: String,
+        path: String,
+    },
+    CopyDownloadSource {
+        text: String,
+    },
+    ToggleLittleZen,
+    CloseLittleZen,
+    LittleZenDrag,
+    LittleZenNavigate(String),
+    LittleZenHome,
+    LittleZenNavAction(String),
+    LittleZenTogglePin,
+    LittleZenMeta {
+        url: String,
+        title: String,
+    },
+    LittleZenOpenInMain {
+        url: Option<String>,
+        ai_prompt: Option<String>,
+    },
+    LittleZenAskAi(String),
+    LittleZenAiResult {
+        ok: bool,
+        reply: String,
+    },
+    PickWallpaper {
+        scope: String,
+        target_id: String,
+    },
+    WallpaperPicked {
+        scope: String,
+        target_id: String,
+        ok: bool,
+        filename: String,
+        message: String,
+    },
+    ExportProfileBackup,
+    ImportProfileBackup,
+    ImportProfileBackupData {
+        raw_json: String,
+        filename: String,
+    },
+    ProfileBackupStatus {
+        ok: bool,
+        message: String,
+    },
+    SetMultiSplit {
+        mode: ContentViewMode,
+        tab_ids: Vec<u64>,
+    },
+    AddTabToSplit(u64),
+    RotateSplitPanes,
+    OpenFbSheetModal,
+    CloseFbSheetModal,
+    SaveFbSheetConfig {
+        sheet_url: String,
+        apps_script_url: String,
+        privacy: String,
+        auto_watch: Option<bool>,
+    },
+    SetFbSheetAutoWatch(bool),
+    FbSheetAutoWatchTick,
+    FbSheetAutoWatchFetched {
+        ok: bool,
+        payload_json: String,
+        error: String,
+    },
+    FetchFbSheet {
+        sheet_url: String,
+    },
+    FbSheetFetched {
+        ok: bool,
+        payload_json: String,
+        error: String,
+    },
+    TestFbAppsScript {
+        apps_script_url: String,
+    },
+    FbAppsScriptTested {
+        ok: bool,
+        message: String,
+    },
+    CopyFbAppsScriptTemplate,
+    RunFbSheetPost {
+        run_id: String,
+        row_json: String,
+        privacy: String,
+        sheet_url: String,
+        apps_script_url: String,
+    },
+    DispatchFbPostToTab {
+        run_id: String,
+        tab_id: u64,
+        needs_nav: bool,
+        payload_json: String,
+        media_paths: Vec<String>,
+        temp_paths: Vec<PathBuf>,
+        sheet_id: String,
+        gid: String,
+        row_index: usize,
+        stt: String,
+        content_sig: String,
+        apps_script_url: String,
+        status_target: String,
+        auto_triggered: bool,
+    },
+    FbSheetInsertTextCdp {
+        run_id: String,
+        text: String,
+    },
+    FbSheetTextInserted {
+        tab_id: u64,
+        run_id: String,
+        ok: bool,
+        error: String,
+    },
+    FbSheetAttachMediaCdp {
+        run_id: String,
+        selector: String,
+    },
+    FbSheetMediaAttached {
+        tab_id: u64,
+        run_id: String,
+        ok: bool,
+        error: String,
+    },
+    FbSheetClickCdp {
+        run_id: String,
+        selector: String,
+    },
+    FbSheetClickedCdp {
+        tab_id: u64,
+        run_id: String,
+        ok: bool,
+        error: String,
+    },
+    FbSheetPostProgress {
+        run_id: String,
+        step: u8,
+        total: u8,
+        label: String,
+    },
+    FbSheetDispatchTimeout {
+        run_id: String,
+    },
+    FbSheetReopenHome {
+        run_id: String,
+    },
+    FbSheetPostPrepareFailed {
+        run_id: String,
+        error: String,
+    },
+    FbSheetPostDomFinished {
+        run_id: String,
+        ok: bool,
+        status_label: String,
+        error: String,
+    },
+    FbSheetWritebackFinished {
+        run_id: String,
+        row_key: String,
+        content_sig: String,
+        status_label: String,
+        sheet_updated: bool,
+        message: String,
+        auto_triggered: bool,
+    },
+    ImportBookmarksHtml,
+    ImportBookmarksHtmlData {
+        raw_html: String,
+        filename: String,
+    },
+    ExportBookmarksHtml,
+    BookmarksTransferStatus {
+        ok: bool,
+        message: String,
+    },
+    SaveContainerNetwork {
+        container_id: String,
+        proxy_url: String,
+        user_agent: String,
+    },
+    ToggleForceDarkGlass,
+    ToggleForceDarkDomain(String),
+    SaveSitePermission {
+        domain: String,
+        perm_type: String,
+        policy: String,
+    },
+    DeleteSitePermission(String),
+    CreateTabFolder {
+        name: String,
+        color: String,
+        icon: String,
+    },
+    UpdateTabFolderStyle {
+        folder_id: u64,
+        color: String,
+        icon: String,
+    },
+    NewTabInFolder(u64),
+    SleepFolderTabs(u64),
+    SplitScreenFolderTabs(u64),
+    CloseTabFolder(u64),
+    StartSplitResize,
+    SetSplitRatio(f32),
+    FinishSplitResize,
+    InspectCookies,
+    ClearDomainCookies(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ContainerNetworkProfile {
+    proxy_url: String,
+    user_agent: String,
+}
+
+fn sanitize_container_user_agent(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(512)
+        .collect();
+    cleaned.trim().to_string()
+}
+
+fn parse_wry_proxy_config(raw: &str) -> Result<(String, Option<ProxyConfig>), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok((String::new(), None));
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("URL Proxy không được chứa khoảng trắng hoặc ký tự điều khiển.".to_string());
+    }
+    if trimmed.contains('@') {
+        return Err("WebView2 dùng dạng http://host:port hoặc socks5://host:port (không nhúng user:pass@ vào URL).".to_string());
+    }
+    let (scheme, rest) = if let Some(r) = trimmed.strip_prefix("http://") {
+        ("http", r)
+    } else if let Some(r) = trimmed.strip_prefix("https://") {
+        ("http", r)
+    } else if let Some(r) = trimmed.strip_prefix("socks5://") {
+        ("socks5", r)
+    } else if let Some(r) = trimmed.strip_prefix("socks://") {
+        ("socks5", r)
+    } else if trimmed.contains("://") {
+        return Err("Chỉ hỗ trợ giao thức http:// hoặc socks5://.".to_string());
+    } else {
+        ("http", trimmed)
+    };
+    let host_port = rest.trim_end_matches('/');
+    if host_port.contains('/') || host_port.contains('?') || host_port.contains('#') {
+        return Err("Proxy chỉ gồm host:port (ví dụ 127.0.0.1:8080).".to_string());
+    }
+    let (host, port_str) = host_port
+        .rsplit_once(':')
+        .ok_or_else(|| "Thiếu cổng Proxy (ví dụ http://127.0.0.1:8080).".to_string())?;
+    let host_clean = host.trim();
+    if host_clean.is_empty() {
+        return Err("Thiếu địa chỉ host Proxy.".to_string());
+    }
+    let port_num: u16 = port_str
+        .trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|p| *p >= 1)
+        .ok_or_else(|| "Cổng Proxy phải là số từ 1 đến 65535.".to_string())?;
+    let canonical = format!("{}://{}:{}", scheme, host_clean, port_num);
+    let ep = ProxyEndpoint {
+        host: host_clean.to_string(),
+        port: port_num.to_string(),
+    };
+    let cfg = if scheme == "socks5" {
+        ProxyConfig::Socks5(ep)
+    } else {
+        ProxyConfig::Http(ep)
+    };
+    Ok((canonical, Some(cfg)))
+}
+
+fn normalize_container_network_map(val: &JsonVal) -> BTreeMap<String, ContainerNetworkProfile> {
+    let mut out = BTreeMap::new();
+    let Some(entries) = (match val {
+        JsonVal::Obj(pairs) => Some(pairs),
+        _ => None,
+    }) else {
+        return out;
+    };
+    for (raw_cid, item) in entries {
+        let cid = TpBrowserApp::normalize_container_id(raw_cid);
+        if cid.starts_with("private_") {
+            continue;
+        }
+        let raw_proxy = item.get("proxy_url").and_then(JsonVal::as_str).unwrap_or("");
+        let proxy_url = parse_wry_proxy_config(raw_proxy)
+            .map(|(canon, _)| canon)
+            .unwrap_or_default();
+        let user_agent = sanitize_container_user_agent(
+            item.get("user_agent").and_then(JsonVal::as_str).unwrap_or(""),
+        );
+        if !proxy_url.is_empty() || !user_agent.is_empty() {
+            out.insert(cid, ContainerNetworkProfile { proxy_url, user_agent });
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug)]
+struct FbSheetActiveRun {
+    run_id: String,
+    tab_id: u64,
+    payload_json: String,
+    reopened_home: bool,
+    media_paths: Vec<String>,
+    temp_media_files: Vec<PathBuf>,
+    sheet_id: String,
+    gid: String,
+    row_index: usize,
+    stt: String,
+    content_sig: String,
+    apps_script_url: String,
+    status_target: String,
+    auto_triggered: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -2464,9 +3990,140 @@ struct Workspace {
     icon: String,
     accent: String,
     container_id: String,
+    allowed_containers: Vec<String>,
+    auto_route_domains: String,
+    wallpaper: String,
+    extension_mode: String,
+    enabled_extensions: Vec<String>,
 }
 
 impl Workspace {
+    fn normalize_extension_mode(mode: &str) -> String {
+        if mode.trim().eq_ignore_ascii_case("custom") {
+            "custom".to_string()
+        } else {
+            "shared".to_string()
+        }
+    }
+
+    fn normalize_allowed_containers(primary: &str, raw: Vec<String>) -> Vec<String> {
+        let p = TpBrowserApp::normalize_container_id(primary);
+        let mut out = Vec::new();
+        for item in raw {
+            let norm = TpBrowserApp::normalize_container_id(&item);
+            if !norm.starts_with("private_") && !out.iter().any(|c| c == &norm) {
+                out.push(norm);
+            }
+        }
+        if !p.starts_with("private_") && !out.iter().any(|c| c == &p) {
+            out.insert(0, p);
+        }
+        if out.is_empty() {
+            out.push("default".to_string());
+        }
+        out
+    }
+
+    fn normalize_enabled_extensions(raw: Vec<String>) -> Vec<String> {
+        let mut out = Vec::new();
+        for item in raw {
+            let trimmed = item.trim().to_string();
+            if !trimmed.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&trimmed)) {
+                out.push(trimmed);
+            }
+        }
+        out
+    }
+
+    fn from_json_val(item: &JsonVal) -> Option<Self> {
+        let id = item.get("id")?.as_str()?.to_string();
+        let name = item.get("name")?.as_str()?.to_string();
+        let icon = item.get("icon").and_then(JsonVal::as_str).unwrap_or("✦").to_string();
+        let accent = item.get("accent").and_then(JsonVal::as_str).unwrap_or("").to_string();
+        let container_id = TpBrowserApp::normalize_container_id(
+            item.get("container_id").and_then(JsonVal::as_str).unwrap_or("default"),
+        );
+        let raw_allowed = item
+            .get("allowed_containers")
+            .and_then(JsonVal::as_arr)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(JsonVal::as_str)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let allowed_containers = Self::normalize_allowed_containers(&container_id, raw_allowed);
+        let auto_route_domains = normalize_auto_route_domains(
+            item.get("auto_route_domains").and_then(JsonVal::as_str).unwrap_or(""),
+        );
+        let wallpaper = normalize_wallpaper_spec(
+            item.get("wallpaper").and_then(JsonVal::as_str).unwrap_or(""),
+        );
+        let extension_mode = Self::normalize_extension_mode(
+            item.get("extension_mode").and_then(JsonVal::as_str).unwrap_or("shared"),
+        );
+        let enabled_extensions = item
+            .get("enabled_extensions")
+            .and_then(JsonVal::as_arr)
+            .map(|arr| {
+                Self::normalize_enabled_extensions(
+                    arr.iter()
+                        .filter_map(JsonVal::as_str)
+                        .map(ToString::to_string)
+                        .collect(),
+                )
+            })
+            .unwrap_or_default();
+        Some(Self {
+            id,
+            name,
+            icon,
+            accent,
+            container_id,
+            allowed_containers,
+            auto_route_domains,
+            wallpaper,
+            extension_mode,
+            enabled_extensions,
+        })
+    }
+
+    fn to_json_val(&self, tab_count: Option<usize>) -> JsonVal {
+        let mut fields = vec![
+            ("id", JsonVal::Str(self.id.clone())),
+            ("name", JsonVal::Str(self.name.clone())),
+            ("icon", JsonVal::Str(self.icon.clone())),
+            ("accent", JsonVal::Str(self.accent.clone())),
+            ("container_id", JsonVal::Str(self.container_id.clone())),
+            (
+                "allowed_containers",
+                JsonVal::Arr(
+                    self.allowed_containers
+                        .iter()
+                        .map(|c| JsonVal::Str(c.clone()))
+                        .collect(),
+                ),
+            ),
+            ("auto_route_domains", JsonVal::Str(self.auto_route_domains.clone())),
+            ("wallpaper", JsonVal::Str(self.wallpaper.clone())),
+            ("extension_mode", JsonVal::Str(self.extension_mode.clone())),
+            (
+                "enabled_extensions",
+                JsonVal::Arr(
+                    self.enabled_extensions
+                        .iter()
+                        .map(|e| JsonVal::Str(e.clone()))
+                        .collect(),
+                ),
+            ),
+        ];
+        if let Some(cnt) = tab_count {
+            fields.push(("tab_count", JsonVal::Num(cnt as f64)));
+        }
+        JsonVal::obj(fields)
+    }
+
     fn default_workspace() -> Self {
         Self {
             id: DEFAULT_WORKSPACE_ID.to_string(),
@@ -2474,6 +4131,11 @@ impl Workspace {
             icon: "✦".to_string(),
             accent: String::new(),
             container_id: "default".to_string(),
+            allowed_containers: vec!["default".to_string()],
+            auto_route_domains: String::new(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
         }
     }
 
@@ -2485,6 +4147,146 @@ impl Workspace {
             && valid_workspace_icon(&self.icon)
             && valid_workspace_accent(&self.accent)
             && valid_workspace_container_id(&self.container_id)
+            && self.allowed_containers.iter().all(|c| valid_workspace_container_id(c))
+    }
+}
+
+fn wallpaper_preset_css(spec: &str) -> Option<&'static str> {
+    match spec.trim() {
+        "preset:gold-silk" => Some("radial-gradient(circle at 18% 18%, rgba(226,190,104,0.28) 0%, transparent 48%), radial-gradient(circle at 84% 78%, rgba(181,135,46,0.26) 0%, transparent 52%), linear-gradient(135deg, #0D0E13 0%, #1C170F 55%, #0B0C10 100%)"),
+        "preset:midnight-indigo" => Some("radial-gradient(circle at 22% 20%, rgba(96,165,250,0.24) 0%, transparent 50%), radial-gradient(circle at 82% 82%, rgba(226,190,104,0.16) 0%, transparent 48%), linear-gradient(135deg, #080C17 0%, #101A33 55%, #070A12 100%)"),
+        "preset:warm-carrara" => Some("radial-gradient(circle at 80% 15%, rgba(212,175,55,0.20) 0%, transparent 45%), radial-gradient(circle at 18% 85%, rgba(201,155,59,0.16) 0%, transparent 46%), linear-gradient(135deg, #FAF6EE 0%, #F1E7D5 55%, #FAF6EE 100%)"),
+        "preset:emerald-jade" => Some("radial-gradient(circle at 16% 24%, rgba(52,211,153,0.22) 0%, transparent 48%), radial-gradient(circle at 85% 80%, rgba(226,190,104,0.16) 0%, transparent 50%), linear-gradient(135deg, #071310 0%, #0E231D 55%, #070E0C 100%)"),
+        "preset:crimson-ember" => Some("radial-gradient(circle at 76% 22%, rgba(248,113,113,0.22) 0%, transparent 48%), radial-gradient(circle at 20% 82%, rgba(226,190,104,0.20) 0%, transparent 48%), linear-gradient(135deg, #160B0D 0%, #2B1316 52%, #11090B 100%)"),
+        "preset:obsidian-slate" => Some("radial-gradient(circle at 24% 16%, rgba(148,163,184,0.18) 0%, transparent 50%), linear-gradient(160deg, #14171F 0%, #1E2430 52%, #0F1218 100%)"),
+        "preset:bronze-velvet" => Some("radial-gradient(circle at 20% 18%, rgba(212,175,55,0.22) 0%, transparent 50%), linear-gradient(160deg, #1B150E 0%, #292015 55%, #120E09 100%)"),
+        _ => None,
+    }
+}
+
+fn is_safe_stored_image_filename(trimmed: &str) -> bool {
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+    {
+        return false;
+    }
+    if trimmed.len() <= 128
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+    {
+        let lower = trimmed.to_ascii_lowercase();
+        return lower.ends_with(".png")
+            || lower.ends_with(".jpg")
+            || lower.ends_with(".jpeg")
+            || lower.ends_with(".webp")
+            || lower.ends_with(".avif")
+            || lower.ends_with(".gif");
+    }
+    false
+}
+
+fn normalize_wallpaper_spec(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if wallpaper_preset_css(trimmed).is_some() {
+        return trimmed.to_string();
+    }
+    if is_safe_stored_image_filename(trimmed) {
+        return trimmed.to_string();
+    }
+    String::new()
+}
+
+fn normalize_custom_logo_spec(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if is_safe_stored_image_filename(trimmed) {
+        trimmed.to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn normalize_sidebar_wallpaper_spec(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(hex) = trimmed.strip_prefix("color:") {
+        let h = hex.trim();
+        if h.len() == 7 && h.starts_with('#') && h[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+            return format!("color:{}", h.to_ascii_uppercase());
+        }
+        return String::new();
+    }
+    normalize_wallpaper_spec(trimmed)
+}
+
+fn normalize_auto_route_domains(raw: &str) -> String {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for part in raw.split([',', ';', '\n', '\r']) {
+        let mut d = part.trim().to_ascii_lowercase();
+        if let Some(rest) = d.strip_prefix("https://") {
+            d = rest.to_string();
+        } else if let Some(rest) = d.strip_prefix("http://") {
+            d = rest.to_string();
+        }
+        let wild = d.starts_with("*.");
+        let core = d.strip_prefix("*.").unwrap_or(&d);
+        let core = core.split(['/', '?', '#']).next().unwrap_or("").trim();
+        let core = core.split(':').next().unwrap_or("").trim();
+        let core = core.strip_prefix("www.").unwrap_or(core);
+        if core.is_empty() || core.len() > 128 || core.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            continue;
+        }
+        if !core.contains('.') && core != "localhost" {
+            continue;
+        }
+        if !core.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+            continue;
+        }
+        let normalized = if wild { format!("*.{}", core) } else { core.to_string() };
+        if seen.insert(normalized.clone()) {
+            out.push(normalized);
+            if out.len() >= 32 {
+                break;
+            }
+        }
+    }
+    out.join(", ")
+}
+
+fn extract_url_host(raw_url: &str) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let after = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let host_port = after.split(['/', '?', '#']).next()?;
+    let host = host_port.split(':').next()?.trim().to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host).to_string();
+    if host.is_empty() { None } else { Some(host) }
+}
+
+fn match_domain_rule(host: &str, pattern: &str) -> Option<usize> {
+    let h = host.trim().to_ascii_lowercase();
+    let p = pattern.trim().to_ascii_lowercase();
+    if h.is_empty() || p.is_empty() {
+        return None;
+    }
+    let clean_p = p.strip_prefix("*.").unwrap_or(&p);
+    let clean_p = clean_p.strip_prefix("www.").unwrap_or(clean_p);
+    if clean_p.is_empty() {
+        return None;
+    }
+    if h == clean_p {
+        Some(clean_p.len() + 1000)
+    } else if h.ends_with(&format!(".{}", clean_p)) {
+        Some(clean_p.len())
+    } else {
+        None
     }
 }
 
@@ -2571,6 +4373,30 @@ struct TabFolder {
     name: String,
     workspace_id: String,
     collapsed: bool,
+    color: String,
+    icon: String,
+    allow_empty: bool,
+}
+
+impl TabFolder {
+    fn normalize_color(raw: &str) -> String {
+        let s = raw.trim();
+        if s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+            s.to_ascii_lowercase()
+        } else {
+            "#d4af37".to_string()
+        }
+    }
+
+    fn normalize_icon(raw: &str) -> String {
+        let cleaned: String = raw.trim().chars().filter(|c| !c.is_control()).take(6).collect();
+        let trimmed = cleaned.trim();
+        if trimmed.is_empty() {
+            "📁".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
 }
 
 struct BrowserTab {
@@ -2593,6 +4419,7 @@ struct BrowserTab {
     pinned_origin_url: Option<String>,
     tab_group_id: Option<u64>,
     is_loaded: bool,
+    showing_error_page: bool,
     last_active_at: Instant,
     audible: bool,
     muted: bool,
@@ -2624,6 +4451,12 @@ struct DownloadEntry {
     uri: String,
     path: String,
     status: String,
+    timestamp: u64,
+    size_bytes: u64,
+    category: String,
+    error_msg: String,
+    page_url: String,
+    private_tab: bool,
 }
 
 trait OptionalWebViewExt {
@@ -2642,16 +4475,34 @@ impl OptionalWebViewExt for Option<WebView> {
     fn set_memory_usage_level(&self, level: MemoryUsageLevel) -> wry::Result<()> { self.as_ref().map_or(Ok(()), |shell| shell.set_memory_usage_level(level)) }
 }
 
+#[derive(Clone, Debug)]
+struct PendingWebChatCapture {
+    gen: u64,
+    tab_id: u64,
+    prompt: String,
+    auto_submit: bool,
+    title: String,
+    url: String,
+    visible_text: String,
+    elements_json: String,
+    dom_done: bool,
+    png_b64: String,
+    png_done: bool,
+}
+
 struct TpBrowserApp {
     window: Window,
     proxy: WindowProxy,
     web_context: WebContext,
+    proxy_web_contexts: HashMap<String, WebContext>,
+    container_network_profiles: BTreeMap<String, ContainerNetworkProfile>,
     exe_dir: PathBuf,
     titlebar_shell: WebView,
     tab_shell: WebView,
     sidebar_resizer_shell: Option<WebView>,
     chat_header_shell: Option<WebView>,
     dock_resizer_shell: Option<WebView>,
+    split_resizer_shell: Option<WebView>,
     settings_shell: Option<WebView>,
     ai_shell: Option<WebView>,
     fb_shell: Option<WebView>,
@@ -2660,11 +4511,26 @@ struct TpBrowserApp {
     custom_popup_id: String,
     custom_popup_title: String,
     custom_popup_url: String,
+    webchat_auto_mode: bool,
+    webchat_auto_goal: String,
+    webchat_auto_step: u8,
+    webchat_busy: bool,
+    webchat_status_text: String,
+    webchat_pending_actions_json: String,
+    webchat_pending_reply: String,
+    webchat_pending_done: bool,
+    webchat_action_queue: VecDeque<String>,
+    webchat_confirm_action_json: Option<String>,
+    webchat_confirm_reason: String,
+    webchat_generation: u64,
+    pending_webchat_capture: Option<PendingWebChatCapture>,
     glance_backdrop_shell: Option<WebView>,
     glance_header_shell: Option<WebView>,
+    glance_rail_shell: Option<WebView>,
     glance_body_shells: HashMap<String, WebView>,
     glance_profile: String,
     glance_open: bool,
+    glance_loading: bool,
     glance_url: String,
     glance_title: String,
     chat_channel: ChatChannel,
@@ -2686,7 +4552,11 @@ struct TpBrowserApp {
     // staging transaction is unresolved. Successful transfer commits hydration.
     optional_shells_enabled: bool,
     command_bar_open: bool,
+    floating_urlbar_open: bool,
+    sidebar_menu_open: bool,
     mru_hud_open: bool,
+    downloads_drawer_open: bool,
+    downloads_drawer_tab: String,
     titlebar_popover_open: bool,
     pinned_extensions: Vec<String>,
     loaded_extensions: Vec<LoadedExtensionMeta>,
@@ -2710,6 +4580,8 @@ struct TpBrowserApp {
     glance_external_from_pinned: bool,
     default_search_engine: String,
     auto_pip_on_switch: bool,
+    auto_route_enabled: bool,
+    little_zen_enabled: bool,
     compact_mode: bool,
     compact_sidebar_hover: bool,
     settings_section: String,
@@ -2729,6 +4601,7 @@ struct TpBrowserApp {
     history_json: String,
     view_mode: ContentViewMode,
     split_paired_tab_id: Option<u64>,
+    split_extra_tab_ids: Vec<u64>,
     selected_tab_ids: HashSet<u64>,
     tab_selection_anchor_id: Option<u64>,
     next_tab_group_id: u64,
@@ -2741,6 +4614,12 @@ struct TpBrowserApp {
     profile_counter: u32,
     // Config fields (persisted in config.json)
     floating_omnibox: bool,
+    urlbar_behavior: String,
+    urlbar_replace_newtab: bool,
+    urlbar_show_domain_only: bool,
+    urlbar_show_copy_btn: bool,
+    urlbar_show_zoom_badge: bool,
+    urlbar_wait_to_clear_sec: u32,
     compact_titlebar: bool,
     show_bookmarks_bar: bool,
     sidebar_width: u32,
@@ -2752,6 +4631,7 @@ struct TpBrowserApp {
     permission_microphone: String,
     permission_notifications: String,
     permission_clipboard: String,
+    site_permissions: BTreeMap<String, SitePermissionRule>,
     ai_provider: String,
     ai_api_key: String,
     ai_model: String,
@@ -2760,10 +4640,33 @@ struct TpBrowserApp {
     auto_minimize_on_task: bool,
     google_user: String,
     ui_theme: String,
+    ui_font_preset: String,
+    ui_font_size: String,
     logo_style: String,
+    custom_logo: String,
+    wallpaper_dark: String,
+    wallpaper_light: String,
+    wallpaper_opacity: u8,
+    wallpaper_blur: u8,
+    sidebar_wallpaper: String,
+    sidebar_wallpaper_opacity: u8,
+    sidebar_wallpaper_blur: u8,
+    force_dark_glass: bool,
+    force_dark_glass_opacity: u8,
+    force_dark_glass_blur: u8,
+    force_dark_glass_excluded_domains: String,
+    wallpaper_backdrop_shell: Option<WebView>,
+    last_wallpaper_backdrop_sig: RefCell<String>,
+    wallpaper_cache: RefCell<HashMap<String, String>>,
     startup_mode: String,
     background_mode: bool,
     startup_boost: bool,
+    media_jpg_quality: u8,
+    media_last_save_dir: String,
+    media_ffmpeg_path: String,
+    media_ytdlp_path: String,
+    media_tool_busy: bool,
+    media_tool_status_text: String,
     custom_shortcuts: BTreeMap<String, String>,
     #[cfg(target_os = "windows")]
     hicon_big: isize,
@@ -2773,13 +4676,29 @@ struct TpBrowserApp {
     boosts_json: String,
     skills_json: String,
     tasks_json: String,
+    tts_voice: String,
     ai_worker_tab_id: Option<u64>,
     warm_newtab: Option<WarmStandbyTab>,
     warm_newtab_pending: bool,
     bookmarks_rev: u64,
     history_rev: u64,
+    skills_rev: u64,
     last_tb_bookmarks_rev: Cell<u64>,
+    last_sb_bookmarks_rev: Cell<u64>,
     last_tb_history_rev: Cell<u64>,
+    last_sb_history_rev: Cell<u64>,
+    last_sb_skills_rev: Cell<u64>,
+    pending_open_fb_sheet_in_cowork: bool,
+    fb_sheet_restore_ai_mode: Option<AiDisplayMode>,
+    fb_sheet_return_tab_id: Option<u64>,
+    fb_sheet_auto_watch: bool,
+    fb_sheet_last_auto_key: Option<(String, String, bool)>,
+    fb_sheet_url: String,
+    fb_apps_script_url: String,
+    fb_sheet_privacy: String,
+    fb_sheet_history_json: String,
+    fb_sheet_pending_dispatch: Option<(u64, String)>,
+    fb_sheet_active_run: Option<FbSheetActiveRun>,
     last_resizer_theme: RefCell<String>,
     session_dirty_since: Cell<Option<Instant>>,
     context_menu_prefs_json: String,
@@ -2813,6 +4732,7 @@ struct TpBrowserApp {
     shopee_discovery_json: String,
     tab_folders: Vec<TabFolder>,
     tab_unload_minutes: u32,
+    tab_archive_hours: u32,
     tab_unload_whitelist: String,
     pancake_api_key: String,
     pancake_connected: bool,
@@ -2834,6 +4754,11 @@ struct TpBrowserApp {
 const WM_TRAYICON: u32 = 0x8000 + 101;
 #[cfg(target_os = "windows")]
 const TRAY_ID: u32 = 1001;
+#[cfg(target_os = "windows")]
+const WM_HOTKEY: u32 = 0x0312;
+#[cfg(target_os = "windows")]
+const LITTLE_ZEN_HOTKEY_ID: i32 = 2001;
+static LITTLE_ZEN_HOTKEY_MODE: AtomicU8 = AtomicU8::new(0);
 
 #[cfg(target_os = "windows")]
 static TRAY_PROXY: OnceLock<WindowProxy> = OnceLock::new();
@@ -2847,6 +4772,12 @@ unsafe extern "system" fn tray_subclass_proc(
     _uid: usize,
     _ref_data: usize,
 ) -> isize {
+    if msg == WM_HOTKEY && wparam == LITTLE_ZEN_HOTKEY_ID as usize {
+        if let Some(proxy) = TRAY_PROXY.get() {
+            proxy.send_event(AppCmd::ToggleLittleZen);
+        }
+        return 0;
+    }
     if msg == WM_TRAYICON {
         let mouse_msg = (lparam & 0xFFFF) as u32;
         if mouse_msg == 0x0202 || mouse_msg == 0x0203 {
@@ -2861,8 +4792,10 @@ unsafe extern "system" fn tray_subclass_proc(
             SetForegroundWindow(hwnd);
             let hmenu = CreatePopupMenu();
             let open_txt: Vec<u16> = "⚡ Mở TPbrowser\0".encode_utf16().collect();
+            let lz_txt: Vec<u16> = "✨ Little Zen — Tra nhanh (Ctrl+Alt+Space)\0".encode_utf16().collect();
             let quit_txt: Vec<u16> = "🚪 Thoát hoàn toàn\0".encode_utf16().collect();
             AppendMenuW(hmenu, 0, 1, open_txt.as_ptr());
+            AppendMenuW(hmenu, 0, 3, lz_txt.as_ptr());
             AppendMenuW(hmenu, 0x00000800, 0, std::ptr::null()); // MF_SEPARATOR
             AppendMenuW(hmenu, 0, 2, quit_txt.as_ptr());
             let cmd = TrackPopupMenu(hmenu, 0x0100 | 0x0080, pt.x, pt.y, 0, hwnd, std::ptr::null());
@@ -2870,6 +4803,10 @@ unsafe extern "system" fn tray_subclass_proc(
             if cmd == 1 {
                 if let Some(proxy) = TRAY_PROXY.get() {
                     let _ = proxy.send_event(AppCmd::WakeAndShowWindow);
+                }
+            } else if cmd == 3 {
+                if let Some(proxy) = TRAY_PROXY.get() {
+                    let _ = proxy.send_event(AppCmd::ToggleLittleZen);
                 }
             } else if cmd == 2 {
                 if let Some(proxy) = TRAY_PROXY.get() {
@@ -2933,6 +4870,9 @@ fn install_navigation_correlation(webview: &WebView, tab_id: u64, proxy: WindowP
                     navigation_id,
                     phase: NavigationPhase::Starting,
                     success: true,
+                    web_error_status: None,
+                    http_status: None,
+                    url: None,
                 });
             }
         }
@@ -2948,24 +4888,60 @@ fn install_navigation_correlation(webview: &WebView, tab_id: u64, proxy: WindowP
                     navigation_id,
                     phase: NavigationPhase::ContentLoading,
                     success: true,
+                    web_error_status: None,
+                    http_status: None,
+                    url: None,
                 });
             }
         }
         Ok(())
     }));
     let completed_proxy = proxy;
-    let completed = NavigationCompletedEventHandler::create(Box::new(move |_sender, args| {
+    let completed = NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
         if let Some(args) = args {
             let mut navigation_id = 0;
             let mut success = Default::default();
             if unsafe { args.NavigationId(&mut navigation_id) }.is_ok()
                 && unsafe { args.IsSuccess(&mut success) }.is_ok()
             {
+                let is_ok = success.as_bool();
+                let web_error_status = if !is_ok {
+                    let mut status = Default::default();
+                    if unsafe { args.WebErrorStatus(&mut status) }.is_ok() {
+                        Some(status.0)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                let http_status = args
+                    .cast::<ICoreWebView2NavigationCompletedEventArgs2>()
+                    .ok()
+                    .and_then(|args2| {
+                        let mut code = 0i32;
+                        unsafe { args2.HttpStatusCode(&mut code) }
+                            .ok()
+                            .filter(|_| code > 0)
+                            .map(|_| code)
+                    });
+                let source_url = sender.as_ref().and_then(|wv| {
+                    let mut uri = PWSTR::null();
+                    if unsafe { wv.Source(&mut uri) }.is_ok() {
+                        let s = take_pwstr(uri);
+                        if s.is_empty() { None } else { Some(s) }
+                    } else {
+                        None
+                    }
+                });
                 let _ = completed_proxy.send_event(AppCmd::NavigationEvent {
                     tab_id,
                     navigation_id,
                     phase: NavigationPhase::Completed,
-                    success: success.as_bool(),
+                    success: is_ok,
+                    web_error_status,
+                    http_status,
+                    url: source_url,
                 });
             }
         }
@@ -3005,6 +4981,29 @@ fn install_navigation_correlation(webview: &WebView, tab_id: u64, proxy: WindowP
     registration
 }
 
+/// Registers WebView2 WebMessageReceived without wry's `Object.defineProperty(window, 'ipc', ...)`
+/// injection so Closure-compiled web apps (Google Sheets, Drive, etc.) can safely declare `ipc`.
+#[cfg(target_os = "windows")]
+fn install_stealth_ipc_handler(webview: &WebView, proxy: WindowProxy, tab_id: Option<u64>) {
+    let core = webview.webview();
+    let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        let js = unsafe {
+            let mut msg = PWSTR::null();
+            args.TryGetWebMessageAsString(&mut msg)?;
+            take_pwstr(msg)
+        };
+        TpBrowserApp::handle_ipc(&proxy, &js, tab_id);
+        Ok(())
+    }));
+    unsafe {
+        let mut token = 0;
+        let _ = core.add_WebMessageReceived(&handler, &mut token);
+    }
+}
+
 #[cfg(target_os = "windows")]
 #[repr(C)]
 struct SystemTimeWin32 {
@@ -3038,6 +5037,23 @@ impl TpBrowserApp {
             "arrow".to_string()
         } else {
             "ribbon".to_string()
+        }
+    }
+
+    fn normalize_ui_font_preset(raw: &str) -> String {
+        let s = raw.trim().to_ascii_lowercase();
+        if s == "system" || s == "segoe" {
+            "system".to_string()
+        } else {
+            "silvermu".to_string()
+        }
+    }
+
+    fn normalize_ui_font_size(raw: &str) -> String {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "medium" | "md" => "medium".to_string(),
+            "xlarge" | "xl" => "xlarge".to_string(),
+            _ => "large".to_string(),
         }
     }
 
@@ -3110,12 +5126,17 @@ impl TpBrowserApp {
 
     #[cfg(target_os = "windows")]
     fn sync_window_titlebar_theme(&self) {
+        const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
         const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
         const DWMWA_BORDER_COLOR: u32 = 34;
+        const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
         const DWMWCP_ROUND: u32 = 2;
+        const DWMSBT_TRANSIENTWINDOW: u32 = 3;
 
         let hwnd = self.window.hwnd();
         let is_light = self.ui_theme == "carrara-light";
+        let dark_mode: i32 = if is_light { 0 } else { 1 };
+        let backdrop_type: u32 = DWMSBT_TRANSIENTWINDOW;
         let corner_pref: u32 = DWMWCP_ROUND;
         // COLORREF uses 0x00BBGGRR
         let border_color: u32 = if is_light { 0x0089B0C5 } else { 0x002D4B68 };
@@ -3135,6 +5156,19 @@ impl TpBrowserApp {
 
             let _ = dwm_set(
                 hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark_mode as *const i32 as *const std::ffi::c_void,
+                std::mem::size_of::<i32>() as u32,
+            );
+            let _ = dwm_set(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &backdrop_type as *const u32 as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+
+            let _ = dwm_set(
+                hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,
                 &corner_pref as *const u32 as *const std::ffi::c_void,
                 std::mem::size_of::<u32>() as u32,
@@ -3150,6 +5184,789 @@ impl TpBrowserApp {
 
     #[cfg(not(target_os = "windows"))]
     fn sync_window_titlebar_theme(&self) {}
+
+    fn tts_host_shell(&self) -> &WebView {
+        if self.tab_orientation == TabOrientation::VerticalLeft {
+            &self.tab_shell
+        } else {
+            &self.titlebar_shell
+        }
+    }
+
+    fn url_encode_utf8(input: &str) -> String {
+        let mut out = String::with_capacity(input.len() * 2);
+        for b in input.as_bytes() {
+            match *b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    out.push(*b as char);
+                }
+                b' ' => out.push_str("%20"),
+                other => out.push_str(&format!("%{:02X}", other)),
+            }
+        }
+        out
+    }
+
+    fn normalize_tts_voice_key(voice: &str) -> &'static str {
+        match voice.trim().to_ascii_lowercase().as_str() {
+            "local_namminh" => "local_namminh",
+            "namminh" => "namminh",
+            "emma" => "emma",
+            "andrew" => "andrew",
+            "windows" => "windows",
+            "google" => "google",
+            "hoaimy" => "hoaimy",
+            _ => "local_namminh",
+        }
+    }
+
+    fn resolve_local_tts_paths(exe_dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
+        let mut py_candidates = vec![
+            exe_dir.join("tts_venv").join("Scripts").join("python.exe"),
+            PathBuf::from(r"D:\Projects_Hermes\vieneu_work\.venv\Scripts\python.exe"),
+        ];
+        if let Some(root) = exe_dir.parent().and_then(|p| p.parent()) {
+            py_candidates.insert(1, root.join("tts_venv").join("Scripts").join("python.exe"));
+        }
+        let python_exe = py_candidates.into_iter().find(|p| p.is_file())?;
+
+        let mut script_candidates = vec![exe_dir.join("scripts").join("tts_local_server.py")];
+        if let Some(root) = exe_dir.parent().and_then(|p| p.parent()) {
+            script_candidates.push(root.join("scripts").join("tts_local_server.py"));
+        }
+        script_candidates.push(PathBuf::from(r"D:\Projects_Hermes\TPbrowser\scripts\tts_local_server.py"));
+        let script_path = script_candidates.into_iter().find(|p| p.is_file())?;
+
+        let mut tts_dir_candidates = vec![exe_dir.join("user_data").join("tts")];
+        if let Some(root) = exe_dir.parent().and_then(|p| p.parent()) {
+            tts_dir_candidates.push(root.join("user_data").join("tts"));
+        }
+        tts_dir_candidates.push(PathBuf::from(r"D:\Projects_Hermes\TPbrowser\user_data\tts"));
+        let tts_dir = tts_dir_candidates
+            .iter()
+            .find(|p| p.join("onnx_int8").join("config.json").is_file())
+            .or_else(|| tts_dir_candidates.iter().find(|p| p.is_dir()))
+            .cloned()
+            .unwrap_or_else(|| exe_dir.join("user_data").join("tts"));
+
+        Some((python_exe, script_path, tts_dir))
+    }
+
+    fn start_local_tts_daemon_blocking(exe_dir: &Path) -> Option<u16> {
+        let cur = LOCAL_TTS_PORT.load(Ordering::SeqCst);
+        if cur > 0 {
+            return Some(cur);
+        }
+        let (python_exe, script_path, tts_dir) = Self::resolve_local_tts_paths(exe_dir)?;
+        let cell = LOCAL_TTS_DAEMON.get_or_init(|| std::sync::Mutex::new(None));
+        let mut guard = cell.lock().ok()?;
+        let cur2 = LOCAL_TTS_PORT.load(Ordering::SeqCst);
+        if cur2 > 0 {
+            return Some(cur2);
+        }
+        if let Some(mut old) = guard.take() {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+        let mut cmd = std::process::Command::new(&python_exe);
+        cmd.arg(&script_path)
+            .arg("--tts-dir")
+            .arg(&tts_dir)
+            .arg("--port")
+            .arg("0")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = cmd.spawn().ok()?;
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take()?;
+        let mut reader = std::io::BufReader::new(stdout);
+        let mut first_line = String::new();
+        use std::io::BufRead;
+        if reader.read_line(&mut first_line).ok()? == 0 {
+            let _ = child.kill();
+            return None;
+        }
+        let port: u16 = first_line
+            .trim()
+            .strip_prefix("TP_TTS_LISTENING ")
+            .and_then(|s| s.trim().parse::<u16>().ok())?;
+        // Drain stdout asynchronously so the daemon never blocks on pipe writes
+        std::thread::spawn(move || {
+            let mut sink = String::new();
+            while reader.read_line(&mut sink).unwrap_or(0) > 0 {
+                sink.clear();
+            }
+        });
+        LOCAL_TTS_PORT.store(port, Ordering::SeqCst);
+        *guard = Some(LocalTtsDaemon {
+            child,
+            _stdin: stdin,
+        });
+        Some(port)
+    }
+
+    fn spawn_local_tts_daemon(&self) {
+        let exe_dir = self.exe_dir.clone();
+        std::thread::spawn(move || {
+            let _ = Self::start_local_tts_daemon_blocking(&exe_dir);
+        });
+    }
+
+    fn stop_local_tts_stream() {
+        let port = LOCAL_TTS_PORT.load(Ordering::SeqCst);
+        if port == 0 {
+            return;
+        }
+        std::thread::spawn(move || {
+            let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            if let Ok(mut sock) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(250)) {
+                let req = format!(
+                    "POST /stop HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+                    port
+                );
+                let _ = sock.write_all(req.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+    }
+
+    fn shutdown_local_tts_daemon() {
+        let port = LOCAL_TTS_PORT.swap(0, Ordering::SeqCst);
+        if port > 0 {
+            let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            if let Ok(mut sock) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200)) {
+                let req = format!(
+                    "POST /shutdown HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+                    port
+                );
+                let _ = sock.write_all(req.as_bytes());
+                let _ = sock.flush();
+            }
+        }
+        if let Some(cell) = LOCAL_TTS_DAEMON.get() {
+            if let Ok(mut guard) = cell.lock() {
+                if let Some(mut d) = guard.take() {
+                    drop(d._stdin.take());
+                    let _ = d.child.kill();
+                    let _ = d.child.wait();
+                }
+            }
+        }
+    }
+
+    fn stream_local_tts_chunks(
+        exe_dir: &Path,
+        session_id: u64,
+        tab_id: u64,
+        req_id: u64,
+        text: &str,
+        proxy: &WindowProxy,
+    ) -> bool {
+        let Some(port) = Self::start_local_tts_daemon_blocking(exe_dir) else {
+            return false;
+        };
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let Ok(mut sock) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(600)) else {
+            LOCAL_TTS_PORT.store(0, Ordering::SeqCst);
+            return false;
+        };
+        let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(60)));
+        let _ = sock.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+        let payload = format!(
+            "{{\"session_id\":{},\"text\":\"{}\"}}",
+            session_id,
+            Self::escape_json(text)
+        );
+        let req = format!(
+            "POST /speak_stream HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            port,
+            payload.len(),
+            payload
+        );
+        if sock.write_all(req.as_bytes()).is_err() || sock.flush().is_err() {
+            return false;
+        }
+        use std::io::BufRead;
+        let mut reader = std::io::BufReader::new(sock);
+        let mut status_line = String::new();
+        if reader.read_line(&mut status_line).unwrap_or(0) == 0 || !status_line.contains("200") {
+            return false;
+        }
+        let mut hdr = String::new();
+        loop {
+            hdr.clear();
+            if reader.read_line(&mut hdr).unwrap_or(0) == 0 || hdr == "\r\n" || hdr == "\n" {
+                break;
+            }
+        }
+        let mut streamed_any = false;
+        let mut count: usize = 0;
+        let mut line = String::new();
+        while TTS_SESSION_SEQ.load(Ordering::SeqCst) == session_id {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    if let Ok(val) = parse_json(trimmed) {
+                        if let Some(durl) = val.get("data_url").and_then(JsonVal::as_str) {
+                            let idx = val.get("idx").and_then(JsonVal::as_u64).unwrap_or(count as u64) as usize;
+                            let tot = val.get("total").and_then(JsonVal::as_u64).unwrap_or(0) as usize;
+                            count = count.max(idx + 1);
+                            streamed_any = true;
+                            let _ = proxy.send_event(AppCmd::TtsChunkFetched {
+                                session_id,
+                                tab_id,
+                                req_id,
+                                chunk_idx: idx,
+                                total: tot,
+                                data_url: Some(durl.to_string()),
+                            });
+                        }
+                        if val.get("done").and_then(JsonVal::as_bool) == Some(true) {
+                            let tot = val.get("total").and_then(JsonVal::as_u64).unwrap_or(count as u64) as usize;
+                            let _ = proxy.send_event(AppCmd::TtsStreamDone {
+                                session_id,
+                                total: tot,
+                            });
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        streamed_any
+    }
+
+    fn edge_tts_voice_spec(voice_key: &str, lang: &str) -> (&'static str, &'static str, &'static str) {
+        let is_vi = lang.eq_ignore_ascii_case("vi");
+        match Self::normalize_tts_voice_key(voice_key) {
+            "namminh" => {
+                if is_vi {
+                    ("Microsoft Server Speech Text to Speech Voice (vi-VN, NamMinhNeural)", "vi-VN", "en-US")
+                } else {
+                    ("Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)", "en-US", "en-US")
+                }
+            }
+            "emma" => ("Microsoft Server Speech Text to Speech Voice (en-US, EmmaMultilingualNeural)", "en-US", "en-US"),
+            "andrew" => ("Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)", "en-US", "en-US"),
+            _ => {
+                if is_vi {
+                    ("Microsoft Server Speech Text to Speech Voice (vi-VN, HoaiMyNeural)", "vi-VN", "en-US")
+                } else {
+                    ("Microsoft Server Speech Text to Speech Voice (en-US, EmmaMultilingualNeural)", "en-US", "en-US")
+                }
+            }
+        }
+    }
+
+    fn escape_xml_text(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        for ch in s.chars() {
+            match ch {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '\'' => out.push_str("&apos;"),
+                '"' => out.push_str("&quot;"),
+                c if c.is_control() && c != '\n' && c != '\r' && c != '\t' => {}
+                c => out.push(c),
+            }
+        }
+        out
+    }
+
+    fn edge_sha256_rounds(mut state: [u32; 8], words: &[u32; 64], first_round: usize) -> [u32; 8] {
+        const SHA_K: [u32; 64] = [
+            0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4, 0xAB1C5ED5,
+            0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3, 0x72BE5D74, 0x80DEB1FE, 0x9BDC06A7, 0xC19BF174,
+            0xE49B69C1, 0xEFBE4786, 0x0FC19DC6, 0x240CA1CC, 0x2DE92C6F, 0x4A7484AA, 0x5CB0A9DC, 0x76F988DA,
+            0x983E5152, 0xA831C66D, 0xB00327C8, 0xBF597FC7, 0xC6E00BF3, 0xD5A79147, 0x06CA6351, 0x14292967,
+            0x27B70A85, 0x2E1B2138, 0x4D2C6DFC, 0x53380D13, 0x650A7354, 0x766A0ABB, 0x81C2C92E, 0x92722C85,
+            0xA2BFE8A1, 0xA81A664B, 0xC24B8B70, 0xC76C51A3, 0xD192E819, 0xD6990624, 0xF40E3585, 0x106AA070,
+            0x19A4C116, 0x1E376C08, 0x2748774C, 0x34B0BCB5, 0x391C0CB3, 0x4ED8AA4A, 0x5B9CCA4F, 0x682E6FF3,
+            0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208, 0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7, 0xC67178F2,
+        ];
+        for i in first_round..64 {
+            let [a, b, c, d, e, f, g, h] = state;
+            let k = if first_round == 14 && i == 14 { 0xC9DC_06A7 } else { SHA_K[i] };
+            let big_s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = h.wrapping_add(big_s1).wrapping_add(ch).wrapping_add(k).wrapping_add(words[i]);
+            let big_s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = big_s0.wrapping_add(maj);
+            state = [t1.wrapping_add(t2), a, b, c, d.wrapping_add(t1), e, f, g];
+        }
+        state
+    }
+
+    fn edge_custom_sha256(data: &[u8]) -> [u8; 32] {
+        const SHA_INIT: [u32; 8] = [
+            0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+            0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
+        ];
+        const SHA_STATE: [u32; 8] = [
+            0xFD9FBEA2, 0x91243CE7, 0xBE499094, 0xCD2E1E0A,
+            0x6C006F49, 0x04BD35AB, 0xFEB0A7E4, 0x03EFFBD2,
+        ];
+        const SHA_SCHED: [u32; 14] = [
+            0xEB24BF9E, 0x1558691F, 0xA0C09EE2, 0x0CFA32BA, 0xA622EE8C, 0xD1DD9491, 0xC0DD25A0,
+            0xF9E70AB6, 0xF0C31573, 0x7058CE4E, 0x7188E606, 0x00E5AB33, 0xD258B060, 0x72766564,
+        ];
+        let s0 = |v: u32| v.rotate_right(7) ^ v.rotate_right(18) ^ (v >> 3);
+        let s1 = |v: u32| v.rotate_right(17) ^ v.rotate_right(19) ^ (v >> 10);
+
+        let mut w0 = [0u32; 64];
+        w0[14] = ((data[0] as u32) << 16) | ((data[1] as u32) << 8) | (data[2] as u32);
+        w0[15] = u32::from_be_bytes([data[3], data[4], data[5], data[6]]);
+        for i in 16..30 {
+            let mut v = SHA_SCHED[i - 16];
+            if i - 2 >= 14 {
+                let x = s1(w0[i - 2]);
+                v = v.wrapping_add(if i == 16 { x ^ 0x000B_92C0 } else { x });
+            }
+            if i - 7 >= 14 {
+                v = v.wrapping_add(w0[i - 7]);
+            }
+            if i - 15 >= 14 {
+                let y = s0(w0[i - 15]);
+                v = v.wrapping_add(if i == 29 { y ^ 0x059C_0B80 } else { y });
+            }
+            w0[i] = v;
+        }
+        w0[30] = s1(w0[28])
+            .wrapping_add(w0[23])
+            .wrapping_add(s0(w0[15]))
+            .wrapping_add(w0[14])
+            .wrapping_add(0xC9DC_06A7)
+            .wrapping_sub(0x9BDC_06A7);
+        for i in 31..64 {
+            w0[i] = s1(w0[i - 2]).wrapping_add(w0[i - 7]).wrapping_add(s0(w0[i - 15])).wrapping_add(w0[i - 16]);
+        }
+        let st0 = Self::edge_sha256_rounds(SHA_STATE, &w0, 14);
+        let mut state = [0u32; 8];
+        for k in 0..8 {
+            state[k] = SHA_INIT[k].wrapping_add(st0[k]);
+        }
+
+        let bit_len = ((57usize + data.len()) as u64) * 8;
+        let mut padded = Vec::with_capacity(data.len() + 64);
+        padded.extend_from_slice(&data[7..]);
+        padded.push(0x80);
+        while padded.len() % 64 != 56 {
+            padded.push(0);
+        }
+        padded.extend_from_slice(&bit_len.to_be_bytes());
+        for chunk in padded.chunks_exact(64) {
+            let mut w = [0u32; 64];
+            for (idx, word_bytes) in chunk.chunks_exact(4).enumerate() {
+                w[idx] = u32::from_be_bytes([word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]]);
+            }
+            for i in 16..64 {
+                w[i] = s1(w[i - 2]).wrapping_add(w[i - 7]).wrapping_add(s0(w[i - 15])).wrapping_add(w[i - 16]);
+            }
+            let wk = Self::edge_sha256_rounds(state, &w, 0);
+            for k in 0..8 {
+                state[k] = state[k].wrapping_add(wk[k]);
+            }
+        }
+        let mut out = [0u8; 32];
+        for (idx, val) in state.iter().enumerate() {
+            out[idx * 4..idx * 4 + 4].copy_from_slice(&val.to_be_bytes());
+        }
+        out
+    }
+
+    fn edge_cs64(data: &[u8], digest: &[u8; 32]) -> [u8; 8] {
+        const COEFFS: [(u32, u32); 14] = [
+            (0xE82E91B1, 0xB32700D0), (0x44DE24C6, 0x88DFF51D), (0x3BEB65BC, 0x29514038), (0xC89C5933, 0xB328CBDF),
+            (0x8D1EC211, 0xD405B4D5), (0x314EF5D5, 0x26E55F3C), (0xE92491B1, 0x607801C6), (0xF0A5B9D5, 0x82B2C1FB),
+            (0x06064CF3, 0xFA51A3DA), (0xDA79FA60, 0x207CC464), (0xBED20560, 0x3C3C74F3), (0x89F9C9F8, 0xD2D14B61),
+            (0x35FA38C6, 0xBB04A2C1), (0xCB49E3C6, 0xC5626167),
+        ];
+        let ka = u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]]) | 1;
+        let kb = u32::from_le_bytes([digest[4], digest[5], digest[6], digest[7]]) | 1;
+        let fa = ka.wrapping_mul(0x8289_3933);
+        let fb = kb.wrapping_mul(0x8289_3933);
+        let mut terms: Vec<u32> = COEFFS
+            .iter()
+            .enumerate()
+            .map(|(i, &(c, _))| c.wrapping_mul(if i % 2 == 0 { fa } else { fb }))
+            .collect();
+        let mut offs: Vec<u32> = COEFFS.iter().map(|&(_, o)| o).collect();
+
+        let mut buf = Vec::with_capacity(1 + data.len() + 8);
+        buf.push(0);
+        buf.extend_from_slice(data);
+        while buf.len() % 4 != 0 {
+            buf.push(0);
+        }
+        let mut word_count = buf.len() / 4;
+        if word_count % 2 != 0 {
+            buf.extend_from_slice(&[0u8; 4]);
+            word_count += 1;
+        }
+        for i in 0..word_count {
+            let w = u32::from_le_bytes([buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3]]);
+            let mut t = w.wrapping_mul(if i % 2 == 0 { ka } else { kb });
+            let mut o = w.rotate_left(16).wrapping_mul(if i % 2 == 0 { 0xEF05_69FB } else { 0xC317_13DB });
+            if i == 0 {
+                t = t.wrapping_add(0xF2F9_0B1A_u32.wrapping_mul(fa));
+                o = o.wrapping_add(0x0B1A_0000);
+            }
+            terms.push(t);
+            offs.push(o);
+        }
+        let (mut swap_acc, mut swap_last, mut state, mut acc) = (0u32, 0u32, 0u32, 0u32);
+        for idx in (0..terms.len()).step_by(2) {
+            let x = terms[idx];
+            let y = terms[idx + 1];
+            let q1 = offs[idx].wrapping_add(x).rotate_left(16).wrapping_mul(0x76F5_0F34);
+            swap_acc = swap_acc.wrapping_add(q1.rotate_left(16).wrapping_mul(0xC3EF_EA97).wrapping_add(q1));
+            let q2 = offs[idx + 1].wrapping_add(y).rotate_left(16).wrapping_mul(0x1881_CE3C);
+            swap_last = q2.rotate_left(16).wrapping_mul(0x35BD_1EC9).wrapping_add(q2);
+            swap_acc = swap_acc.wrapping_add(swap_last);
+
+            state = state.wrapping_mul(ka).wrapping_add(x);
+            for m in [0xCF98_B111, 0x8708_5B9F, 0x12CE_B96D, 0x257E_1D83] {
+                state = state.rotate_left(16).wrapping_mul(m);
+            }
+            acc = acc.wrapping_add(state);
+            let mut t = state.wrapping_mul(kb).wrapping_add(y);
+            for m in [0xA274_16F5, 0xD383_96FF, 0x7C93_2B89] {
+                t = t.rotate_left(16).wrapping_mul(m);
+            }
+            state = t.rotate_left(16).wrapping_mul(0xBFA4_9F69);
+            acc = acc.wrapping_add(state);
+        }
+        let mut out = [0u8; 8];
+        out[0..4].copy_from_slice(&(swap_last ^ state).to_le_bytes());
+        out[4..8].copy_from_slice(&(swap_acc ^ acc).to_le_bytes());
+        out
+    }
+
+    fn edge_hex_upper(bytes: &[u8]) -> String {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut s = String::with_capacity(bytes.len() * 2);
+        for &b in bytes {
+            s.push(HEX[(b >> 4) as usize] as char);
+            s.push(HEX[(b & 0x0F) as usize] as char);
+        }
+        s
+    }
+
+    fn edge_tts_sec_ms_gec_v2_for_unix(unix_secs: u64) -> String {
+        const WIN_EPOCH: u64 = 11_644_473_600;
+        const TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+        let mut ticks = unix_secs.saturating_add(WIN_EPOCH);
+        ticks -= ticks % 300;
+        ticks = ticks.saturating_mul(10_000_000);
+        let raw = format!("{}{}", ticks, TOKEN);
+        let dig = Self::edge_custom_sha256(raw.as_bytes());
+        let cs = Self::edge_cs64(raw.as_bytes(), &dig);
+        format!("{}-{}", Self::edge_hex_upper(&cs), Self::edge_hex_upper(&dig))
+    }
+
+    fn format_utc_js_timestamp(unix_secs: u64) -> String {
+        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        let days_since_epoch = (unix_secs / 86400) as i64;
+        let rem = unix_secs % 86400;
+        let hh = rem / 3600;
+        let mm = (rem % 3600) / 60;
+        let ss = rem % 60;
+        let dow = ((days_since_epoch + 4).rem_euclid(7)) as usize;
+        // Howard Hinnant civil-from-days algorithm
+        let z = days_since_epoch + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let mut y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        if m <= 2 {
+            y += 1;
+        }
+        format!(
+            "{} {} {:02} {:04} {:02}:{:02}:{:02} GMT+0000 (Coordinated Universal Time)",
+            DAYS[dow], MONTHS[(m - 1) as usize], d, y, hh, mm, ss
+        )
+    }
+
+    #[cfg(target_os = "windows")]
+    fn fetch_edge_neural_tts_mp3_once(voice_name: &str, xml_lang: &str, text: &str) -> Option<Vec<u8>> {
+        Self::fetch_edge_neural_tts_mp3_with_timeout(voice_name, xml_lang, text, 10000)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn fetch_edge_neural_tts_mp3_with_timeout(
+        voice_name: &str,
+        xml_lang: &str,
+        text: &str,
+        timeout_ms: i32,
+    ) -> Option<Vec<u8>> {
+        struct WinHttpHandle(isize);
+        impl Drop for WinHttpHandle {
+            fn drop(&mut self) {
+                if self.0 != 0 {
+                    unsafe {
+                        WinHttpCloseHandle(self.0);
+                    }
+                }
+            }
+        }
+        fn wide_null(s: &str) -> Vec<u16> {
+            s.encode_utf16().chain(std::iter::once(0)).collect()
+        }
+
+        const TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+        const VER: &str = "2-143.0.3650.75";
+        const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
+        const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
+        const WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET: u32 = 114;
+        const WINHTTP_ADDREQ_FLAG_ADD: u32 = 0x2000_0000;
+        const WS_BINARY_MESSAGE: u32 = 0;
+        const WS_BINARY_FRAGMENT: u32 = 1;
+        const WS_UTF8_MESSAGE: u32 = 2;
+        const WS_UTF8_FRAGMENT: u32 = 3;
+        const WS_CLOSE: u32 = 4;
+
+        static EDGE_NONCE_SEQ: AtomicU64 = AtomicU64::new(1);
+        let nonce = EDGE_NONCE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+        let unix_secs = now.as_secs();
+        let nanos = now.subsec_nanos() as u64;
+        let mix_a = (unix_secs ^ nanos.rotate_left(13)).wrapping_add(nonce.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mix_b = nanos.wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ nonce.wrapping_mul(0x94D0_49BB_1331_11EB);
+        let conn_id = format!("{:016x}{:016x}", mix_a, mix_b);
+        let req_id = format!("{:016x}{:016x}", mix_b.wrapping_add(7), mix_a ^ 0xA5A5_5A5A);
+        let muid = format!("{:016X}{:016X}", mix_a ^ 0xF0F0_1234, mix_b ^ 0x5678_ABCD);
+        let gec = Self::edge_tts_sec_ms_gec_v2_for_unix(unix_secs);
+        let ts = Self::format_utc_js_timestamp(unix_secs);
+
+        let agent = wide_null("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
+        let host = wide_null("speech.platform.bing.com");
+        let verb = wide_null("GET");
+        let path = wide_null(&format!(
+            "/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken={}&ConnectionId={}&Sec-MS-GEC={}&Sec-MS-GEC-Version={}",
+            TOKEN, conn_id, gec, VER
+        ));
+        let headers = wide_null(&format!(
+            "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\nPragma: no-cache\r\nCache-Control: no-cache\r\nAccept-Language: en-US,en;q=0.9\r\nCookie: muid={};\r\n",
+            muid
+        ));
+
+        unsafe {
+            let h_sess = WinHttpHandle(WinHttpOpen(
+                agent.as_ptr(),
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            ));
+            if h_sess.0 == 0 {
+                return None;
+            }
+            let h_conn = WinHttpHandle(WinHttpConnect(h_sess.0, host.as_ptr(), 443, 0));
+            if h_conn.0 == 0 {
+                return None;
+            }
+            let h_req = WinHttpHandle(WinHttpOpenRequest(
+                h_conn.0,
+                verb.as_ptr(),
+                path.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                WINHTTP_FLAG_SECURE,
+            ));
+            if h_req.0 == 0 {
+                return None;
+            }
+            let eff_to = timeout_ms.clamp(1200, 15000);
+            WinHttpSetTimeouts(h_req.0, eff_to, eff_to, eff_to, eff_to);
+            if WinHttpSetOption(h_req.0, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, std::ptr::null(), 0) == 0 {
+                return None;
+            }
+            WinHttpAddRequestHeaders(h_req.0, headers.as_ptr(), u32::MAX, WINHTTP_ADDREQ_FLAG_ADD);
+            if WinHttpSendRequest(h_req.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0 {
+                return None;
+            }
+            if WinHttpReceiveResponse(h_req.0, std::ptr::null()) == 0 {
+                return None;
+            }
+            let h_ws = WinHttpHandle(WinHttpWebSocketCompleteUpgrade(h_req.0, 0));
+            if h_ws.0 == 0 {
+                return None;
+            }
+            drop(h_req);
+
+            let cfg_msg = format!(
+                "X-Timestamp:{}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{{\"context\":{{\"synthesis\":{{\"audio\":{{\"metadataoptions\":{{\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}}}}}\r\n",
+                ts
+            );
+            if WinHttpWebSocketSend(h_ws.0, WS_UTF8_MESSAGE, cfg_msg.as_ptr(), cfg_msg.len() as u32) != 0 {
+                return None;
+            }
+
+            let escaped_text = Self::escape_xml_text(text);
+            let ssml_msg = format!(
+                "X-RequestId:{}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:{}Z\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{}'><voice name='{}'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>{}</prosody></voice></speak>",
+                req_id, ts, xml_lang, voice_name, escaped_text
+            );
+            if WinHttpWebSocketSend(h_ws.0, WS_UTF8_MESSAGE, ssml_msg.as_ptr(), ssml_msg.len() as u32) != 0 {
+                return None;
+            }
+
+            let mut mp3_bytes: Vec<u8> = Vec::new();
+            let mut txt_buf: Vec<u8> = Vec::new();
+            let mut bin_buf: Vec<u8> = Vec::new();
+            let mut chunk = vec![0u8; 16384];
+            for _ in 0..512 {
+                let mut read_len: u32 = 0;
+                let mut buf_type: u32 = 0;
+                let err = WinHttpWebSocketReceive(
+                    h_ws.0,
+                    chunk.as_mut_ptr(),
+                    chunk.len() as u32,
+                    &mut read_len,
+                    &mut buf_type,
+                );
+                if err != 0 {
+                    break;
+                }
+                let slice = &chunk[..read_len as usize];
+                match buf_type {
+                    WS_CLOSE => break,
+                    WS_UTF8_FRAGMENT => {
+                        txt_buf.extend_from_slice(slice);
+                    }
+                    WS_UTF8_MESSAGE => {
+                        txt_buf.extend_from_slice(slice);
+                        let is_turn_end = txt_buf.windows(13).any(|w| w == b"Path:turn.end");
+                        txt_buf.clear();
+                        if is_turn_end {
+                            break;
+                        }
+                    }
+                    WS_BINARY_FRAGMENT => {
+                        bin_buf.extend_from_slice(slice);
+                    }
+                    WS_BINARY_MESSAGE => {
+                        bin_buf.extend_from_slice(slice);
+                        if bin_buf.len() > 2 {
+                            let hdr_len = (((bin_buf[0] as usize) << 8) | (bin_buf[1] as usize)) + 2;
+                            if bin_buf.len() > hdr_len {
+                                mp3_bytes.extend_from_slice(&bin_buf[hdr_len..]);
+                            }
+                        }
+                        bin_buf.clear();
+                    }
+                    _ => {}
+                }
+            }
+            WinHttpWebSocketClose(h_ws.0, 1000, std::ptr::null(), 0);
+            if mp3_bytes.len() >= 128 {
+                Some(mp3_bytes)
+            } else {
+                None
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn fetch_edge_neural_tts_mp3_once(_voice_name: &str, _xml_lang: &str, _text: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn fetch_edge_neural_tts_mp3_with_timeout(
+        _voice_name: &str,
+        _xml_lang: &str,
+        _text: &str,
+        _timeout_ms: i32,
+    ) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn fetch_google_tts_mp3_data_url(lang: &str, text: &str) -> Option<String> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let tl = if lang.eq_ignore_ascii_case("en") { "en" } else { "vi" };
+        let url = format!(
+            "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl={}&q={}",
+            tl,
+            Self::url_encode_utf8(trimmed)
+        );
+        let mut cmd = std::process::Command::new("curl.exe");
+        cmd.args([
+            "-sS",
+            "--fail",
+            "--max-time",
+            "8",
+            "-A",
+            "Mozilla/5.0",
+            "-H",
+            "Referer: https://translate.google.com/",
+            &url,
+        ]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().ok()?;
+        if !out.status.success() || out.stdout.len() < 256 {
+            return None;
+        }
+        Some(format!("data:audio/mpeg;base64,{}", encode_base64(&out.stdout)))
+    }
+
+    fn fetch_tts_mp3_data_url(voice_key: &str, lang: &str, text: &str) -> Option<String> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let norm_voice = Self::normalize_tts_voice_key(voice_key);
+        if norm_voice == "google" {
+            return Self::fetch_google_tts_mp3_data_url(lang, trimmed);
+        }
+        if norm_voice == "windows" {
+            return None;
+        }
+        let (full_voice, primary_xml_lang, alt_xml_lang) = Self::edge_tts_voice_spec(norm_voice, lang);
+        if let Some(mp3) = Self::fetch_edge_neural_tts_mp3_once(full_voice, primary_xml_lang, trimmed) {
+            return Some(format!("data:audio/mpeg;base64,{}", encode_base64(&mp3)));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(160));
+        if let Some(mp3) = Self::fetch_edge_neural_tts_mp3_once(full_voice, alt_xml_lang, trimmed) {
+            return Some(format!("data:audio/mpeg;base64,{}", encode_base64(&mp3)));
+        }
+        if norm_voice == "namminh" {
+            if let Some(mp3) = Self::fetch_edge_neural_tts_mp3_once(
+                "Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)",
+                "en-US",
+                trimmed,
+            ) {
+                return Some(format!("data:audio/mpeg;base64,{}", encode_base64(&mp3)));
+            }
+        }
+        None
+    }
 
     #[cfg(target_os = "windows")]
     #[allow(dead_code)]
@@ -3244,7 +6061,7 @@ impl TpBrowserApp {
                     }
                     continue;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(45));
+                std::thread::sleep(std::time::Duration::from_millis(28));
                 unsafe {
                     if IsWindow(hwnd) == 0 {
                         break;
@@ -3276,9 +6093,10 @@ impl TpBrowserApp {
 
                     let dpi = GetDpiForWindow(hwnd);
                     let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
-                    let left_trigger_px = (8.0 * scale).round() as i32;
+                    let left_trigger_px = (14.0 * scale).round() as i32;
                     let sidebar_w = COMPACT_SIDEBAR_WIDTH.load(Ordering::Relaxed) as i32;
-                    let keep_open_px = ((sidebar_w + 18) as f64 * scale).round() as i32;
+                    let menu_open = COMPACT_MENU_OPEN.load(Ordering::Relaxed);
+                    let keep_open_px = (((if menu_open { sidebar_w + 260 } else { sidebar_w + 22 }) as f64) * scale).round() as i32;
 
                     let dx = pt.x - origin.x;
                     let dy = pt.y - origin.y;
@@ -3286,17 +6104,19 @@ impl TpBrowserApp {
 
                     let wfp = WindowFromPoint(pt);
                     let root = if wfp != 0 { GetAncestor(wfp, 2) } else { 0 };
+                    let is_active_host = root == hwnd || GetForegroundWindow() == hwnd;
                     let lbtn_down = (GetAsyncKeyState(0x01) & (0x8000u16 as i16)) != 0;
+                    let rbtn_down = (GetAsyncKeyState(0x02) & (0x8000u16 as i16)) != 0;
 
                     if !shown {
-                        if in_y && dx >= 0 && dx <= left_trigger_px && root == hwnd {
+                        if in_y && dx >= -2 && dx <= left_trigger_px && is_active_host {
                             shown = true;
                             last_inside = std::time::Instant::now();
                             let _ = proxy.send_event(AppCmd::SetCompactSidebarHover(true));
                         }
-                    } else if lbtn_down || (in_y && dx >= -2 && dx <= keep_open_px) {
+                    } else if menu_open || lbtn_down || rbtn_down || (in_y && dx >= -4 && dx <= keep_open_px) {
                         last_inside = std::time::Instant::now();
-                    } else if last_inside.elapsed() >= std::time::Duration::from_millis(260) {
+                    } else if last_inside.elapsed() >= std::time::Duration::from_millis(380) {
                         shown = false;
                         let _ = proxy.send_event(AppCmd::SetCompactSidebarHover(false));
                     }
@@ -3308,6 +6128,35 @@ impl TpBrowserApp {
     #[cfg(not(target_os = "windows"))]
     fn spawn_compact_sidebar_watcher(&self) {}
 
+    fn spawn_fb_sheet_auto_watcher(&self) {
+        let proxy = self.proxy.clone();
+        #[cfg(target_os = "windows")]
+        let hwnd = self.window.hwnd();
+        std::thread::spawn(move || {
+            let mut elapsed_secs: u64 = 0;
+            let mut boot_fired = false;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                #[cfg(target_os = "windows")]
+                unsafe {
+                    if IsWindow(hwnd) == 0 {
+                        break;
+                    }
+                }
+                if !FB_SHEET_AUTO_WATCH.load(Ordering::Relaxed) {
+                    elapsed_secs = 0;
+                    continue;
+                }
+                elapsed_secs += 1;
+                if (!boot_fired && elapsed_secs >= 4) || elapsed_secs >= 120 {
+                    boot_fired = true;
+                    elapsed_secs = 0;
+                    let _ = proxy.send_event(AppCmd::FbSheetAutoWatchTick);
+                }
+            }
+        });
+    }
+
     #[cfg(target_os = "windows")]
     fn bring_webview_to_front(wv: &WebView) {
         let hwnd = wv.hwnd().0 as isize;
@@ -3318,6 +6167,21 @@ impl TpBrowserApp {
     }
 
     #[cfg(target_os = "windows")]
+    fn focus_child_webview(&self, wv: &WebView) {
+        unsafe {
+            if GetForegroundWindow() == self.window.hwnd() {
+                let _ = SetFocus(wv.hwnd().0 as isize);
+            }
+        }
+        let _ = wv.focus();
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn focus_child_webview(&self, wv: &WebView) {
+        let _ = wv.focus();
+    }
+
+    #[cfg(target_os = "windows")]
     fn send_webview_to_back(wv: &WebView) {
         let hwnd = wv.hwnd().0 as isize;
         unsafe {
@@ -3325,6 +6189,33 @@ impl TpBrowserApp {
             SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
     }
+
+    #[cfg(target_os = "windows")]
+    fn apply_webview_rounded_corners(wv: &WebView, radius_logical: i32, logical_w: u32, logical_h: u32) {
+        let hwnd = wv.hwnd().0 as isize;
+        unsafe {
+            if radius_logical <= 0 {
+                let _ = SetWindowRgn(hwnd, 0, 1);
+                return;
+            }
+            let dpi = GetDpiForWindow(hwnd);
+            let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
+            let mut rc = WinRect { left: 0, top: 0, right: 0, bottom: 0 };
+            let _ = GetClientRect(hwnd, &mut rc);
+            let w_px = rc.right.max((logical_w as f64 * scale).round() as i32);
+            let h_px = rc.bottom.max((logical_h as f64 * scale).round() as i32);
+            let diam = ((radius_logical as f64 * 2.0) * scale).round() as i32;
+            if w_px > 0 && h_px > 0 {
+                let rgn = CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, diam, diam);
+                if rgn != 0 && SetWindowRgn(hwnd, rgn, 1) == 0 {
+                    let _ = DeleteObject(rgn);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn apply_webview_rounded_corners(_wv: &WebView, _radius_logical: i32, _logical_w: u32, _logical_h: u32) {}
 
     #[cfg(target_os = "windows")]
     fn init_system_tray(&self) {
@@ -3351,15 +6242,57 @@ impl TpBrowserApp {
             }
             Shell_NotifyIconW(0 /* NIM_ADD */, &nid);
         }
+        self.sync_little_zen_hotkey(self.little_zen_enabled);
     }
 
     #[cfg(not(target_os = "windows"))]
     fn init_system_tray(&self) {}
 
+    fn little_zen_hotkey_label_for_mode(mode: u8) -> &'static str {
+        match mode {
+            1 => "Ctrl + Alt + Space",
+            2 => "Alt + Shift + Space",
+            _ => "Tắt",
+        }
+    }
+
+    fn little_zen_hotkey_label() -> &'static str {
+        Self::little_zen_hotkey_label_for_mode(LITTLE_ZEN_HOTKEY_MODE.load(Ordering::Relaxed))
+    }
+
+    #[cfg(target_os = "windows")]
+    fn sync_little_zen_hotkey(&self, enable: bool) {
+        let hwnd = self.window.hwnd() as isize;
+        unsafe {
+            let _ = UnregisterHotKey(hwnd, LITTLE_ZEN_HOTKEY_ID);
+            if !enable {
+                LITTLE_ZEN_HOTKEY_MODE.store(0, Ordering::Relaxed);
+                return;
+            }
+            const MOD_ALT: u32 = 0x0001;
+            const MOD_CONTROL: u32 = 0x0002;
+            const MOD_SHIFT: u32 = 0x0004;
+            const MOD_NOREPEAT: u32 = 0x4000;
+            const VK_SPACE: u32 = 0x20;
+            if RegisterHotKey(hwnd, LITTLE_ZEN_HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE) != 0 {
+                LITTLE_ZEN_HOTKEY_MODE.store(1, Ordering::Relaxed);
+            } else if RegisterHotKey(hwnd, LITTLE_ZEN_HOTKEY_ID, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE) != 0 {
+                LITTLE_ZEN_HOTKEY_MODE.store(2, Ordering::Relaxed);
+            } else {
+                LITTLE_ZEN_HOTKEY_MODE.store(0, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn sync_little_zen_hotkey(&self, _enable: bool) {}
+
     #[cfg(target_os = "windows")]
     fn remove_system_tray(&self) {
         let hwnd = self.window.hwnd() as isize;
         unsafe {
+            let _ = UnregisterHotKey(hwnd, LITTLE_ZEN_HOTKEY_ID);
+            LITTLE_ZEN_HOTKEY_MODE.store(0, Ordering::Relaxed);
             let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
             nid.cb_size = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
             nid.hwnd = hwnd;
@@ -3390,12 +6323,9 @@ impl TpBrowserApp {
             }
         }
         self.window.set_focus();
+        let ui_theme = self.ui_theme.clone();
         if let Some(t) = self.tabs.get_mut(self.active_idx) {
-            if !t.is_loaded {
-                t.is_loaded = true;
-                let target_url = t.url.clone();
-                let _ = t.webview.load_url(&target_url);
-            }
+            Self::wake_browser_tab(t, &ui_theme);
         }
         self.relayout();
         if let Some(t) = self.tabs.get(self.active_idx) {
@@ -3463,6 +6393,12 @@ impl TpBrowserApp {
         let init_logo = Self::extract_field_str(&pre_cfg, "logo_style")
             .map(|s| Self::normalize_logo_style(&s))
             .unwrap_or_else(|| "ribbon".to_string());
+        let init_font_preset = Self::extract_field_str(&pre_cfg, "ui_font_preset")
+            .map(|s| Self::normalize_ui_font_preset(&s))
+            .unwrap_or_else(|| "silvermu".to_string());
+        let init_font_size = Self::extract_field_str(&pre_cfg, "ui_font_size")
+            .map(|s| Self::normalize_ui_font_size(&s))
+            .unwrap_or_else(|| "large".to_string());
         let init_tab_orient = Self::extract_field_str(&pre_cfg, "tab_orientation")
             .map(|s| TabOrientation::from_str(&s))
             .unwrap_or(TabOrientation::VerticalLeft);
@@ -3472,8 +6408,8 @@ impl TpBrowserApp {
         let init_sidebar_collapsed = false;
         let init_compact_mode = false;
         let init_sidebar_width = Self::extract_u64(&pre_cfg, "\"sidebar_width\":")
-            .map(|w| (w as u32).clamp(140, 440))
-            .unwrap_or(228);
+            .map(|w| (w as u32).clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH))
+            .unwrap_or(DEFAULT_LEFT_SIDEBAR_WIDTH);
         let init_ai_mode = Self::extract_field_str(&pre_cfg, "ai_mode")
             .map(|s| AiDisplayMode::from_str(&s))
             .unwrap_or(AiDisplayMode::BubbleMinimized);
@@ -3558,16 +6494,18 @@ impl TpBrowserApp {
         );
 
         let proxy_tab = proxy.clone();
-        let tab_shell_html = inject_ui_html(TAB_SHELL_HTML, &init_theme)
+        let tab_shell_html = inject_ui_html_with_font(TAB_SHELL_HTML, &init_theme, &init_font_preset, &init_font_size)
             .replace("/*__TP_BOOTSTRAP_JS__*/", &bootstrap_js);
+        let shell_init_with_tts = format!("{}\n{}", SHELL_SHORTCUTS_JS, TTS_HOST_JS);
         let tab_shell = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_browser_extensions_enabled(true)
             .with_extensions_path(extensions_dir.clone())
             .with_profile_name("default".to_string())
+            .with_autoplay(true)
             .with_theme(Theme::Light)
             .with_transparent(true)
             .with_visible(init_tab_orient == TabOrientation::VerticalLeft)
-            .with_initialization_script(SHELL_SHORTCUTS_JS)
+            .with_initialization_script(&shell_init_with_tts)
             .with_html(tab_shell_html)
             .with_ipc_handler(move |req| {
                 Self::handle_ipc(&proxy_tab, req.body(), None);
@@ -3581,15 +6519,16 @@ impl TpBrowserApp {
         let shared_env = tab_shell.environment();
 
         let proxy_tb = proxy.clone();
-        let titlebar_html = inject_ui_html(TITLEBAR_HTML, &init_theme)
+        let titlebar_html = inject_ui_html_with_font(TITLEBAR_HTML, &init_theme, &init_font_preset, &init_font_size)
             .replace("/*__TP_BOOTSTRAP_JS__*/", &bootstrap_js);
         let titlebar_shell = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_environment(shared_env.clone())
             .with_profile_name("default".to_string())
+            .with_autoplay(true)
             .with_theme(Theme::Light)
             .with_transparent(true)
             .with_visible(init_tab_orient == TabOrientation::HorizontalTop)
-            .with_initialization_script(SHELL_SHORTCUTS_JS)
+            .with_initialization_script(&shell_init_with_tts)
             .with_html(titlebar_html)
             .with_ipc_handler(move |req| {
                 Self::handle_ipc(&proxy_tb, req.body(), None);
@@ -3602,19 +6541,22 @@ impl TpBrowserApp {
         let _ = titlebar_shell.set_visible(init_tab_orient == TabOrientation::HorizontalTop);
 
         let default_bookmarks = r#"[{"title":"Google Sheets","url":"https://docs.google.com/spreadsheets"},{"title":"Gmail Cá Nhân","url":"https://mail.google.com"},{"title":"Google Drive","url":"https://drive.google.com"},{"title":"FB Messenger","url":"https://www.messenger.com"},{"title":"Zalo Web","url":"https://chat.zalo.me"},{"title":"YouTube","url":"https://www.youtube.com"},{"title":"Google Gemini","url":"https://gemini.google.com"},{"title":"Tài Khoản Google","url":"https://myaccount.google.com"}]"#.to_string();
-        let default_skills = r#"[{"name":"Kiểm tra & Tóm tắt nhanh trang","domain":"*","notes":"Đọc tiêu đề, các mục chính và số liệu quan trọng trên trang đang mở, trình bày ngắn gọn gạch đầu dòng.","steps":[]},{"name":"Chia đôi màn hình so sánh 2 Tab","domain":"*","notes":"Chuyển sang chế độ chia khung Xoắn ốc BSP để đối chiếu 2 trang web cạnh nhau.","steps":[{"type":"split_view"}]}]"#.to_string();
+        let default_skills = r#"[{"name":"Kiểm tra & Tóm tắt nhanh trang","domain":"*","notes":"Đọc tiêu đề, các mục chính và số liệu quan trọng trên trang đang mở, trình bày ngắn gọn gạch đầu dòng.","steps":[]},{"name":"Đăng bài viết lên Facebook","domain":"facebook.com","notes":"Mở bảng Google Sheet Facebook Auto-Poster (chạy 100% không cần AI): đọc cột STT, Thời gian tạo, Text, Ảnh, Video, Thời gian đăng, Trạng thái và tự ghi ngược lên Google Sheet.","steps":[{"type":"open_fb_sheet_poster"}]}]"#.to_string();
         let default_floating_orbs = r##"[{"id":"ai","label":"AI","title":"AI Cowork","color":"#E2BE68","kind":"channel","channel":"ai","url":"","enabled":true},{"id":"fb","label":"FB","title":"Facebook Messenger","color":"#38BDF8","kind":"channel","channel":"fb","url":"https://www.messenger.com","enabled":true},{"id":"zalo","label":"Zalo","title":"Zalo Web","color":"#60A5FA","kind":"channel","channel":"zalo","url":"https://chat.zalo.me","enabled":true}]"##.to_string();
 
         let mut app = Self {
             window,
             proxy,
             web_context,
+            proxy_web_contexts: HashMap::new(),
+            container_network_profiles: BTreeMap::new(),
             exe_dir,
             titlebar_shell,
             tab_shell,
             sidebar_resizer_shell: None,
             chat_header_shell: None,
             dock_resizer_shell: None,
+            split_resizer_shell: None,
             settings_shell: None,
             ai_shell: None,
             fb_shell: None,
@@ -3623,11 +6565,26 @@ impl TpBrowserApp {
             custom_popup_id: String::new(),
             custom_popup_title: String::new(),
             custom_popup_url: String::new(),
+            webchat_auto_mode: false,
+            webchat_auto_goal: String::new(),
+            webchat_auto_step: 0,
+            webchat_busy: false,
+            webchat_status_text: String::new(),
+            webchat_pending_actions_json: "[]".to_string(),
+            webchat_pending_reply: String::new(),
+            webchat_pending_done: false,
+            webchat_action_queue: VecDeque::new(),
+            webchat_confirm_action_json: None,
+            webchat_confirm_reason: String::new(),
+            webchat_generation: 0,
+            pending_webchat_capture: None,
             glance_backdrop_shell: None,
             glance_header_shell: None,
+            glance_rail_shell: None,
             glance_body_shells: HashMap::new(),
             glance_profile: "default".to_string(),
             glance_open: false,
+            glance_loading: false,
             glance_url: String::new(),
             glance_title: String::new(),
             chat_channel: ChatChannel::Ai,
@@ -3647,7 +6604,11 @@ impl TpBrowserApp {
             settings_open: false,
             optional_shells_enabled: !secondary_runtime,
             command_bar_open: false,
+            floating_urlbar_open: false,
+            sidebar_menu_open: false,
             mru_hud_open: false,
+            downloads_drawer_open: false,
+            downloads_drawer_tab: "downloads".to_string(),
             titlebar_popover_open: false,
             pinned_extensions: vec!["ublock".to_string(), "ai_cowork".to_string()],
             loaded_extensions: Vec::new(),
@@ -3671,6 +6632,8 @@ impl TpBrowserApp {
             glance_external_from_pinned: true,
             default_search_engine: "google".to_string(),
             auto_pip_on_switch: true,
+            auto_route_enabled: true,
+            little_zen_enabled: true,
             compact_mode: init_compact_mode,
             compact_sidebar_hover: false,
             settings_section: "look_feel".to_string(),
@@ -3690,6 +6653,7 @@ impl TpBrowserApp {
             history_json: "[]".to_string(),
             view_mode: ContentViewMode::SingleTab,
             split_paired_tab_id: None,
+            split_extra_tab_ids: Vec::new(),
             selected_tab_ids: HashSet::new(),
             tab_selection_anchor_id: None,
             next_tab_group_id: 1,
@@ -3701,6 +6665,12 @@ impl TpBrowserApp {
             master_ratio: 0.54,
             profile_counter: 1,
             floating_omnibox: true,
+            urlbar_behavior: "float".to_string(),
+            urlbar_replace_newtab: false,
+            urlbar_show_domain_only: true,
+            urlbar_show_copy_btn: true,
+            urlbar_show_zoom_badge: true,
+            urlbar_wait_to_clear_sec: 45,
             compact_titlebar: false,
             show_bookmarks_bar: true,
             sidebar_width: 228,
@@ -3712,6 +6682,7 @@ impl TpBrowserApp {
             permission_microphone: "default".to_string(),
             permission_notifications: "default".to_string(),
             permission_clipboard: "default".to_string(),
+            site_permissions: BTreeMap::new(),
             ai_provider: "openai".to_string(),
             ai_api_key: String::new(),
             ai_model: "gemini-3.8-flash".to_string(),
@@ -3720,10 +6691,33 @@ impl TpBrowserApp {
             auto_minimize_on_task: true,
             google_user: String::new(),
             ui_theme: "obsidian-gold".to_string(),
+            ui_font_preset: init_font_preset,
+            ui_font_size: init_font_size,
             logo_style: "ribbon".to_string(),
+            custom_logo: String::new(),
+            wallpaper_dark: String::new(),
+            wallpaper_light: String::new(),
+            wallpaper_opacity: 100,
+            wallpaper_blur: 0,
+            sidebar_wallpaper: String::new(),
+            sidebar_wallpaper_opacity: 44,
+            sidebar_wallpaper_blur: 26,
+            force_dark_glass: true,
+            force_dark_glass_opacity: 15,
+            force_dark_glass_blur: 24,
+            force_dark_glass_excluded_domains: String::new(),
+            wallpaper_backdrop_shell: None,
+            last_wallpaper_backdrop_sig: RefCell::new(String::new()),
+            wallpaper_cache: RefCell::new(HashMap::new()),
             startup_mode: "restore".to_string(),
             background_mode: true,
             startup_boost: false,
+            media_jpg_quality: 90,
+            media_last_save_dir: String::new(),
+            media_ffmpeg_path: String::new(),
+            media_ytdlp_path: String::new(),
+            media_tool_busy: false,
+            media_tool_status_text: String::new(),
             custom_shortcuts: Self::default_custom_shortcuts(),
             #[cfg(target_os = "windows")]
             hicon_big: 0,
@@ -3733,13 +6727,29 @@ impl TpBrowserApp {
             boosts_json: "{}".to_string(),
             skills_json: default_skills,
             tasks_json: "[]".to_string(),
+            tts_voice: "local_namminh".to_string(),
             ai_worker_tab_id: None,
             warm_newtab: None,
             warm_newtab_pending: false,
             bookmarks_rev: 1,
             history_rev: 1,
+            skills_rev: 1,
             last_tb_bookmarks_rev: Cell::new(0),
+            last_sb_bookmarks_rev: Cell::new(0),
             last_tb_history_rev: Cell::new(0),
+            last_sb_history_rev: Cell::new(0),
+            last_sb_skills_rev: Cell::new(0),
+            pending_open_fb_sheet_in_cowork: false,
+            fb_sheet_restore_ai_mode: None,
+            fb_sheet_return_tab_id: None,
+            fb_sheet_auto_watch: false,
+            fb_sheet_last_auto_key: None,
+            fb_sheet_url: String::new(),
+            fb_apps_script_url: String::new(),
+            fb_sheet_privacy: "Công khai".to_string(),
+            fb_sheet_history_json: "{}".to_string(),
+            fb_sheet_pending_dispatch: None,
+            fb_sheet_active_run: None,
             last_resizer_theme: RefCell::new(String::new()),
             session_dirty_since: Cell::new(None),
             context_menu_prefs_json: Self::normalize_context_menu_prefs("{}"),
@@ -3773,6 +6783,7 @@ impl TpBrowserApp {
             shopee_discovery_json: shopee_discovery::unavailable(),
             tab_folders: Vec::new(),
             tab_unload_minutes: 30,
+            tab_archive_hours: 0,
             tab_unload_whitelist: "chat.zalo.me,messenger.com,banhang.shopee.vn,seller-vn.tiktok.com".to_string(),
             pancake_api_key: String::new(),
             pancake_connected: false,
@@ -3814,6 +6825,8 @@ impl TpBrowserApp {
         app.compact_titlebar = false;
         app.titlebar_pinned = true;
         app.ui_theme = Self::normalize_theme(&app.ui_theme);
+        app.ui_font_preset = Self::normalize_ui_font_preset(&app.ui_font_preset);
+        app.ui_font_size = Self::normalize_ui_font_size(&app.ui_font_size);
         app.logo_style = Self::normalize_logo_style(&app.logo_style);
         app.sync_window_titlebar_theme();
         app.sync_window_icon();
@@ -3824,11 +6837,15 @@ impl TpBrowserApp {
             app.ensure_optional_shells();
             app.init_system_tray();
             app.load_skills();
+            app.load_fb_sheet_state();
             app.load_tasks();
             app.load_history();
+            app.load_downloads();
             app.load_exports_cache();
             app.load_session_or_default();
             app.spawn_compact_sidebar_watcher();
+            app.spawn_fb_sheet_auto_watcher();
+            app.spawn_local_tts_daemon();
             let preload_proxy = app.proxy.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(250));
@@ -3842,6 +6859,36 @@ impl TpBrowserApp {
     /// Build auxiliary shells only after a secondary detach transaction commits.
     /// Primary runtimes set this flag during construction; failed staging keeps it
     /// false, so no optional WebView can be created before a live tab is moved.
+    fn ensure_split_resizer_shell(&mut self) {
+        if self.split_resizer_shell.is_some() {
+            return;
+        }
+        let shared_env = self.tab_shell.environment();
+        let theme = self.ui_theme.clone();
+        let background = if theme == "carrara-light" {
+            (246, 242, 234, 255)
+        } else {
+            (17, 19, 24, 255)
+        };
+        let proxy = self.proxy.clone();
+        if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_environment(shared_env)
+            .with_profile_name("default".to_string())
+            .with_theme(Theme::Light)
+            .with_background_color(background)
+            .with_visible(false)
+            .with_html(inject_ui_html(SPLIT_RESIZER_HTML, &theme))
+            .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
+            .with_bounds(Rect {
+                position: LogicalPosition::new(600, 40).into(),
+                size: LogicalSize::new(6, 700).into(),
+            })
+            .build_as_child(&self.window)
+        {
+            self.split_resizer_shell = Some(wv);
+        }
+    }
+
     fn ensure_optional_shells(&mut self) {
         if !self.optional_shells_enabled {
             return;
@@ -3857,7 +6904,7 @@ impl TpBrowserApp {
                 .with_environment(shared_env.clone()).with_profile_name("default".to_string())
                 .with_theme(Theme::Light).with_background_color(background).with_visible(false)
                 .with_initialization_script(SHELL_SHORTCUTS_JS)
-                .with_html(inject_ui_html(CHAT_HEADER_HTML, &theme))
+                .with_html(inject_ui_html_with_font(CHAT_HEADER_HTML, &theme, &self.ui_font_preset, &self.ui_font_size))
                 .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
                 .with_bounds(Rect { position: LogicalPosition::new(1000, 0).into(), size: LogicalSize::new(RIGHT_AI_DOCK_WIDTH, FB_CHAT_HEADER_HEIGHT).into() })
                 .build_as_child(&self.window) { self.chat_header_shell = Some(wv); }
@@ -3870,7 +6917,7 @@ impl TpBrowserApp {
                 .with_environment(shared_env.clone()).with_profile_name("default".to_string())
                 .with_theme(Theme::Light).with_background_color(background).with_visible(false)
                 .with_initialization_script(SHELL_SHORTCUTS_JS)
-                .with_html(inject_ui_html(AI_PANEL_HTML, &theme))
+                .with_html(inject_ui_html_with_font(AI_PANEL_HTML, &theme, &self.ui_font_preset, &self.ui_font_size))
                 .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
                 .with_bounds(Rect { position: LogicalPosition::new(1000, FB_CHAT_HEADER_HEIGHT as i32).into(), size: LogicalSize::new(RIGHT_AI_DOCK_WIDTH, 760).into() })
                 .build_as_child(&self.window) {
@@ -3903,13 +6950,14 @@ impl TpBrowserApp {
                 .build_as_child(&self.window) { self.sidebar_resizer_shell = Some(wv); }
             Self::log_perf("secondary hydrate sidebar resizer shell", started.elapsed().as_secs_f64() * 1000.0);
         }
+        self.ensure_split_resizer_shell();
         if self.settings_shell.is_none() {
             let started = Instant::now();
             let proxy = self.proxy.clone();
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env).with_profile_name("default".to_string())
                 .with_transparent(true).with_theme(Theme::Light)
-                .with_html(inject_ui_html(SETTINGS_MODAL_HTML, &theme))
+                .with_html(inject_ui_html_with_font(SETTINGS_MODAL_HTML, &theme, &self.ui_font_preset, &self.ui_font_size))
                 .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
                 .with_bounds(Rect { position: LogicalPosition::new(0, 0).into(), size: LogicalSize::new(860, 560).into() })
                 .build_as_child(&self.window) {
@@ -3917,6 +6965,9 @@ impl TpBrowserApp {
                 self.settings_shell = Some(wv);
             }
             Self::log_perf("secondary hydrate settings shell", started.elapsed().as_secs_f64() * 1000.0);
+        }
+        if self.force_dark_glass {
+            self.ensure_wallpaper_backdrop_shell();
         }
     }
 
@@ -3938,7 +6989,7 @@ impl TpBrowserApp {
             SHELL_SHORTCUTS_JS,
             CHANNEL_UNREAD_WATCHER_JS.replace("__CH__", "fb")
         );
-        if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+        let core_wv = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_environment(shared_env)
             .with_profile_name("default".to_string())
             .with_user_agent(CHROME_USER_AGENT)
@@ -3948,15 +6999,14 @@ impl TpBrowserApp {
             .with_visible(false)
             .with_initialization_script(&fb_watch_js)
             .with_url("https://www.messenger.com")
-            .with_ipc_handler(move |req| {
-                Self::handle_ipc(&proxy_ipc, req.body(), None);
-            })
             .with_bounds(Rect {
                 position: LogicalPosition::new(980, 360).into(),
                 size: LogicalSize::new(392, 480).into(),
             })
-            .build_as_child(&self.window)
-        {
+            .build_as_child(&self.window);
+        if let Ok(wv) = core_wv {
+            #[cfg(target_os = "windows")]
+            install_stealth_ipc_handler(&wv, proxy_ipc, None);
             let _ = wv.set_memory_usage_level(MemoryUsageLevel::Normal);
             self.fb_shell = Some(wv);
         }
@@ -3983,15 +7033,14 @@ impl TpBrowserApp {
             .with_visible(false)
             .with_initialization_script(&zalo_watch_js)
             .with_url("https://chat.zalo.me")
-            .with_ipc_handler(move |req| {
-                Self::handle_ipc(&proxy_ipc, req.body(), None);
-            })
             .with_bounds(Rect {
                 position: LogicalPosition::new(980, 360).into(),
                 size: LogicalSize::new(392, 480).into(),
             })
             .build_as_child(&self.window)
         {
+            #[cfg(target_os = "windows")]
+            install_stealth_ipc_handler(&wv, proxy_ipc, None);
             let _ = wv.set_memory_usage_level(MemoryUsageLevel::Normal);
             self.zalo_shell = Some(wv);
         }
@@ -3999,7 +7048,9 @@ impl TpBrowserApp {
 
     fn ensure_custom_popup_shell(&mut self, url: &str) {
         if let Some(wv) = &self.custom_popup_shell {
-            if self.custom_popup_url != url && !url.is_empty() {
+            let preserve_gemini = url == DEFAULT_GEMINI_WEB_URL
+                && self.custom_popup_url.to_ascii_lowercase().contains("gemini.google.com");
+            if !preserve_gemini && self.custom_popup_url != url && !url.is_empty() {
                 let _ = wv.load_url(url);
                 self.custom_popup_url = url.to_string();
             }
@@ -4008,28 +7059,100 @@ impl TpBrowserApp {
         let shared_env = self.tab_shell.environment();
         let proxy_ipc = self.proxy.clone();
         let target_url = if url.is_empty() { "https://www.google.com" } else { url };
+        let custom_init = format!("{}\n{}", SHELL_SHORTCUTS_JS, WEBCHAT_BRIDGE_JS);
+        let wv_theme = if self.ui_theme == "carrara-light" || self.ui_theme == "warm-paper" || self.ui_theme == "light" {
+            Theme::Light
+        } else {
+            Theme::Dark
+        };
         if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
             .with_environment(shared_env)
             .with_profile_name("default".to_string())
             .with_user_agent(CHROME_USER_AGENT)
             .with_autoplay(true)
             .with_clipboard(true)
-            .with_theme(Theme::Light)
+            .with_theme(wv_theme)
             .with_visible(false)
-            .with_initialization_script(SHELL_SHORTCUTS_JS)
+            .with_initialization_script(&custom_init)
             .with_url(target_url)
-            .with_ipc_handler(move |req| {
-                Self::handle_ipc(&proxy_ipc, req.body(), None);
-            })
             .with_bounds(Rect {
                 position: LogicalPosition::new(980, 360).into(),
                 size: LogicalSize::new(392, 480).into(),
             })
             .build_as_child(&self.window)
         {
+            #[cfg(target_os = "windows")]
+            install_stealth_ipc_handler(&wv, proxy_ipc, None);
             let _ = wv.set_memory_usage_level(MemoryUsageLevel::Normal);
             self.custom_popup_url = target_url.to_string();
             self.custom_popup_shell = Some(wv);
+        }
+    }
+
+    fn container_id_from_profile(profile_name: &str) -> Option<String> {
+        profile_name
+            .strip_prefix("container_")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+    }
+
+    fn is_legitimate_auth_or_call_popup(popup_url: &str, has_explicit_size: bool) -> bool {
+        if has_explicit_size || popup_url.is_empty() || popup_url == "about:blank" {
+            return true;
+        }
+        let lower = popup_url.to_lowercase();
+        lower.contains("accounts.google.com")
+            || lower.contains("/dialog/oauth")
+            || lower.contains("/oauth")
+            || lower.contains("/login")
+            || lower.contains("://login.")
+            || lower.contains("facebook.com/checkpoint")
+            || lower.contains("/groupcall")
+            || lower.contains("call.messenger.com")
+    }
+
+    fn handle_new_window_request(
+        popup_url: String,
+        features: wry::NewWindowFeatures,
+        proxy: &WindowProxy,
+        container_id: Option<String>,
+    ) -> NewWindowResponse {
+        let lower = popup_url.to_lowercase();
+        // Chặn đứng mọi cửa sổ/tab quảng cáo, cá cược, popunder tự nhảy ra
+        let is_ad_or_popunder = lower.contains("chinhhang")
+            || lower.contains("adqc.")
+            || lower.contains("popunder")
+            || lower.contains("doubleclick")
+            || lower.contains("googlesyndication")
+            || lower.contains("adservice")
+            || lower.contains("popads")
+            || lower.contains("hitclub")
+            || lower.contains("sunwin")
+            || lower.contains("rikvip")
+            || lower.contains("gemwin")
+            || lower.contains("win79")
+            || lower.contains("yo88")
+            || lower.contains("uk88")
+            || lower.contains("bom88")
+            || lower.contains("tic88")
+            || lower.contains("haywin")
+            || lower.contains("zowin")
+            || lower.contains("zo88");
+
+        if ADBLOCK_ENABLED.load(Ordering::Relaxed) && is_ad_or_popunder {
+            return NewWindowResponse::Deny;
+        }
+
+        if Self::is_legitimate_auth_or_call_popup(&popup_url, features.size.is_some()) {
+            NewWindowResponse::Allow
+        } else {
+            let _ = proxy.send_event(AppCmd::NewTab {
+                url: popup_url,
+                isolated: false,
+                container_id,
+            });
+            NewWindowResponse::Deny
         }
     }
 
@@ -4062,22 +7185,104 @@ impl TpBrowserApp {
             let _ = body.load_url(url);
         } else {
             let proxy_body = self.proxy.clone();
+            let proxy_load = self.proxy.clone();
+            let proxy_new_win = self.proxy.clone();
+            let glance_container_id = Self::container_id_from_profile(&profile);
             let is_priv = profile.starts_with("container_private_");
             let allow_exts = !is_priv || self.allow_extensions_in_private;
-            let needs_ext_init = allow_exts && !self.initialized_ext_profiles.contains(&profile);
-            let mut builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
-                .with_environment(shared_env.clone())
+            let glance_init_script = format!(
+                "{}\n{}",
+                SHELL_SHORTCUTS_JS,
+                r#"
+(function(){
+  if (window.__TP_GLANCE_META_INIT) return;
+  window.__TP_GLANCE_META_INIT = true;
+  var lastSig = "";
+  function reportMeta() {
+    try {
+      var u = window.location.href || "";
+      if (!u || u === "about:blank" || u.indexOf("chrome-extension:") === 0) return;
+      var t = (document.title || "").replace(/\s+/g, " ").trim();
+      var sig = u + "|" + t;
+      if (sig === lastSig) return;
+      lastSig = sig;
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && typeof bus.postMessage === "function") {
+        bus.postMessage(JSON.stringify({ cmd: "glance_meta", url: u, title: t }));
+      }
+    } catch (_) {}
+  }
+  window.addEventListener("DOMContentLoaded", reportMeta);
+  window.addEventListener("load", reportMeta);
+  window.addEventListener("popstate", function(){ setTimeout(reportMeta, 60); });
+  window.addEventListener("hashchange", function(){ setTimeout(reportMeta, 60); });
+  try {
+    var op = history.pushState;
+    if (typeof op === "function") {
+      history.pushState = function() { var r = op.apply(this, arguments); setTimeout(reportMeta, 60); return r; };
+    }
+    var or = history.replaceState;
+    if (typeof or === "function") {
+      history.replaceState = function() { var r = or.apply(this, arguments); setTimeout(reportMeta, 60); return r; };
+    }
+  } catch (_) {}
+  try {
+    var obs = new MutationObserver(function(){ reportMeta(); });
+    var startObs = function() {
+      var target = document.querySelector("title") || document.head || document.documentElement;
+      if (target) obs.observe(target, { childList: true, subtree: true, characterData: true });
+    };
+    if (document.head || document.documentElement) startObs();
+    else window.addEventListener("DOMContentLoaded", startObs, { once: true });
+  } catch (_) {}
+})();
+"#
+            );
+            let effective_ua = self.effective_user_agent_for_profile(&profile);
+            let proxy_info = self.effective_proxy_for_profile(&profile);
+            let mut ext_init_key = profile.clone();
+            let mut builder = if let Some((ctx_key, data_dir, proxy_cfg)) = proxy_info {
+                ext_init_key = format!("proxy_env::{}", ctx_key);
+                let _ = fs::create_dir_all(&data_dir);
+                let pctx = self
+                    .proxy_web_contexts
+                    .entry(ctx_key)
+                    .or_insert_with(|| WebContext::new(Some(data_dir)));
+                WebViewBuilder::new_with_web_context(pctx)
+                    .with_proxy_config(proxy_cfg)
+                    .with_profile_name("default".to_string())
+            } else {
+                WebViewBuilder::new_with_web_context(&mut self.web_context)
+                    .with_environment(shared_env.clone())
+                    .with_profile_name(profile.clone())
+            };
+            let needs_ext_init = allow_exts && !self.initialized_ext_profiles.contains(&ext_init_key);
+            builder = builder
                 .with_browser_extensions_enabled(allow_exts)
-                .with_profile_name(profile.clone())
-                .with_user_agent(CHROME_USER_AGENT)
+                .with_user_agent(effective_ua)
                 .with_autoplay(true)
                 .with_clipboard(true)
                 .with_theme(Theme::Light)
                 .with_visible(false)
-                .with_initialization_script(SHELL_SHORTCUTS_JS)
+                .with_initialization_script(&glance_init_script)
                 .with_url(url)
-                .with_ipc_handler(move |req| {
-                    Self::handle_ipc(&proxy_body, req.body(), None);
+                .with_on_page_load_handler(move |event, loaded_url| {
+                    if matches!(event, PageLoadEvent::Finished) {
+                        let _ = proxy_load.send_event(AppCmd::GlanceMeta {
+                            url: loaded_url,
+                            title: String::new(),
+                        });
+                    }
+                })
+                .with_new_window_req_handler(move |popup_url, features| {
+                    Self::handle_new_window_request(
+                        popup_url,
+                        features,
+                        &proxy_new_win,
+                        glance_container_id.clone(),
+                    )
                 })
                 .with_bounds(Rect {
                     position: LogicalPosition::new(0, 0).into(),
@@ -4087,8 +7292,10 @@ impl TpBrowserApp {
                 builder = builder.with_extensions_path(self.exe_dir.join("extensions"));
             }
             if let Ok(wv) = builder.build_as_child(&self.window) {
+                #[cfg(target_os = "windows")]
+                install_stealth_ipc_handler(&wv, proxy_body, None);
                 if needs_ext_init {
-                    self.initialized_ext_profiles.insert(profile.clone());
+                    self.initialized_ext_profiles.insert(ext_init_key);
                     for u in &self.unpacked_extensions {
                         if u.enabled {
                             Self::add_extension_path_to_webview(&wv, Path::new(&u.path), None);
@@ -4102,7 +7309,7 @@ impl TpBrowserApp {
 
         if self.glance_header_shell.is_none() {
             let proxy_hdr = self.proxy.clone();
-            let header_html = inject_ui_html(GLANCE_HEADER_HTML, &self.ui_theme);
+            let header_html = inject_ui_html_with_font(GLANCE_HEADER_HTML, &self.ui_theme, &self.ui_font_preset, &self.ui_font_size);
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env.clone())
                 .with_browser_extensions_enabled(true)
@@ -4121,6 +7328,30 @@ impl TpBrowserApp {
                 .build_as_child(&self.window)
             {
                 self.glance_header_shell = Some(wv);
+            }
+        }
+
+        if self.glance_rail_shell.is_none() {
+            let proxy_rail = self.proxy.clone();
+            let rail_html = inject_ui_html(GLANCE_RAIL_HTML, &self.ui_theme);
+            if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+                .with_environment(shared_env.clone())
+                .with_browser_extensions_enabled(false)
+                .with_profile_name("default".to_string())
+                .with_transparent(true)
+                .with_theme(Theme::Light)
+                .with_visible(false)
+                .with_html(rail_html)
+                .with_ipc_handler(move |req| {
+                    Self::handle_ipc(&proxy_rail, req.body(), None);
+                })
+                .with_bounds(Rect {
+                    position: LogicalPosition::new(0, 0).into(),
+                    size: LogicalSize::new(layout::GLANCE_RAIL_WIDTH, 396).into(),
+                })
+                .build_as_child(&self.window)
+            {
+                self.glance_rail_shell = Some(wv);
             }
         }
 
@@ -4181,6 +7412,12 @@ impl TpBrowserApp {
         if trimmed.eq_ignore_ascii_case("tp://history") {
             return "tp://history".to_string();
         }
+        if trimmed.eq_ignore_ascii_case("tp://404") {
+            return "tp://404".to_string();
+        }
+        if trimmed.eq_ignore_ascii_case("tp://sleep") {
+            return "tp://sleep".to_string();
+        }
         if trimmed.eq_ignore_ascii_case("tp://workspace") {
             return "tp://workspace".to_string();
         }
@@ -4215,6 +7452,12 @@ impl TpBrowserApp {
         if url == "tp://history" {
             return "Lịch sử duyệt web".to_string();
         }
+        if url == "tp://404" {
+            return "Không tìm thấy trang (404)".to_string();
+        }
+        if url == "tp://sleep" {
+            return "☾ Tab ngủ đông".to_string();
+        }
         if url == "tp://workspace" {
             return "Không gian TMĐT".to_string();
         }
@@ -4233,6 +7476,54 @@ impl TpBrowserApp {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
             "default".to_string()
         } else { id.to_string() }
+    }
+
+    fn fold_vn_ascii_char(c: char) -> char {
+        match c {
+            'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
+            'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
+            'đ' | 'Đ' => 'd',
+            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+            'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
+            'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
+            'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+            'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
+            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+            'Ù' | 'Ú' | 'Ủ' | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
+            'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
+            _ => c.to_ascii_lowercase(),
+        }
+    }
+
+    fn container_slug_from_workspace_name(name: &str, existing: &[Workspace]) -> String {
+        let mut slug = String::new();
+        let mut prev_dash = false;
+        for ch in name.trim().chars() {
+            let folded = Self::fold_vn_ascii_char(ch);
+            if folded.is_ascii_alphanumeric() {
+                slug.push(folded);
+                prev_dash = false;
+            } else if !slug.is_empty() && !prev_dash {
+                slug.push('-');
+                prev_dash = true;
+            }
+            if slug.len() >= 24 {
+                break;
+            }
+        }
+        let trimmed = slug.trim_matches('-').to_string();
+        let base = if trimmed.is_empty() || trimmed == "default" || trimmed.starts_with("private_") {
+            "space".to_string()
+        } else {
+            trimmed
+        };
+        let mut candidate = base.clone();
+        let mut suffix = 2usize;
+        while existing.iter().any(|w| w.container_id.eq_ignore_ascii_case(&candidate)) {
+            candidate = format!("{}-{}", base, suffix);
+            suffix += 1;
+        }
+        Self::normalize_container_id(&candidate)
     }
 
     fn container_profile_name(container_id: &str) -> String {
@@ -4336,6 +7627,55 @@ impl TpBrowserApp {
         }
     }
 
+    fn effective_user_agent_for_profile(&self, profile_name: &str) -> String {
+        if let Some(cid) = Self::container_id_from_profile(profile_name) {
+            if let Some(cfg) = self.container_network_profiles.get(&cid) {
+                let ua = sanitize_container_user_agent(&cfg.user_agent);
+                if !ua.is_empty() {
+                    return ua;
+                }
+            }
+        }
+        CHROME_USER_AGENT.to_string()
+    }
+
+    fn effective_proxy_for_profile(
+        &self,
+        profile_name: &str,
+    ) -> Option<(String, PathBuf, ProxyConfig)> {
+        let cid = Self::container_id_from_profile(profile_name)?;
+        if cid.starts_with("private_") {
+            return None;
+        }
+        let cfg = self.container_network_profiles.get(&cid)?;
+        let (canonical, opt_proxy) = parse_wry_proxy_config(&cfg.proxy_url).ok()?;
+        let proxy_cfg = opt_proxy?;
+        let ctx_key = format!("{}::{}", cid, canonical);
+        let data_dir = self.exe_dir.join("user_data").join("proxy_profiles").join(&cid);
+        Some((ctx_key, data_dir, proxy_cfg))
+    }
+
+    fn container_network_json_val(&self) -> JsonVal {
+        JsonVal::Obj(
+            self.container_network_profiles
+                .iter()
+                .map(|(cid, cfg)| {
+                    (
+                        cid.clone(),
+                        JsonVal::obj(vec![
+                            ("proxy_url", JsonVal::Str(cfg.proxy_url.clone())),
+                            ("user_agent", JsonVal::Str(cfg.user_agent.clone())),
+                        ]),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    fn container_network_json(&self) -> String {
+        self.container_network_json_val().to_json()
+    }
+
     fn build_tab_webview(
         &mut self,
         tab_id: u64,
@@ -4345,8 +7685,8 @@ impl TpBrowserApp {
         is_worker: bool,
         visible: bool,
         should_sleep_load: bool,
+        sleep_title: Option<&str>,
     ) -> Option<BuiltTabWebView> {
-        let is_tiktok = url.to_lowercase().contains("tiktok.com");
         let proxy_ipc = self.proxy.for_tab(tab_id);
         let proxy_popup = self.proxy.for_tab(tab_id);
         let proxy_load = self.proxy.for_tab(tab_id);
@@ -4358,11 +7698,37 @@ impl TpBrowserApp {
 
         let is_private_profile = profile_name.starts_with("container_private_");
         let allow_exts = !is_private_profile || self.allow_extensions_in_private;
-        let needs_profile_ext_init = allow_exts && !self.initialized_ext_profiles.contains(profile_name);
+        let effective_ua = self.effective_user_agent_for_profile(profile_name);
+        let proxy_info = self.effective_proxy_for_profile(profile_name);
+        let mut ext_init_key = profile_name.to_string();
         let exts_seed = self.installed_extensions_compact_json();
+        let fdg_seed = self.force_dark_config_json();
+        let initial_bg = if self.tab_should_use_transparent_bg(url) {
+            (0, 0, 0, 0)
+        } else if self.ui_theme == "carrara-light" {
+            (246, 242, 234, 255)
+        } else {
+            (14, 16, 20, 255)
+        };
 
-        let mut builder = WebViewBuilder::new_with_web_context(&mut self.web_context)
-            .with_environment(shared_env)
+        let mut builder = if let Some((ctx_key, data_dir, proxy_cfg)) = proxy_info {
+            ext_init_key = format!("proxy_env::{}", ctx_key);
+            let _ = fs::create_dir_all(&data_dir);
+            let pctx = self
+                .proxy_web_contexts
+                .entry(ctx_key)
+                .or_insert_with(|| WebContext::new(Some(data_dir)));
+            WebViewBuilder::new_with_web_context(pctx)
+                .with_proxy_config(proxy_cfg)
+                .with_profile_name("default".to_string())
+        } else {
+            WebViewBuilder::new_with_web_context(&mut self.web_context)
+                .with_environment(shared_env)
+                .with_profile_name(profile_name.to_string())
+        };
+        let needs_profile_ext_init = allow_exts && !self.initialized_ext_profiles.contains(&ext_init_key);
+        builder = builder
+            .with_user_agent(effective_ua)
             .with_autoplay(true)
             .with_clipboard(true)
             .with_devtools(true)
@@ -4372,12 +7738,7 @@ impl TpBrowserApp {
             builder = builder.with_browser_extensions_enabled(true);
         }
         builder = builder
-            .with_background_color(if self.ui_theme == "carrara-light" {
-                (246, 242, 234, 255)
-            } else {
-                (14, 16, 20, 255)
-            })
-            .with_profile_name(profile_name.to_string())
+            .with_background_color(initial_bg)
             .with_download_started_handler(move |uri, path| {
                 let downloads = std::env::var_os("USERPROFILE")
                     .map(PathBuf::from)
@@ -4417,7 +7778,7 @@ impl TpBrowserApp {
                 });
             });
 
-        if !is_tiktok {
+        {
             let worker_guard = if is_worker {
                 "window.__tpIsWorkerTab=true;window.alert=function(){};window.confirm=function(){return true;};window.prompt=function(){return null;};window.print=function(){};window.add_eventListener('beforeunload',function(e){e.stopImmediatePropagation();},true);\n"
             } else {
@@ -4434,19 +7795,23 @@ impl TpBrowserApp {
                 self.context_menu_prefs_json.clone()
             };
             let init_js = format!(
-                "{}window.__tpBoostsMap = {};\nwindow.__tpContextMenuPrefs = {};\nwindow.__tpInstalledExtensions = {};\n{}\n{}",
+                "{}window.__tpBoostsMap = {};\nwindow.__tpContextMenuPrefs = {};\nwindow.__tpInstalledExtensions = {};\nwindow.__tpForceDarkConfig = {};\n{}\n{}",
                 worker_guard,
                 boost_seed,
                 ctx_seed,
                 exts_seed,
+                fdg_seed,
                 CONTENT_AGENT_JS.replace("__TAB_ID__", &tab_id.to_string()),
                 ""
             );
             builder = builder.with_initialization_script(&init_js);
         }
 
+        Self::set_tab_permission_domain(tab_id, url);
+
         let mut builder = builder
             .with_on_page_load_handler(move |event, loaded_url| {
+                Self::set_tab_permission_domain(tab_id, &loaded_url);
                 if matches!(event, PageLoadEvent::Finished) {
                     let _ = proxy_load.send_event(AppCmd::PageFinished {
                         tab_id,
@@ -4455,57 +7820,18 @@ impl TpBrowserApp {
                 }
             })
             // Let WebView2 show its native permission prompt unless the user
-            // explicitly configured a persisted policy in Settings.
-            .with_permission_handler(|kind| Self::permission_response_for_kind(kind))
-            .with_new_window_req_handler(move |popup_url, features| {
-                let lower = popup_url.to_lowercase();
-                // Chặn đứng mọi cửa sổ/tab quảng cáo, cá cược, popunder tự nhảy ra
-                let is_ad_or_popunder = lower.contains("chinhhang")
-                    || lower.contains("adqc.")
-                    || lower.contains("popunder")
-                    || lower.contains("doubleclick")
-                    || lower.contains("googlesyndication")
-                    || lower.contains("adservice")
-                    || lower.contains("popads")
-                    || lower.contains("hitclub")
-                    || lower.contains("sunwin")
-                    || lower.contains("rikvip")
-                    || lower.contains("gemwin")
-                    || lower.contains("win79")
-                    || lower.contains("yo88")
-                    || lower.contains("uk88")
-                    || lower.contains("bom88")
-                    || lower.contains("tic88")
-                    || lower.contains("haywin")
-                    || lower.contains("zowin")
-                    || lower.contains("zo88");
-
-                if ADBLOCK_ENABLED.load(Ordering::Relaxed) && is_ad_or_popunder {
-                    return NewWindowResponse::Deny;
+            // explicitly configured a persisted per-site or global policy.
+            .with_permission_handler(move |kind| Self::permission_response_for_tab(tab_id, kind))
+            .with_new_window_req_handler({
+                let src_container_id = Self::container_id_from_profile(profile_name);
+                move |popup_url, features| {
+                    Self::handle_new_window_request(
+                        popup_url,
+                        features,
+                        &proxy_popup,
+                        src_container_id.clone(),
+                    )
                 }
-
-                let is_call_or_auth = features.size.is_some()
-                    || popup_url.is_empty()
-                    || popup_url == "about:blank"
-                    || popup_url.contains("messenger.com")
-                    || popup_url.contains("facebook.com")
-                    || popup_url.contains("accounts.google.com")
-                    || popup_url.contains("oauth")
-                    || popup_url.contains("login");
-
-                if is_call_or_auth {
-                    NewWindowResponse::Allow
-                } else {
-                    let _ = proxy_popup.send_event(AppCmd::NewTab {
-                        url: popup_url,
-                        isolated: false,
-                        container_id: None,
-                    });
-                    NewWindowResponse::Deny
-                }
-            })
-            .with_ipc_handler(move |req| {
-                Self::handle_ipc(&proxy_ipc, req.body(), Some(tab_id));
             })
             .with_bounds(viewport_rect);
 
@@ -4515,11 +7841,24 @@ impl TpBrowserApp {
 
         let is_ext_url = url.starts_with("chrome-extension://");
         builder = if should_sleep_load {
-            builder.with_html("<html><body style='background:#0d0f14; color:#94a3b8; font-family:sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0;'><div style='text-align:center;'>⚡ <span style='font-size:13px;'>Đang ngủ đông để tiết kiệm RAM... Bấm để đánh thức</span></div></body></html>")
+            let title_for_sleep = sleep_title.unwrap_or_else(|| url);
+            builder.with_html(system_pages::build_sleep_tab_html(title_for_sleep, url))
         } else if url == "tp://newtab" {
             builder.with_html(cached_newtab_html(&self.ui_theme))
         } else if url == "tp://history" {
             builder.with_html(cached_history_html(&self.ui_theme))
+        } else if url == "tp://404" {
+            builder.with_html(system_pages::build_error_404_html(
+                "https://example.com/duong-dan-bi-lac",
+                "HTTP 404",
+                "Úi! Có vẻ như bạn đã bị lạc...",
+                "Trang bạn đang tìm kiếm không tồn tại hoặc đã được chuyển sang một thiên hà khác.",
+            ))
+        } else if url == "tp://sleep" {
+            builder.with_html(system_pages::build_sleep_tab_html(
+                "Facebook — Bảng tin & Thông báo",
+                "https://www.facebook.com/",
+            ))
         } else if url == "tp://workspace" {
             // Legacy sessions may still contain the old workspace URL. Keep those
             // sessions usable without loading the removed e-commerce dashboard.
@@ -4531,8 +7870,10 @@ impl TpBrowserApp {
         };
 
         if let Ok(webview) = builder.build_as_child(&self.window) {
+            #[cfg(target_os = "windows")]
+            install_stealth_ipc_handler(&webview, proxy_ipc, Some(tab_id));
             if needs_profile_ext_init {
-                self.initialized_ext_profiles.insert(profile_name.to_string());
+                self.initialized_ext_profiles.insert(ext_init_key);
                 for u in &self.unpacked_extensions {
                     if u.enabled {
                         Self::add_extension_path_to_webview(&webview, Path::new(&u.path), None);
@@ -4603,7 +7944,7 @@ impl TpBrowserApp {
         self.warm_newtab = None;
         let tab_id = NEXT_TAB_ID.fetch_add(1, Ordering::SeqCst);
         if let Some(built) =
-            self.build_tab_webview(tab_id, "tp://newtab", &profile_name, false, false, false, false)
+            self.build_tab_webview(tab_id, "tp://newtab", &profile_name, false, false, false, false, None)
         {
             let _ = built.webview.set_visible(false);
             let _ = built.webview.set_memory_usage_level(MemoryUsageLevel::Low);
@@ -4629,7 +7970,7 @@ impl TpBrowserApp {
         lazy: bool,
         container_id: Option<String>,
     ) -> Option<u64> {
-        if self.tabs.len() >= 14 {
+        if (worker_kind.is_none() && self.tabs.len() >= 14) || self.tabs.len() >= 20 {
             return None;
         }
         let container_id = container_id.as_deref().map(Self::normalize_container_id).unwrap_or_else(|| {
@@ -4658,6 +7999,7 @@ impl TpBrowserApp {
         let is_ext_url = url.starts_with("chrome-extension://");
         let should_sleep_load = lazy && !is_worker && !url.starts_with("tp://");
 
+        let title = custom_title.unwrap_or_else(|| Self::title_from_url(&url));
         let warm_match = url == "tp://newtab"
             && !isolated
             && !is_worker
@@ -4691,6 +8033,7 @@ impl TpBrowserApp {
                 is_worker,
                 sync_now,
                 should_sleep_load,
+                Some(&title),
             )
             .map(|built| (tab_id, built, false))
         };
@@ -4707,7 +8050,6 @@ impl TpBrowserApp {
                     let _ = proxy_delayed.send_event(AppCmd::NavigateActive(ext_target));
                 });
             }
-            let title = custom_title.unwrap_or_else(|| Self::title_from_url(&url));
             let is_loaded = !should_sleep_load;
             let mut navigation_readiness = shopee_discovery::NavigationReadiness::default();
             #[cfg(target_os = "windows")]
@@ -4732,6 +8074,7 @@ impl TpBrowserApp {
                 pinned_origin_url: None,
                 tab_group_id: None,
                 is_loaded,
+                showing_error_page: false,
                 last_active_at: Instant::now(),
                 audible: false,
                 muted: false,
@@ -4762,6 +8105,16 @@ impl TpBrowserApp {
                 if !is_worker && !is_private {
                     self.mark_session_dirty();
                 }
+                if url == "tp://newtab" && !is_worker {
+                    self.focus_newtab_or_chrome_url(tab_id);
+                    let proxy_focus = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(45));
+                        let _ = proxy_focus.send_event(AppCmd::FocusNewTabOmnibox(tab_id));
+                        std::thread::sleep(std::time::Duration::from_millis(120));
+                        let _ = proxy_focus.send_event(AppCmd::FocusNewTabOmnibox(tab_id));
+                    });
+                }
                 if url == "tp://newtab" && !isolated && !is_worker {
                     self.schedule_prewarm_newtab(260);
                 }
@@ -4769,6 +8122,209 @@ impl TpBrowserApp {
             return Some(tab_id);
         }
         None
+    }
+
+    fn migrate_tab_container(
+        &mut self,
+        tab_id: u64,
+        target_container_raw: &str,
+        target_workspace_id: Option<&str>,
+        override_url: Option<&str>,
+    ) -> Option<u64> {
+        self.migrate_tab_container_impl(
+            tab_id,
+            target_container_raw,
+            target_workspace_id,
+            override_url,
+            false,
+        )
+    }
+
+    fn migrate_tab_container_impl(
+        &mut self,
+        tab_id: u64,
+        target_container_raw: &str,
+        target_workspace_id: Option<&str>,
+        override_url: Option<&str>,
+        force_recreate: bool,
+    ) -> Option<u64> {
+        let pos = self
+            .tabs
+            .iter()
+            .position(|t| t.id == tab_id && t.worker_kind.is_none())?;
+        let old_url = override_url
+            .map(ToString::to_string)
+            .unwrap_or_else(|| self.tabs[pos].url.clone());
+        let old_title = if override_url.is_some() {
+            Self::title_from_url(&old_url)
+        } else {
+            self.tabs[pos].title.clone()
+        };
+        let old_pinned = self.tabs[pos].pinned;
+        let old_essential = self.tabs[pos].essential;
+        let old_pinned_origin = self.tabs[pos].pinned_origin_url.clone();
+        let next_ws_id = target_workspace_id
+            .map(ToString::to_string)
+            .unwrap_or_else(|| self.tabs[pos].workspace_id.clone());
+        let old_container = Self::normalize_container_id(&self.tabs[pos].container_id);
+        let next_container = if self.tabs[pos].private && target_workspace_id.is_some() {
+            old_container.clone()
+        } else {
+            Self::normalize_container_id(target_container_raw)
+        };
+
+        if next_container == old_container && !force_recreate {
+            self.tabs[pos].workspace_id = next_ws_id;
+            if let Some(u) = override_url {
+                let norm = Self::normalize_url(u);
+                self.tabs[pos].url = norm.clone();
+                self.tabs[pos].title = Self::title_from_url(&norm);
+                if norm == "tp://newtab" {
+                    let _ = self.tabs[pos].webview.load_html(cached_newtab_html(&self.ui_theme));
+                } else if norm == "tp://history" {
+                    let _ = self.tabs[pos].webview.load_html(cached_history_html(&self.ui_theme));
+                } else {
+                    let _ = self.tabs[pos].webview.load_url(&norm);
+                }
+            }
+            return Some(tab_id);
+        }
+
+        let was_active = pos == self.active_idx;
+        let was_selected = self.selected_tab_ids.remove(&tab_id);
+        let was_anchor = self.tab_selection_anchor_id == Some(tab_id);
+        let was_paired = self.split_paired_tab_id == Some(tab_id);
+        let extra_pos = self.split_extra_tab_ids.iter().position(|id| *id == tab_id);
+
+        self.tabs[pos].navigation_readiness.close();
+        #[cfg(target_os = "windows")]
+        self.tabs[pos].navigation_events.teardown();
+        let removed = self.tabs.remove(pos);
+        drop(removed.webview);
+        self.mru_tab_ids.retain(|id| *id != tab_id);
+
+        if self
+            .warm_newtab
+            .as_ref()
+            .is_some_and(|w| w.container_id == next_container || w.container_id == old_container)
+        {
+            self.warm_newtab = None;
+        }
+
+        let profile_name = Self::container_profile_name(&next_container);
+        let norm_url = Self::normalize_url(&old_url);
+        let new_id = NEXT_TAB_ID.fetch_add(1, Ordering::SeqCst);
+        let Some(built) = self.build_tab_webview(
+            new_id,
+            &norm_url,
+            &profile_name,
+            false,
+            false,
+            was_active,
+            false,
+            None,
+        ) else {
+            return None;
+        };
+        let insert_idx = pos.min(self.tabs.len());
+        let mut navigation_readiness = shopee_discovery::NavigationReadiness::default();
+        #[cfg(target_os = "windows")]
+        if !built.navigation_events.state.is_usable() {
+            navigation_readiness.close();
+        }
+        self.tabs.insert(
+            insert_idx,
+            BrowserTab {
+                id: new_id,
+                navigation_readiness,
+                container_id: next_container.clone(),
+                workspace_id: next_ws_id,
+                profile_name,
+                url: norm_url,
+                title: old_title,
+                favicon_url: String::new(),
+                worker_kind: None,
+                private: next_container.starts_with("private_"),
+                ecom_worker_job: None,
+                worker_status: String::new(),
+                pinned: old_pinned,
+                essential: old_essential,
+                pinned_origin_url: old_pinned_origin,
+                tab_group_id: None,
+                is_loaded: true,
+                showing_error_page: false,
+                last_active_at: Instant::now(),
+                audible: false,
+                muted: false,
+                media_title: String::new(),
+                media_artist: String::new(),
+                webview: built.webview,
+                #[cfg(target_os = "windows")]
+                navigation_events: built.navigation_events,
+            },
+        );
+        if was_active {
+            self.active_idx = insert_idx;
+        }
+        if was_selected {
+            self.selected_tab_ids.insert(new_id);
+        }
+        if was_anchor {
+            self.tab_selection_anchor_id = Some(new_id);
+        }
+        if was_paired {
+            self.split_paired_tab_id = Some(new_id);
+        }
+        if let Some(ep) = extra_pos {
+            self.split_extra_tab_ids[ep] = new_id;
+        }
+        self.mru_tab_ids.insert(0, new_id);
+        self.mru_cycle_ids = None;
+        Some(new_id)
+    }
+
+    fn focus_newtab_or_chrome_url(&mut self, tab_id: u64) {
+        if self.floating_omnibox {
+            if let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id && t.url == "tp://newtab") {
+                let wv_ptr = &self.tabs[idx].webview as *const WebView;
+                // SAFETY: `self.tabs` is not mutated here; `focus_child_webview` only reads `self.window` and `wv`.
+                unsafe {
+                    self.focus_child_webview(&*wv_ptr);
+                }
+                let _ = self.tabs[idx].webview.evaluate_script(
+                    "if (window.__tpFocusNewTabOmnibox) window.__tpFocusNewTabOmnibox();",
+                );
+                return;
+            }
+        }
+        self.focus_chrome_url_bar_direct(true);
+    }
+
+    fn focus_chrome_url_bar_direct(&mut self, defer_popup_until_type: bool) {
+        if self.tab_orientation == TabOrientation::VerticalLeft {
+            if self.sidebar_collapsed || self.compact_mode {
+                self.execute(AppCmd::OpenFloatingUrlBar {
+                    seed: None,
+                    target_new_tab: false,
+                });
+                return;
+            }
+            self.focus_child_webview(&self.tab_shell);
+            let _ = self.tab_shell.evaluate_script(&format!(
+                "if (window.__tpFocusVerticalUrl) window.__tpFocusVerticalUrl({{\"deferPopupUntilType\":{}}});",
+                defer_popup_until_type
+            ));
+        } else {
+            if !self.titlebar_pinned && !self.titlebar_hover {
+                self.titlebar_hover = true;
+                self.relayout();
+            }
+            self.focus_child_webview(&self.titlebar_shell);
+            let _ = self.titlebar_shell.evaluate_script(&format!(
+                "if (window.__tpFocusTitlebarUrl) window.__tpFocusTitlebarUrl({{\"deferPopupUntilType\":{}}});",
+                defer_popup_until_type
+            ));
+        }
     }
 
     fn titlebar_height(&self) -> u32 {
@@ -4781,8 +8337,7 @@ impl TpBrowserApp {
         }
     }
 
-    fn relayout(&self) {
-        let t0 = Instant::now();
+    fn current_shell_layout(&self) -> (tao::dpi::LogicalSize<u32>, f64, layout::ShellLayout) {
         let scale = self.window.scale_factor();
         let logical = self.window.inner_size().to_logical::<u32>(scale);
         let top_reserved = self.titlebar_height();
@@ -4801,19 +8356,34 @@ impl TpBrowserApp {
         if let Some(ref mut dock) = shell.ai_dock {
             dock.y += top_reserved as i32;
         }
+        (logical, scale, shell)
+    }
 
-        let full_overlay_active = self.command_bar_open || self.mru_hud_open;
+    fn relayout(&self) {
+        let t0 = Instant::now();
+        let (logical, _scale, shell) = self.current_shell_layout();
+        let top_reserved = self.titlebar_height();
+
+        let full_overlay_active = self.command_bar_open
+            || self.floating_urlbar_open
+            || self.sidebar_menu_open
+            || self.mru_hud_open
+            || self.downloads_drawer_open;
+        #[cfg(target_os = "windows")]
+        COMPACT_MENU_OPEN.store(full_overlay_active, Ordering::Relaxed);
         if full_overlay_active {
             let _ = self.tab_shell.set_visible(true);
             let _ = self.tab_shell.set_bounds(Rect {
                 position: LogicalPosition::new(0, 0).into(),
                 size: LogicalSize::new(logical.width.max(320), logical.height.max(240)).into(),
             });
+            #[cfg(target_os = "windows")]
+            Self::bring_webview_to_front(&self.tab_shell);
             let _ = self.sidebar_resizer_shell.set_visible(false);
         } else if self.tab_orientation == TabOrientation::VerticalLeft && self.compact_mode {
-            let show_overlay = self.compact_sidebar_hover || self.command_bar_open;
+            let show_overlay = self.compact_sidebar_hover || self.command_bar_open || self.floating_urlbar_open;
             if show_overlay {
-                let tab_w = self.sidebar_width.clamp(180, 440);
+                let tab_w = self.sidebar_width.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
                 let _ = self.tab_shell.set_visible(true);
                 let _ = self.tab_shell.set_bounds(Rect {
                     position: LogicalPosition::new(0, top_reserved as i32).into(),
@@ -4831,7 +8401,7 @@ impl TpBrowserApp {
                 position: LogicalPosition::new(shell.tab_bar.x, shell.tab_bar.y).into(),
                 size: LogicalSize::new(shell.tab_bar.width, shell.tab_bar.height).into(),
             });
-            if !self.sidebar_collapsed && !self.command_bar_open && shell.tab_bar.width > 0 {
+            if !self.sidebar_collapsed && !self.command_bar_open && !self.floating_urlbar_open && shell.tab_bar.width > 0 {
                 let _ = self.sidebar_resizer_shell.set_visible(true);
                 let _ = self.sidebar_resizer_shell.set_bounds(Rect {
                     position: LogicalPosition::new(
@@ -4858,6 +8428,7 @@ impl TpBrowserApp {
             .count();
         if total > 0 {
             if self.view_mode == ContentViewMode::SingleTab || total == 1 {
+                let _ = self.split_resizer_shell.set_visible(false);
                 if let Some(active_tab) = self.tabs.get(self.active_idx) {
                     let _ = active_tab.webview.set_visible(true);
                     let _ = active_tab.webview.set_bounds(Rect {
@@ -4879,7 +8450,7 @@ impl TpBrowserApp {
                     Self::send_webview_to_back(&active_tab.webview);
                 }
                 for (idx, tab) in self.tabs.iter().enumerate() {
-                    if !tab.essential && tab.workspace_id != self.active_workspace_id {
+                    if tab.worker_kind.is_none() && !tab.essential && tab.workspace_id != self.active_workspace_id {
                         let _ = tab.webview.set_visible(false);
                         let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
                         continue;
@@ -4904,111 +8475,169 @@ impl TpBrowserApp {
                     }
                 }
             } else {
-                let paired_idx_opt = self.split_paired_tab_id.and_then(|pid| {
-                    self.tabs.iter().position(|t| {
-                        t.workspace_id == self.active_workspace_id
+                let mut pane_indices: Vec<usize> = Vec::with_capacity(4);
+                if let Some(act_tab) = self.tabs.get(self.active_idx) {
+                    if act_tab.worker_kind.is_none()
+                        && (act_tab.essential || act_tab.workspace_id == self.active_workspace_id)
+                    {
+                        pane_indices.push(self.active_idx);
+                    }
+                }
+                if let Some(pid) = self.split_paired_tab_id {
+                    if let Some(p_idx) = self.tabs.iter().position(|t| {
+                        t.worker_kind.is_none()
                             && t.id == pid
-                            && t.id != self.tabs[self.active_idx].id
-                    })
-                }).or_else(|| {
-                    let visible_indices = self.visible_tab_indices();
-                    if visible_indices.len() > 1 {
-                        let active_pos = visible_indices
-                            .iter()
-                            .position(|idx| *idx == self.active_idx)
-                            .unwrap_or(0);
-                        let pair_pos = if active_pos + 1 < visible_indices.len() {
-                            active_pos + 1
-                        } else {
-                            active_pos.saturating_sub(1)
-                        };
-                        visible_indices.get(pair_pos).copied()
-                    } else {
-                        None
+                            && (t.essential || t.workspace_id == self.active_workspace_id)
+                    }) {
+                        if !pane_indices.contains(&p_idx) {
+                            pane_indices.push(p_idx);
+                        }
                     }
-                });
+                }
+                for eid in &self.split_extra_tab_ids {
+                    if pane_indices.len() >= 4 {
+                        break;
+                    }
+                    if let Some(e_idx) = self.tabs.iter().position(|t| {
+                        t.worker_kind.is_none()
+                            && t.id == *eid
+                            && (t.essential || t.workspace_id == self.active_workspace_id)
+                    }) {
+                        if !pane_indices.contains(&e_idx) {
+                            pane_indices.push(e_idx);
+                        }
+                    }
+                }
+                // If user cycled into a split mode without explicitly picking extra panes yet,
+                // auto-fill from visible user tabs (2 for 2-pane modes, up to 4 for Grid/Spiral).
+                let target_panes = match self.view_mode {
+                    ContentViewMode::ColumnsBsp | ContentViewMode::RowsBsp => 2,
+                    ContentViewMode::Grid2x2 | ContentViewMode::SpiralBsp => {
+                        if pane_indices.len() >= 2 && (self.split_paired_tab_id.is_some() || !self.split_extra_tab_ids.is_empty()) {
+                            pane_indices.len()
+                        } else {
+                            4
+                        }
+                    }
+                    ContentViewMode::SingleTab => 1,
+                };
+                if pane_indices.len() < target_panes {
+                    for v_idx in self.visible_user_tab_indices() {
+                        if pane_indices.len() >= target_panes {
+                            break;
+                        }
+                        if !pane_indices.contains(&v_idx) {
+                            pane_indices.push(v_idx);
+                        }
+                    }
+                }
 
-                if (self.view_mode == ContentViewMode::ColumnsBsp || self.view_mode == ContentViewMode::RowsBsp) && paired_idx_opt.is_some() {
-                    let p_idx = paired_idx_opt.unwrap();
-                    let rects = compute_content_panes(
-                        shell.content_area,
-                        self.view_mode,
-                        2,
-                        self.master_ratio,
-                        4,
-                    );
-                    for (idx, tab) in self.tabs.iter().enumerate() {
-                        if !tab.essential && tab.workspace_id != self.active_workspace_id {
-                            let _ = tab.webview.set_visible(false);
-                            let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                            continue;
-                        }
-                        if idx == self.active_idx {
-                            if let Some(r) = rects.get(0) {
-                                let _ = tab.webview.set_visible(true);
-                                let _ = tab.webview.set_bounds(Rect {
-                                    position: LogicalPosition::new(r.x, r.y).into(),
-                                    size: LogicalSize::new(r.width, r.height).into(),
-                                });
-                                let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
-                                #[cfg(target_os = "windows")]
-                                Self::send_webview_to_back(&tab.webview);
-                            }
-                        } else if idx == p_idx {
-                            if let Some(r) = rects.get(1) {
-                                let _ = tab.webview.set_visible(true);
-                                let _ = tab.webview.set_bounds(Rect {
-                                    position: LogicalPosition::new(r.x, r.y).into(),
-                                    size: LogicalSize::new(r.width, r.height).into(),
-                                });
-                                let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
-                                #[cfg(target_os = "windows")]
-                                Self::send_webview_to_back(&tab.webview);
-                            }
-                        } else {
-                            let _ = tab.webview.set_visible(false);
-                            let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                        }
+                let split_gap = 6u32;
+                let rects = compute_content_panes(
+                    shell.content_area,
+                    self.view_mode,
+                    pane_indices.len().max(1),
+                    self.master_ratio,
+                    split_gap,
+                );
+                let mut pane_slot_by_tab_idx = HashMap::new();
+                for (slot, tab_idx) in pane_indices.iter().enumerate() {
+                    pane_slot_by_tab_idx.insert(*tab_idx, slot);
+                }
+
+                for (idx, tab) in self.tabs.iter().enumerate() {
+                    if tab.worker_kind.is_none() && !tab.essential && tab.workspace_id != self.active_workspace_id {
+                        let _ = tab.webview.set_visible(false);
+                        let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                        continue;
                     }
-                } else {
-                    let rects = compute_content_panes(
-                        shell.content_area,
-                        self.view_mode,
-                        total,
-                        self.master_ratio,
-                        4,
-                    );
-                    let mut pane_idx = 0usize;
-                    for tab in &self.tabs {
-                        if tab.workspace_id != self.active_workspace_id {
-                            let _ = tab.webview.set_visible(false);
-                            let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
-                            continue;
-                        }
-                        if let Some(r) = rects.get(pane_idx) {
+                    if tab.worker_kind.is_some() {
+                        let _ = tab.webview.set_visible(true);
+                        let _ = tab.webview.set_bounds(Rect {
+                            position: LogicalPosition::new(-16000, -16000).into(),
+                            size: LogicalSize::new(1280, 800).into(),
+                        });
+                        let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
+                        #[cfg(target_os = "windows")]
+                        Self::send_webview_to_back(&tab.webview);
+                        continue;
+                    }
+                    if let Some(&slot) = pane_slot_by_tab_idx.get(&idx) {
+                        if let Some(r) = rects.get(slot) {
                             let _ = tab.webview.set_visible(true);
                             let _ = tab.webview.set_bounds(Rect {
                                 position: LogicalPosition::new(r.x, r.y).into(),
                                 size: LogicalSize::new(r.width, r.height).into(),
                             });
-                            let _ = tab.webview.set_memory_usage_level(if tab.id == self.tabs[self.active_idx].id {
-                                MemoryUsageLevel::Normal
-                            } else {
-                                MemoryUsageLevel::Low
-                            });
+                            let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
                             #[cfg(target_os = "windows")]
                             Self::send_webview_to_back(&tab.webview);
+                            continue;
                         }
-                        pane_idx += 1;
                     }
+                    let _ = tab.webview.set_visible(false);
+                    let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
+                }
+                if !full_overlay_active {
+                    if let Some((sr, axis_x)) = layout::compute_split_resizer_rect(
+                        shell.content_area,
+                        self.view_mode,
+                        pane_indices.len(),
+                        self.master_ratio,
+                        split_gap,
+                    ) {
+                        let axis_str = if axis_x { "x" } else { "y" };
+                        let _ = self.split_resizer_shell.evaluate_script(&format!(
+                            "if (window.__tpSyncSplitResizer) window.__tpSyncSplitResizer({{\"axis\":\"{}\",\"ui_theme\":\"{}\"}});",
+                            axis_str,
+                            Self::escape_json(&self.ui_theme)
+                        ));
+                        let _ = self.split_resizer_shell.set_visible(true);
+                        let _ = self.split_resizer_shell.set_bounds(Rect {
+                            position: LogicalPosition::new(sr.x, sr.y).into(),
+                            size: LogicalSize::new(sr.width, sr.height).into(),
+                        });
+                        #[cfg(target_os = "windows")]
+                        if let Some(s) = &self.split_resizer_shell {
+                            Self::bring_webview_to_front(s);
+                        }
+                    } else {
+                        let _ = self.split_resizer_shell.set_visible(false);
+                    }
+                } else {
+                    let _ = self.split_resizer_shell.set_visible(false);
                 }
             }
+        } else {
+            let _ = self.split_resizer_shell.set_visible(false);
+        }
+        if self.force_dark_glass && total > 0 {
+            self.sync_wallpaper_backdrop();
+            if let Some(bd) = &self.wallpaper_backdrop_shell {
+                let _ = bd.set_bounds(Rect {
+                    position: LogicalPosition::new(shell.content_area.x, shell.content_area.y).into(),
+                    size: LogicalSize::new(shell.content_area.width, shell.content_area.height).into(),
+                });
+                let _ = bd.set_visible(true);
+                #[cfg(target_os = "windows")]
+                Self::send_webview_to_back(bd);
+            }
+        } else if let Some(bd) = &self.wallpaper_backdrop_shell {
+            let _ = bd.set_visible(false);
         }
 
-        // Bố trí Cửa sổ Chat: AI Cowork bỏ hẳn thanh trên (0px); Messenger / Zalo dùng thanh mini icon 28px
+        // Bố trí Cửa sổ Chat: AI Cowork bỏ hẳn thanh trên (0px); Messenger / Zalo dùng thanh mini icon 28px; WebChat Bridge mở rộng 62px / 98px
         let need_chat_header = self.chat_channel != ChatChannel::Ai;
         let chat_hdr_h = if need_chat_header {
-            FB_CHAT_HEADER_HEIGHT
+            if self.chat_channel == ChatChannel::Custom {
+                webchat_bridge_header_height(
+                    &self.custom_popup_url,
+                    &self.custom_popup_id,
+                    self.webchat_confirm_action_json.is_some(),
+                )
+            } else {
+                FB_CHAT_HEADER_HEIGHT
+            }
         } else {
             0
         };
@@ -5187,7 +8816,7 @@ impl TpBrowserApp {
         }
 
         if self.glance_open {
-            let (bd_r, hdr_r, body_r) = if self.glance_is_popup {
+            let (bd_r, hdr_r, body_r, rail_opt) = if self.glance_is_popup {
                 let (pw, ph) = if self.glance_popup_wide {
                     if self.glance_popup_w >= 540 {
                         (416, 520)
@@ -5202,16 +8831,18 @@ impl TpBrowserApp {
                 };
                 let anchor_bottom_left = self.tab_orientation == TabOrientation::VerticalLeft;
                 let effective_sb = if self.sidebar_collapsed { 62 } else { self.sidebar_width };
-                layout::compute_extension_popup_rects(
+                let (bd, hdr, body) = layout::compute_extension_popup_rects(
                     logical.width,
                     logical.height,
                     pw,
                     ph,
                     anchor_bottom_left,
                     effective_sb,
-                )
+                );
+                (bd, hdr, body, None)
             } else {
-                compute_glance_rects(logical.width, logical.height)
+                let gl = compute_glance_rail_layout(logical.width, logical.height, self.glance_popup_wide);
+                (gl.backdrop, gl.top_pill, gl.body, Some(gl.rail))
             };
             if let Some(bd) = &self.glance_backdrop_shell {
                 if self.glance_pinned {
@@ -5222,6 +8853,16 @@ impl TpBrowserApp {
                         position: LogicalPosition::new(bd_r.x, bd_r.y).into(),
                         size: LogicalSize::new(bd_r.width.max(1), bd_r.height.max(1)).into(),
                     });
+                    let bd_js = format!(
+                        "window.dispatchEvent(new CustomEvent('tp_glance_backdrop', {{detail:{{\"ui_theme\":\"{}\",\"show_frame\":{},\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}}}));",
+                        Self::escape_json(&self.ui_theme),
+                        !self.glance_is_popup,
+                        body_r.x,
+                        body_r.y,
+                        body_r.width,
+                        body_r.height,
+                    );
+                    let _ = bd.evaluate_script(&bd_js);
                     #[cfg(target_os = "windows")]
                     Self::bring_webview_to_front(bd);
                 }
@@ -5247,10 +8888,29 @@ impl TpBrowserApp {
                         position: LogicalPosition::new(body_r.x, body_r.y).into(),
                         size: LogicalSize::new(body_r.width.max(1), body_r.height.max(1)).into(),
                     });
+                    Self::apply_webview_rounded_corners(
+                        body,
+                        if self.glance_is_popup { 0 } else { 12 },
+                        body_r.width.max(1),
+                        body_r.height.max(1),
+                    );
                     #[cfg(target_os = "windows")]
                     Self::bring_webview_to_front(body);
                 } else {
                     let _ = body.set_visible(false);
+                }
+            }
+            if let Some(rail) = &self.glance_rail_shell {
+                if let Some(rail_r) = rail_opt {
+                    let _ = rail.set_visible(true);
+                    let _ = rail.set_bounds(Rect {
+                        position: LogicalPosition::new(rail_r.x, rail_r.y).into(),
+                        size: LogicalSize::new(rail_r.width.max(1), rail_r.height.max(1)).into(),
+                    });
+                    #[cfg(target_os = "windows")]
+                    Self::bring_webview_to_front(rail);
+                } else {
+                    let _ = rail.set_visible(false);
                 }
             }
         } else {
@@ -5259,6 +8919,9 @@ impl TpBrowserApp {
             }
             if let Some(hdr) = &self.glance_header_shell {
                 let _ = hdr.set_visible(false);
+            }
+            if let Some(rail) = &self.glance_rail_shell {
+                let _ = rail.set_visible(false);
             }
             for body in self.glance_body_shells.values() {
                 let _ = body.set_visible(false);
@@ -5512,6 +9175,102 @@ impl TpBrowserApp {
         }
     }
 
+    fn normalize_site_permission_domain(raw: &str) -> String {
+        let lower = raw.trim().to_ascii_lowercase();
+        if lower.is_empty()
+            || lower.starts_with("tp://")
+            || lower.starts_with("about:")
+            || lower.starts_with("data:")
+            || lower.starts_with("javascript:")
+            || lower.starts_with("file:")
+            || lower.starts_with("chrome:")
+            || lower.starts_with("edge:")
+        {
+            return String::new();
+        }
+        Self::normalize_boost_domain(&lower)
+            .trim_end_matches('.')
+            .to_string()
+    }
+
+    fn tab_permission_domains_map() -> &'static std::sync::Mutex<HashMap<u64, String>> {
+        TAB_PERMISSION_DOMAINS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+    }
+
+    fn site_permission_overrides_map() -> &'static std::sync::Mutex<BTreeMap<String, SitePermissionRule>> {
+        SITE_PERMISSION_OVERRIDES.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+    }
+
+    fn set_tab_permission_domain(tab_id: u64, url: &str) {
+        let domain = Self::normalize_site_permission_domain(url);
+        if let Ok(mut guard) = Self::tab_permission_domains_map().lock() {
+            if domain.is_empty() {
+                guard.remove(&tab_id);
+            } else {
+                guard.insert(tab_id, domain);
+            }
+        }
+    }
+
+    fn remove_tab_permission_domain(tab_id: u64) {
+        if let Ok(mut guard) = Self::tab_permission_domains_map().lock() {
+            guard.remove(&tab_id);
+        }
+    }
+
+    fn normalize_site_permissions_map(val: &JsonVal) -> BTreeMap<String, SitePermissionRule> {
+        let mut out = BTreeMap::new();
+        let JsonVal::Obj(entries) = val else {
+            return out;
+        };
+        for (raw_domain, rule_val) in entries {
+            let domain = Self::normalize_site_permission_domain(raw_domain);
+            if domain.is_empty() {
+                continue;
+            }
+            let rule = SitePermissionRule::from_json_val(rule_val);
+            if !rule.is_all_default() {
+                out.insert(domain, rule);
+            }
+        }
+        out
+    }
+
+    fn permission_type_key(kind: wry::PermissionKind) -> Option<&'static str> {
+        match kind {
+            wry::PermissionKind::Camera => Some("camera"),
+            wry::PermissionKind::Microphone => Some("microphone"),
+            wry::PermissionKind::Notifications => Some("notifications"),
+            wry::PermissionKind::ClipboardRead => Some("clipboard"),
+            _ => None,
+        }
+    }
+
+    fn resolve_site_permission_policy(
+        overrides: &BTreeMap<String, SitePermissionRule>,
+        domain: &str,
+        perm_type: &str,
+    ) -> Option<&'static str> {
+        let norm = Self::normalize_site_permission_domain(domain);
+        if norm.is_empty() {
+            return None;
+        }
+        let mut candidate: &str = &norm;
+        loop {
+            if let Some(rule) = overrides.get(candidate) {
+                let policy = Self::normalize_permission_policy(rule.policy_for(perm_type));
+                if policy != "default" {
+                    return Some(policy);
+                }
+            }
+            match candidate.split_once('.') {
+                Some((_, rest)) if rest.contains('.') => candidate = rest,
+                _ => break,
+            }
+        }
+        None
+    }
+
     fn permission_response_for_kind(kind: wry::PermissionKind) -> PermissionResponse {
         match kind {
             wry::PermissionKind::Camera => {
@@ -5530,11 +9289,83 @@ impl TpBrowserApp {
         }
     }
 
+    fn permission_response_for_tab(tab_id: u64, kind: wry::PermissionKind) -> PermissionResponse {
+        if let Some(perm_type) = Self::permission_type_key(kind) {
+            let domain = Self::tab_permission_domains_map()
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&tab_id).cloned())
+                .unwrap_or_default();
+            if !domain.is_empty() {
+                if let Ok(overrides) = Self::site_permission_overrides_map().lock() {
+                    if let Some(policy) = Self::resolve_site_permission_policy(&overrides, &domain, perm_type) {
+                        return Self::permission_response_from_code(Self::permission_policy_code(policy));
+                    }
+                }
+            }
+        }
+        Self::permission_response_for_kind(kind)
+    }
+
     fn sync_permission_atomics(&self) {
         PERMISSION_CAMERA.store(Self::permission_policy_code(&self.permission_camera), Ordering::Relaxed);
         PERMISSION_MICROPHONE.store(Self::permission_policy_code(&self.permission_microphone), Ordering::Relaxed);
         PERMISSION_NOTIFICATIONS.store(Self::permission_policy_code(&self.permission_notifications), Ordering::Relaxed);
         PERMISSION_CLIPBOARD.store(Self::permission_policy_code(&self.permission_clipboard), Ordering::Relaxed);
+        self.sync_site_permission_overrides();
+    }
+
+    fn sync_site_permission_overrides(&self) {
+        if let Ok(mut guard) = Self::site_permission_overrides_map().lock() {
+            *guard = self.site_permissions.clone();
+        }
+    }
+
+    fn site_permissions_json_val(&self) -> JsonVal {
+        let mut pairs: Vec<(String, JsonVal)> = Vec::with_capacity(self.site_permissions.len());
+        for (domain, rule) in &self.site_permissions {
+            if !rule.is_all_default() {
+                pairs.push((domain.clone(), rule.to_json_val()));
+            }
+        }
+        JsonVal::Obj(pairs)
+    }
+
+    fn cookie_domain_matches(cookie_domain: &str, target_domain: &str) -> bool {
+        let cd = cookie_domain.trim().trim_start_matches('.').to_ascii_lowercase();
+        let td = Self::normalize_site_permission_domain(target_domain);
+        if cd.is_empty() || td.is_empty() {
+            return false;
+        }
+        cd == td || cd.ends_with(&format!(".{}", td)) || td.ends_with(&format!(".{}", cd))
+    }
+
+    fn summarize_cookie_domains<'a, I>(cookies: I) -> Vec<(String, usize, usize)>
+    where
+        I: IntoIterator<Item = (&'a str, bool)>,
+    {
+        let mut counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        for (raw_dom, http_only) in cookies {
+            let dom = raw_dom.trim().trim_start_matches('.').to_ascii_lowercase();
+            if dom.is_empty() {
+                continue;
+            }
+            let entry = counts.entry(dom).or_insert((0, 0));
+            entry.0 += 1;
+            if http_only {
+                entry.1 += 1;
+            }
+        }
+        let mut out: Vec<(String, usize, usize)> = counts
+            .into_iter()
+            .map(|(dom, (total, ho))| (dom, total, ho))
+            .collect();
+        out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
+
+    fn site_permissions_json(&self) -> String {
+        self.site_permissions_json_val().to_json()
     }
 
     fn downloads_dir() -> PathBuf {
@@ -5594,6 +9425,323 @@ impl TpBrowserApp {
         }
     }
 
+    pub fn read_clipboard_text() -> Option<String> {
+        #[cfg(target_os = "windows")]
+        unsafe {
+            const CF_UNICODETEXT: u32 = 13;
+            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+                return None;
+            }
+            if OpenClipboard(0) == 0 {
+                return None;
+            }
+            let h_mem = GetClipboardData(CF_UNICODETEXT);
+            let out = if h_mem != 0 {
+                let ptr = GlobalLock(h_mem) as *const u16;
+                if ptr.is_null() {
+                    None
+                } else {
+                    const MAX_CLIP_U16: usize = 16_384;
+                    let mut len = 0usize;
+                    while len < MAX_CLIP_U16 && *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    let decoded = String::from_utf16_lossy(slice);
+                    GlobalUnlock(h_mem);
+                    Some(decoded)
+                }
+            } else {
+                None
+            };
+            CloseClipboard();
+            out
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            None
+        }
+    }
+
+    pub fn normalize_clipboard_single_line(raw: &str) -> String {
+        raw.replace(['\r', '\n', '\t'], " ").trim().to_string()
+    }
+
+    pub fn build_bmp_bytes_from_cf_dib(dib: &[u8]) -> Option<Vec<u8>> {
+        if dib.len() < 40 {
+            return None;
+        }
+        let bi_size = u32::from_le_bytes([dib[0], dib[1], dib[2], dib[3]]);
+        if bi_size < 40 || (bi_size as usize) > dib.len() {
+            return None;
+        }
+        let bit_count = u16::from_le_bytes([dib[14], dib[15]]) as u32;
+        let compression = u32::from_le_bytes([dib[16], dib[17], dib[18], dib[19]]);
+        let clr_used = u32::from_le_bytes([dib[32], dib[33], dib[34], dib[35]]);
+        let palette_entries = if clr_used > 0 {
+            clr_used
+        } else if bit_count <= 8 {
+            1u32 << bit_count
+        } else {
+            0
+        };
+        let masks_bytes = if bi_size == 40 && compression == 3 { 12u32 } else { 0u32 };
+        let offset = 14u32
+            .saturating_add(bi_size)
+            .saturating_add(masks_bytes)
+            .saturating_add(palette_entries.saturating_mul(4));
+        let total_size = 14u32.saturating_add(dib.len() as u32);
+        let mut out = Vec::with_capacity(total_size as usize);
+        out.extend_from_slice(b"BM");
+        out.extend_from_slice(&total_size.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+        out.extend_from_slice(dib);
+        Some(out)
+    }
+
+    pub fn read_clipboard_image_data_url() -> Option<String> {
+        #[cfg(target_os = "windows")]
+        unsafe {
+            const CF_DIB: u32 = 8;
+            if IsClipboardFormatAvailable(CF_DIB) == 0 {
+                return None;
+            }
+            if OpenClipboard(0) == 0 {
+                return None;
+            }
+            let h_mem = GetClipboardData(CF_DIB);
+            let bmp = if h_mem != 0 {
+                let sz = GlobalSize(h_mem);
+                let ptr = GlobalLock(h_mem) as *const u8;
+                let res = if !ptr.is_null() && sz >= 40 && sz <= 32 * 1024 * 1024 {
+                    let dib = std::slice::from_raw_parts(ptr, sz);
+                    Self::build_bmp_bytes_from_cf_dib(dib)
+                } else {
+                    None
+                };
+                if !ptr.is_null() {
+                    GlobalUnlock(h_mem);
+                }
+                res
+            } else {
+                None
+            };
+            CloseClipboard();
+            bmp.map(|bytes| format!("data:image/bmp;base64,{}", encode_base64(&bytes)))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            None
+        }
+    }
+
+    fn detect_image_mime_and_ext(bytes: &[u8], hint: &str) -> (&'static str, &'static str) {
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            ("image/png", "png")
+        } else if bytes.starts_with(b"\xFF\xD8\xFF") {
+            ("image/jpeg", "jpg")
+        } else if bytes.starts_with(b"BM") {
+            ("image/bmp", "bmp")
+        } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+            ("image/webp", "webp")
+        } else if bytes.starts_with(b"GIF8") {
+            ("image/gif", "gif")
+        } else if hint.contains("jpeg") || hint.contains("jpg") {
+            ("image/jpeg", "jpg")
+        } else if hint.contains("bmp") {
+            ("image/bmp", "bmp")
+        } else {
+            ("image/png", "png")
+        }
+    }
+
+    fn run_windows_ocr_on_image_data_url(image_data_url: &str) -> Result<String, String> {
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = image_data_url;
+            Err("Windows OCR chỉ hỗ trợ trên Windows".to_string())
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let (meta, b64_part) = image_data_url
+                .split_once(";base64,")
+                .ok_or_else(|| "Định dạng ảnh không hợp lệ".to_string())?;
+            let bytes = screenshot::decode_base64(b64_part.trim())
+                .map_err(|_| "Không giải mã được dữ liệu ảnh".to_string())?;
+            if bytes.len() < 32 {
+                return Err("Ảnh quá nhỏ hoặc rỗng".to_string());
+            }
+            let (_mime, ext) = Self::detect_image_mime_and_ext(&bytes, meta);
+            let seq = TTS_SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp_path = env::temp_dir().join(format!("tp_ocr_{}_{}.{}", std::process::id(), seq, ext));
+            fs::write(&tmp_path, &bytes).map_err(|e| format!("Lỗi ghi file tạm OCR: {}", e))?;
+
+            struct TmpGuard(PathBuf);
+            impl Drop for TmpGuard {
+                fn drop(&mut self) {
+                    let _ = fs::remove_file(&self.0);
+                }
+            }
+            let _guard = TmpGuard(tmp_path.clone());
+
+            let path_escaped = tmp_path.to_string_lossy().replace('\'', "''");
+            let ps_script = format!(
+                r#"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+[Windows.Storage.StorageFile, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+}})[0]
+function Await-WinRT($op, $resType) {{
+    $t = $asTaskGeneric.MakeGenericMethod($resType).Invoke($null, @($op))
+    $t.Wait()
+    return $t.Result
+}}
+$file = Await-WinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync('{img}')) ([Windows.Storage.StorageFile])
+$stream = Await-WinRT ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bmp = Await-WinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$w = [double]$bmp.PixelWidth
+$h = [double]$bmp.PixelHeight
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if (-not $engine) {{
+    $lang = New-Object Windows.Globalization.Language('en-US')
+    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+}}
+if (-not $engine) {{ throw 'Windows OCR unavailable' }}
+$res = Await-WinRT ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
+$items = @()
+foreach ($line in $res.Lines) {{
+    $words = $line.Words
+    if ($words.Count -eq 0) {{ continue }}
+    $minX = 1e9; $minY = 1e9; $maxX = 0; $maxY = 0
+    foreach ($wd in $words) {{
+        $r = $wd.BoundingRect
+        if ($r.X -lt $minX) {{ $minX = $r.X }}
+        if ($r.Y -lt $minY) {{ $minY = $r.Y }}
+        if (($r.X + $r.Width) -gt $maxX) {{ $maxX = $r.X + $r.Width }}
+        if (($r.Y + $r.Height) -gt $maxY) {{ $maxY = $r.Y + $r.Height }}
+    }}
+    $items += @{{
+        orig = $line.Text
+        box = @(
+            [int][Math]::Round($minY * 1000.0 / [Math]::Max(1.0, $h)),
+            [int][Math]::Round($minX * 1000.0 / [Math]::Max(1.0, $w)),
+            [int][Math]::Round($maxY * 1000.0 / [Math]::Max(1.0, $h)),
+            [int][Math]::Round($maxX * 1000.0 / [Math]::Max(1.0, $w))
+        )
+    }}
+}}
+$langs = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object {{ $_.LanguageTag }})
+$out = @{{ width = [int]$w; height = [int]$h; lang = $engine.RecognizerLanguage.LanguageTag; available_langs = $langs; items = $items }}
+Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
+"#,
+                img = path_escaped
+            );
+
+            let utf16: Vec<u16> = ps_script.encode_utf16().collect();
+            let mut raw_le = Vec::with_capacity(utf16.len() * 2);
+            for u in utf16 {
+                raw_le.extend_from_slice(&u.to_le_bytes());
+            }
+            let encoded = encode_base64(&raw_le);
+
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded]);
+            cmd.creation_flags(0x0800_0000);
+            let out = cmd.output().map_err(|e| format!("Lỗi chạy Windows OCR: {}", e))?;
+            if !out.status.success() {
+                let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                return Err(if err_txt.is_empty() {
+                    "Windows OCR thất bại".to_string()
+                } else {
+                    err_txt
+                });
+            }
+            let stdout_str = String::from_utf8_lossy(&out.stdout);
+            let json_line = stdout_str
+                .lines()
+                .rev()
+                .find(|l| l.trim_start().starts_with('{'))
+                .map(|l| l.trim().to_string())
+                .ok_or_else(|| "Windows OCR không trả JSON hợp lệ".to_string())?;
+            Ok(json_line)
+        }
+    }
+
+    fn fetch_web_image_as_data_url(image_url: &str) -> Option<String> {
+        let trimmed = image_url.trim();
+        if trimmed.starts_with("data:image/") && trimmed.contains(";base64,") {
+            return Some(trimmed.to_string());
+        }
+        if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+            return None;
+        }
+        let mut cmd = std::process::Command::new("curl.exe");
+        cmd.args([
+            "-sSL",
+            "--fail",
+            "--max-time",
+            "12",
+            "-A",
+            CHROME_USER_AGENT,
+            trimmed,
+        ]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().ok()?;
+        if !out.status.success() || out.stdout.len() < 32 || out.stdout.len() > 24 * 1024 * 1024 {
+            return None;
+        }
+        let (mime, _) = Self::detect_image_mime_and_ext(&out.stdout, trimmed);
+        Some(format!("data:{};base64,{}", mime, encode_base64(&out.stdout)))
+    }
+
+    pub fn normalize_urlbar_behavior(raw: &str) -> String {
+        let lower = raw.trim().to_ascii_lowercase();
+        match lower.as_str() {
+            "floating-on-type" | "on-type" => "floating-on-type".to_string(),
+            "default" | "inline" | "sidebar" => "default".to_string(),
+            _ => "float".to_string(),
+        }
+    }
+
+    pub fn clipboard_looks_like_url(raw: &str) -> bool {
+        let value = raw.trim();
+        if value.is_empty() || value.chars().any(char::is_whitespace) {
+            return false;
+        }
+        let lower = value.to_ascii_lowercase();
+        if ["http://", "https://", "tp://", "file://", "about:"]
+            .iter()
+            .any(|scheme| lower.starts_with(scheme))
+        {
+            return true;
+        }
+        let host = value.split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+        if host == "localhost" || host.starts_with("localhost:") {
+            return true;
+        }
+        let addr = host.split(':').next().unwrap_or("");
+        let octets: Vec<&str> = addr.split('.').collect();
+        if octets.len() == 4
+            && octets
+                .iter()
+                .all(|part| !part.is_empty() && part.parse::<u8>().is_ok())
+        {
+            return true;
+        }
+        addr.contains('.') && !addr.starts_with('.') && !addr.ends_with('.')
+    }
+
     fn get_current_git_commit() -> String {
         APP_GIT_COMMIT.to_string()
     }
@@ -5624,8 +9772,246 @@ impl TpBrowserApp {
         }
     }
 
+    fn read_stored_image_data_url(&self, filename: &str) -> String {
+        let norm = filename.trim();
+        if !is_safe_stored_image_filename(norm) {
+            return String::new();
+        }
+        if let Some(cached) = self.wallpaper_cache.borrow().get(norm) {
+            return cached.clone();
+        }
+        let path = self.exe_dir.join("user_data").join("wallpapers").join(norm);
+        let Ok(bytes) = fs::read(&path) else {
+            return String::new();
+        };
+        let lower = norm.to_ascii_lowercase();
+        let mime = if lower.ends_with(".png") {
+            "image/png"
+        } else if lower.ends_with(".webp") {
+            "image/webp"
+        } else if lower.ends_with(".avif") {
+            "image/avif"
+        } else if lower.ends_with(".gif") {
+            "image/gif"
+        } else {
+            "image/jpeg"
+        };
+        let data_url = format!("data:{};base64,{}", mime, encode_base64(&bytes));
+        self.wallpaper_cache
+            .borrow_mut()
+            .insert(norm.to_string(), data_url.clone());
+        data_url
+    }
+
+    fn resolve_custom_logo_data_url(&self) -> String {
+        let clean = normalize_custom_logo_spec(&self.custom_logo);
+        if clean.is_empty() {
+            String::new()
+        } else {
+            self.read_stored_image_data_url(&clean)
+        }
+    }
+
+    fn resolve_wallpaper_css(&self, spec: &str) -> String {
+        let norm = normalize_wallpaper_spec(spec);
+        if norm.is_empty() {
+            return String::new();
+        }
+        if let Some(css) = wallpaper_preset_css(&norm) {
+            return css.to_string();
+        }
+        let data_url = self.read_stored_image_data_url(&norm);
+        if data_url.is_empty() {
+            String::new()
+        } else {
+            format!("url(\"{}\")", data_url)
+        }
+    }
+
+    fn effective_sidebar_wallpaper_css(&self) -> String {
+        let clean = normalize_sidebar_wallpaper_spec(&self.sidebar_wallpaper);
+        if !clean.is_empty() {
+            if let Some(hex) = clean.strip_prefix("color:") {
+                return format!("linear-gradient(180deg, {0} 0%, {0} 100%)", hex);
+            }
+            let resolved = self.resolve_wallpaper_css(&clean);
+            if !resolved.is_empty() {
+                return resolved;
+            }
+        }
+        self.effective_wallpaper_css_for_workspace(&self.active_workspace_id)
+    }
+
+    fn effective_wallpaper_css_for_workspace(&self, workspace_id: &str) -> String {
+        if let Some(ws) = self.workspaces.iter().find(|w| w.id == workspace_id) {
+            if !ws.wallpaper.trim().is_empty() {
+                let resolved = self.resolve_wallpaper_css(&ws.wallpaper);
+                if !resolved.is_empty() {
+                    return resolved;
+                }
+            }
+        }
+        let is_light = self.ui_theme.eq_ignore_ascii_case("carrara-light")
+            || self.ui_theme.eq_ignore_ascii_case("warm-paper")
+            || self.ui_theme.eq_ignore_ascii_case("light");
+        let spec = if is_light {
+            &self.wallpaper_light
+        } else {
+            &self.wallpaper_dark
+        };
+        self.resolve_wallpaper_css(spec)
+    }
+
+    fn normalize_force_dark_domains(raw: &str) -> String {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for part in raw.split([',', '\n', ';', ' ']) {
+            let clean = Self::normalize_boost_domain(part);
+            if !clean.is_empty() && seen.insert(clean.clone()) {
+                out.push(clean);
+            }
+        }
+        out.join(", ")
+    }
+
+    fn domain_in_force_dark_list(url: &str, excluded_csv: &str) -> bool {
+        let host = Self::normalize_boost_domain(url);
+        if host.is_empty() {
+            return false;
+        }
+        for part in excluded_csv.split(',') {
+            let d = part.trim().to_ascii_lowercase();
+            if d.is_empty() {
+                continue;
+            }
+            if host == d || host.ends_with(&format!(".{}", d)) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn tab_should_use_transparent_bg(&self, url: &str) -> bool {
+        let low = url.trim().to_ascii_lowercase();
+        if !self.force_dark_glass || low.is_empty() {
+            return false;
+        }
+        if low.starts_with("tp://")
+            || low.starts_with("chrome-extension://")
+            || low.starts_with("about:")
+        {
+            return false;
+        }
+        !Self::domain_in_force_dark_list(&low, &self.force_dark_glass_excluded_domains)
+    }
+
+    fn force_dark_config_json(&self) -> String {
+        JsonVal::obj(vec![
+            ("enabled", JsonVal::Bool(self.force_dark_glass)),
+            (
+                "transparency_pct",
+                JsonVal::Num(self.force_dark_glass_opacity.clamp(5, 50) as f64),
+            ),
+            (
+                "blur_px",
+                JsonVal::Num(self.force_dark_glass_blur.min(40) as f64),
+            ),
+            (
+                "excluded_domains",
+                JsonVal::Str(self.force_dark_glass_excluded_domains.clone()),
+            ),
+        ])
+        .to_json()
+    }
+
+    fn ensure_wallpaper_backdrop_shell(&mut self) {
+        if self.wallpaper_backdrop_shell.is_some() || !self.optional_shells_enabled {
+            return;
+        }
+        let shared_env = self.tab_shell.environment();
+        let html = inject_ui_html(WALLPAPER_BACKDROP_HTML, &self.ui_theme);
+        if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_environment(shared_env)
+            .with_profile_name("default".to_string())
+            .with_theme(Theme::Light)
+            .with_background_color((11, 13, 18, 255))
+            .with_visible(false)
+            .with_html(html)
+            .with_bounds(Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(640, 480).into(),
+            })
+            .build_as_child(&self.window)
+        {
+            #[cfg(target_os = "windows")]
+            unsafe {
+                let _ = EnableWindow(wv.hwnd().0 as isize, 0);
+            }
+            self.wallpaper_backdrop_shell = Some(wv);
+            *self.last_wallpaper_backdrop_sig.borrow_mut() = String::new();
+        }
+    }
+
+    fn sync_wallpaper_backdrop(&self) {
+        let Some(bd) = &self.wallpaper_backdrop_shell else {
+            return;
+        };
+        let wp_css = self.effective_wallpaper_css_for_workspace(&self.active_workspace_id);
+        let blur_px = self.force_dark_glass_blur.min(40);
+        let sig = format!("{}|{}|{}", self.ui_theme, blur_px, wp_css);
+        if *self.last_wallpaper_backdrop_sig.borrow() == sig {
+            return;
+        }
+        *self.last_wallpaper_backdrop_sig.borrow_mut() = sig;
+        let payload = JsonVal::obj(vec![
+            ("ui_theme", JsonVal::Str(self.ui_theme.clone())),
+            ("wallpaper_css", JsonVal::Str(wp_css)),
+            ("blur_px", JsonVal::Num(blur_px as f64)),
+        ])
+        .to_json();
+        let _ = bd.evaluate_script(&format!(
+            "if (window.__tpSyncContentWallpaper) window.__tpSyncContentWallpaper({});",
+            payload
+        ));
+    }
+
+    fn sync_tab_glass_backgrounds(&self) {
+        let opaque = if self.ui_theme == "carrara-light" {
+            (246, 242, 234, 255)
+        } else {
+            (14, 16, 20, 255)
+        };
+        for tab in &self.tabs {
+            if tab.worker_kind.is_some() || !tab.is_loaded {
+                continue;
+            }
+            let bg = if self.tab_should_use_transparent_bg(&tab.url) {
+                (0, 0, 0, 0)
+            } else {
+                opaque
+            };
+            let _ = tab.webview.set_background_color(bg);
+        }
+    }
+
+    fn space_badge_for_tab(&self, workspace_id: &str) -> String {
+        if workspace_id == DEFAULT_WORKSPACE_ID {
+            return String::new();
+        }
+        if let Some(ws) = self.workspaces.iter().find(|w| w.id == workspace_id) {
+            if !ws.wallpaper.trim().is_empty() {
+                return format!("{} {}", ws.icon, ws.name);
+            }
+        }
+        String::new()
+    }
+
     fn build_config_payload_json(&self, open_section: Option<&str>) -> String {
         let sec = open_section.unwrap_or("");
+        let wp_dark_css = self.resolve_wallpaper_css(&self.wallpaper_dark);
+        let wp_light_css = self.resolve_wallpaper_css(&self.wallpaper_light);
+        let custom_logo_data_url = self.resolve_custom_logo_data_url();
+        let sb_wp_css = self.effective_sidebar_wallpaper_css();
         let orbs_raw = if self.floating_orbs_json.trim().is_empty() {
             "[]"
         } else {
@@ -5647,20 +10033,71 @@ impl TpBrowserApp {
             &self.context_menu_prefs_json
         };
         let extensions_arr = self.extensions_state_json();
+        let media_tools = media::discover_media_tools(
+            &self.exe_dir,
+            &self.media_ffmpeg_path,
+            &self.media_ytdlp_path,
+        );
+        let media_ff_resolved = media_tools.ffmpeg_path.unwrap_or_default();
+        let media_yt_resolved = media_tools.ytdlp_path.unwrap_or_default();
+        let workspaces_summary = self
+            .workspaces
+            .iter()
+            .map(|w| w.to_json_val(None).to_json())
+            .collect::<Vec<_>>()
+            .join(",");
+        let active_site_domain = self
+            .tabs
+            .get(self.active_idx)
+            .map(|t| Self::normalize_site_permission_domain(&t.url))
+            .unwrap_or_default();
+        let site_perms_json = self.site_permissions_json();
         format!(
-            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"startup_mode\":\"{}\",\"background_mode\":{},\"startup_boost\":{},\"floating_omnibox\":{},\"compact_titlebar\":{},\"sidebar_width\":{},\"tab_orientation\":\"{}\",\"sidebar_collapsed\":{},\"compact_mode\":{},\"tab_unload_minutes\":{},\"tab_unload_whitelist\":\"{}\",\"translate_target_lang\":\"{}\",\"translate_auto_prompt\":{},\"translate_never_domains\":\"{}\",\"glance_trigger\":\"{}\",\"glance_external_from_pinned\":{},\"default_search_engine\":\"{}\",\"auto_pip_on_switch\":{},\"view_mode\":\"{}\",\"ai_provider\":\"{}\",\"ai_api_key\":\"{}\",\"ai_model\":\"{}\",\"ai_base_url\":\"{}\",\"auto_minimize_on_task\":{},\"ai_mode\":\"{}\",\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"window_recovery\":{},\"ai_dock_width\":{},\"adblock_enabled\":{},\"allow_extensions_in_private\":{},\"extension_busy\":{},\"extension_status_text\":\"{}\",\"extensions\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"google_user\":\"{}\",\"custom_shortcuts\":{},\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"open_section\":\"{}\",\"app_version\":\"{}\",\"app_commit\":\"{}\"}}",
+            "{{\"ui_theme\":\"{}\",\"ui_font_preset\":\"{}\",\"ui_font_size\":\"{}\",\"logo_style\":\"{}\",\"custom_logo\":\"{}\",\"custom_logo_data_url\":\"{}\",\"wallpaper_dark\":\"{}\",\"wallpaper_light\":\"{}\",\"wallpaper_dark_css\":\"{}\",\"wallpaper_light_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"sidebar_wallpaper\":\"{}\",\"sidebar_wallpaper_css\":\"{}\",\"sidebar_wallpaper_opacity\":{},\"sidebar_wallpaper_blur\":{},\"force_dark_glass\":{},\"force_dark_glass_opacity\":{},\"force_dark_glass_blur\":{},\"force_dark_glass_excluded_domains\":\"{}\",\"startup_mode\":\"{}\",\"background_mode\":{},\"startup_boost\":{},\"media_jpg_quality\":{},\"media_ffmpeg_path\":\"{}\",\"media_ytdlp_path\":\"{}\",\"media_ffmpeg_resolved\":\"{}\",\"media_ytdlp_resolved\":\"{}\",\"media_tool_busy\":{},\"media_tool_status_text\":\"{}\",\"floating_omnibox\":{},\"urlbar_behavior\":\"{}\",\"urlbar_replace_newtab\":{},\"urlbar_show_domain_only\":{},\"urlbar_show_copy_btn\":{},\"urlbar_show_zoom_badge\":{},\"urlbar_wait_to_clear_sec\":{},\"compact_titlebar\":{},\"sidebar_width\":{},\"tab_orientation\":\"{}\",\"sidebar_collapsed\":{},\"compact_mode\":{},\"tab_unload_minutes\":{},\"tab_archive_hours\":{},\"tab_unload_whitelist\":\"{}\",\"translate_target_lang\":\"{}\",\"translate_auto_prompt\":{},\"translate_never_domains\":\"{}\",\"glance_trigger\":\"{}\",\"glance_external_from_pinned\":{},\"default_search_engine\":\"{}\",\"auto_pip_on_switch\":{},\"auto_route_enabled\":{},\"little_zen_enabled\":{},\"little_zen_hotkey_label\":\"{}\",\"workspaces\":[{}],\"view_mode\":\"{}\",\"ai_provider\":\"{}\",\"ai_api_key\":\"{}\",\"ai_model\":\"{}\",\"ai_base_url\":\"{}\",\"auto_minimize_on_task\":{},\"ai_mode\":\"{}\",\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"window_recovery\":{},\"ai_dock_width\":{},\"adblock_enabled\":{},\"allow_extensions_in_private\":{},\"extension_busy\":{},\"extension_status_text\":\"{}\",\"extensions\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"active_site_domain\":\"{}\",\"site_permissions\":{},\"google_user\":\"{}\",\"custom_shortcuts\":{},\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"open_section\":\"{}\",\"app_version\":\"{}\",\"app_commit\":\"{}\"}}",
             Self::escape_json(&self.ui_theme),
+            Self::escape_json(&self.ui_font_preset),
+            Self::escape_json(&self.ui_font_size),
             Self::escape_json(&self.logo_style),
+            Self::escape_json(&self.custom_logo),
+            Self::escape_json(&custom_logo_data_url),
+            Self::escape_json(&self.wallpaper_dark),
+            Self::escape_json(&self.wallpaper_light),
+            Self::escape_json(&wp_dark_css),
+            Self::escape_json(&wp_light_css),
+            self.wallpaper_opacity,
+            self.wallpaper_blur,
+            Self::escape_json(&self.sidebar_wallpaper),
+            Self::escape_json(&sb_wp_css),
+            self.sidebar_wallpaper_opacity,
+            self.sidebar_wallpaper_blur,
+            self.force_dark_glass,
+            self.force_dark_glass_opacity,
+            self.force_dark_glass_blur,
+            Self::escape_json(&self.force_dark_glass_excluded_domains),
             Self::escape_json(&self.startup_mode),
             self.background_mode,
             self.startup_boost,
+            self.media_jpg_quality,
+            Self::escape_json(&self.media_ffmpeg_path),
+            Self::escape_json(&self.media_ytdlp_path),
+            Self::escape_json(&media_ff_resolved),
+            Self::escape_json(&media_yt_resolved),
+            self.media_tool_busy,
+            Self::escape_json(&self.media_tool_status_text),
             self.floating_omnibox,
+            Self::escape_json(&self.urlbar_behavior),
+            self.urlbar_replace_newtab,
+            self.urlbar_show_domain_only,
+            self.urlbar_show_copy_btn,
+            self.urlbar_show_zoom_badge,
+            self.urlbar_wait_to_clear_sec,
             self.compact_titlebar,
             self.sidebar_width,
             self.tab_orientation.as_str(),
             self.sidebar_collapsed,
             self.compact_mode,
             self.tab_unload_minutes,
+            self.tab_archive_hours,
             Self::escape_json(&self.tab_unload_whitelist),
             Self::escape_json(&self.translate_target_lang),
             self.translate_auto_prompt,
@@ -5669,6 +10106,10 @@ impl TpBrowserApp {
             self.glance_external_from_pinned,
             Self::escape_json(&self.default_search_engine),
             self.auto_pip_on_switch,
+            self.auto_route_enabled,
+            self.little_zen_enabled,
+            Self::escape_json(Self::little_zen_hotkey_label()),
+            workspaces_summary,
             self.view_mode.as_str(),
             Self::escape_json(&self.ai_provider),
             Self::escape_json(&self.ai_api_key),
@@ -5692,6 +10133,8 @@ impl TpBrowserApp {
             Self::escape_json(&self.permission_microphone),
             Self::escape_json(&self.permission_notifications),
             Self::escape_json(&self.permission_clipboard),
+            Self::escape_json(&active_site_domain),
+            site_perms_json,
             Self::escape_json(&self.google_user),
             self.custom_shortcuts_json(),
             self.chat_channel.as_str(),
@@ -5707,24 +10150,44 @@ impl TpBrowserApp {
     fn sync_settings_modal(&self, open_section: Option<&str>) {
         let payload = self.build_config_payload_json(open_section);
         let _ = self.settings_shell.evaluate_script(&format!(
-            "if (window.__tpSyncSettingsModal) window.__tpSyncSettingsModal({});",
+            "{}if (window.__tpSyncSettingsModal) window.__tpSyncSettingsModal({});",
+            self.font_attrs_js(),
             payload
         ));
     }
 
+    fn font_attrs_js(&self) -> String {
+        format!(
+            "document.documentElement.setAttribute('data-ui-font','{}');document.documentElement.setAttribute('data-ui-font-size','{}');",
+            Self::escape_json(&self.ui_font_preset),
+            Self::escape_json(&self.ui_font_size)
+        )
+    }
+
     fn broadcast_config_changed(&self) {
         let payload = self.build_config_payload_json(None);
-        let ev_js = format!(
+        let ui_js = format!(
+            "{}window.dispatchEvent(new CustomEvent('tp_config_changed', {{ detail: {} }}));",
+            self.font_attrs_js(),
+            payload
+        );
+        let tab_ev_js = format!(
             "window.dispatchEvent(new CustomEvent('tp_config_changed', {{ detail: {} }}));",
             payload
         );
-        let _ = self.tab_shell.evaluate_script(&ev_js);
-        let _ = self.chat_header_shell.evaluate_script(&ev_js);
-        let _ = self.ai_shell.evaluate_script(&ev_js);
-        let _ = self.titlebar_shell.evaluate_script(&ev_js);
-        let _ = self.settings_shell.evaluate_script(&ev_js);
-        if let Some(t) = self.tabs.get(self.active_idx) {
-            let _ = t.webview.evaluate_script(&ev_js);
+        let _ = self.tab_shell.evaluate_script(&ui_js);
+        let _ = self.chat_header_shell.evaluate_script(&ui_js);
+        let _ = self.ai_shell.evaluate_script(&ui_js);
+        let _ = self.titlebar_shell.evaluate_script(&ui_js);
+        let _ = self.settings_shell.evaluate_script(&ui_js);
+        for t in &self.tabs {
+            if t.worker_kind.is_none() && t.is_loaded {
+                if t.url.starts_with("tp://") {
+                    let _ = t.webview.evaluate_script(&ui_js);
+                } else {
+                    let _ = t.webview.evaluate_script(&tab_ev_js);
+                }
+            }
         }
     }
 
@@ -5779,15 +10242,40 @@ impl TpBrowserApp {
         let is_bookmarked = !active_url.starts_with("tp://") && self.bookmarks_json.contains(active_url);
         let tb_title = format!("TPbrowser — {}", active_title);
         let paired_tab_id_val = self.split_paired_tab_id.unwrap_or(0);
+        let mut split_tab_ids_vec: Vec<u64> = Vec::with_capacity(4);
+        if self.view_mode != ContentViewMode::SingleTab {
+            if let Some(act_id) = self.tabs.get(self.active_idx).map(|t| t.id) {
+                split_tab_ids_vec.push(act_id);
+            }
+            if let Some(pid) = self.split_paired_tab_id {
+                if !split_tab_ids_vec.contains(&pid) {
+                    split_tab_ids_vec.push(pid);
+                }
+            }
+            for eid in &self.split_extra_tab_ids {
+                if split_tab_ids_vec.len() >= 4 {
+                    break;
+                }
+                if !split_tab_ids_vec.contains(eid) {
+                    split_tab_ids_vec.push(*eid);
+                }
+            }
+        }
+        let split_tab_ids_json = format!(
+            "[{}]",
+            split_tab_ids_vec
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         let workspaces_json = self.workspaces.iter().map(|workspace| {
-            format!(
-                "{{\"id\":\"{}\",\"name\":\"{}\",\"icon\":\"{}\",\"accent\":\"{}\",\"container_id\":\"{}\"}}",
-                Self::escape_json(&workspace.id),
-                Self::escape_json(&workspace.name),
-                Self::escape_json(&workspace.icon),
-                Self::escape_json(&workspace.accent),
-                Self::escape_json(&workspace.container_id)
-            )
+            let tab_count = self
+                .tabs
+                .iter()
+                .filter(|t| t.worker_kind.is_none() && t.workspace_id == workspace.id)
+                .count();
+            workspace.to_json_val(Some(tab_count)).to_json()
         }).collect::<Vec<_>>().join(",");
         let pinned_exts_json = format!(
             "[{}]",
@@ -5798,10 +10286,15 @@ impl TpBrowserApp {
                 .join(",")
         );
         let downloads_json = self.downloads.iter().map(|item| format!(
-            "{{\"uri\":\"{}\",\"path\":\"{}\",\"status\":\"{}\"}}",
+            "{{\"uri\":\"{}\",\"path\":\"{}\",\"status\":\"{}\",\"ts\":{},\"size_bytes\":{},\"category\":\"{}\",\"error_msg\":\"{}\",\"page_url\":\"{}\"}}",
             Self::escape_json(&item.uri),
             Self::escape_json(&item.path),
-            item.status
+            item.status,
+            item.timestamp,
+            item.size_bytes,
+            Self::escape_json(&item.category),
+            Self::escape_json(&item.error_msg),
+            Self::escape_json(&item.page_url)
         )).collect::<Vec<_>>().join(",");
         let send_bookmarks = self.last_tb_bookmarks_rev.get() != self.bookmarks_rev;
         let send_history = self.last_tb_history_rev.get() != self.history_rev;
@@ -5830,10 +10323,12 @@ impl TpBrowserApp {
             &self.context_menu_prefs_json
         };
         let extensions_arr = self.extensions_state_json();
+        let custom_logo_data_url = self.resolve_custom_logo_data_url();
         let tb_state = format!(
-            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"orientation\":\"{}\",\"show_bookmarks_bar\":{}{}{},\"downloads\":[{}],\"active_idx\":{},\"tabs\":[{}],\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"pinned_extensions\":{},\"extensions\":{},\"context_menu_prefs\":{},\"title\":\"{}\",\"active_url\":\"{}\",\"is_bookmarked\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"zoom_pct\":{},\"pinned\":{},\"maximized\":{}}}",
+            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo_data_url\":\"{}\",\"orientation\":\"{}\",\"show_bookmarks_bar\":{}{}{},\"downloads\":[{}],\"active_idx\":{},\"tabs\":[{}],\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"pinned_extensions\":{},\"extensions\":{},\"context_menu_prefs\":{},\"title\":\"{}\",\"active_url\":\"{}\",\"is_bookmarked\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"zoom_pct\":{},\"pinned\":{},\"maximized\":{}}}",
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
+            Self::escape_json(&custom_logo_data_url),
             self.tab_orientation.as_str(),
             self.show_bookmarks_bar,
             bookmarks_prop,
@@ -5851,12 +10346,14 @@ impl TpBrowserApp {
             is_bookmarked,
             self.view_mode.as_str(),
             paired_tab_id_val,
+            split_tab_ids_json,
             self.zoom_pct,
             self.titlebar_pinned,
             self.window.is_maximized()
         );
         let _ = self.titlebar_shell.evaluate_script(&format!(
-            "if (window.__tpSyncTitlebar) window.__tpSyncTitlebar({});",
+            "{}if (window.__tpSyncTitlebar) window.__tpSyncTitlebar({});",
+            self.font_attrs_js(),
             tb_state
         ));
 
@@ -5868,19 +10365,38 @@ impl TpBrowserApp {
         } else {
             Self::title_from_url(&self.custom_popup_url)
         };
+        let webchat_bridge_enabled = self.chat_channel == ChatChannel::Custom
+            && (self.custom_popup_id == "gemini_web"
+                || is_supported_webchat_bridge_url(&self.custom_popup_url));
+        let webchat_pending_count = parse_json(&self.webchat_pending_actions_json)
+            .ok()
+            .and_then(|v| match v {
+                JsonVal::Arr(arr) => Some(arr.len()),
+                _ => None,
+            })
+            .unwrap_or(0);
         let ch_state = format!(
-            "{{\"channel\":\"{}\",\"custom_title\":\"{}\",\"ai_mode\":\"{}\",\"ui_theme\":\"{}\",\"show_unread_badges\":{},\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{}}}",
+            "{{\"channel\":\"{}\",\"custom_id\":\"{}\",\"custom_title\":\"{}\",\"ai_mode\":\"{}\",\"ui_theme\":\"{}\",\"show_unread_badges\":{},\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"webchat_bridge\":{},\"webchat_auto\":{},\"webchat_auto_step\":{},\"webchat_busy\":{},\"webchat_status\":\"{}\",\"webchat_pending_count\":{},\"webchat_confirm_reason\":\"{}\"}}",
             self.chat_channel.as_str(),
+            Self::escape_json(&self.custom_popup_id),
             Self::escape_json(&custom_title),
             self.ai_mode.as_str(),
             Self::escape_json(&self.ui_theme),
             self.show_unread_badges,
             self.unread_ai,
             self.unread_fb,
-            self.unread_zalo
+            self.unread_zalo,
+            webchat_bridge_enabled,
+            self.webchat_auto_mode,
+            self.webchat_auto_step,
+            self.webchat_busy,
+            Self::escape_json(&self.webchat_status_text),
+            webchat_pending_count,
+            Self::escape_json(&self.webchat_confirm_reason)
         );
         let _ = self.chat_header_shell.evaluate_script(&format!(
-            "if (window.__tpSyncChatHeader) window.__tpSyncChatHeader({});",
+            "{}if (window.__tpSyncChatHeader) window.__tpSyncChatHeader({});",
+            self.font_attrs_js(),
             ch_state
         ));
         if *self.last_resizer_theme.borrow() != self.ui_theme {
@@ -5893,6 +10409,10 @@ impl TpBrowserApp {
                 "if (window.__tpSyncSidebarResizer) window.__tpSyncSidebarResizer({{\"ui_theme\":\"{}\"}});",
                 Self::escape_json(&self.ui_theme)
             ));
+            let _ = self.split_resizer_shell.evaluate_script(&format!(
+                "if (window.__tpSyncSplitResizer) window.__tpSyncSplitResizer({{\"ui_theme\":\"{}\"}});",
+                Self::escape_json(&self.ui_theme)
+            ));
         }
 
         // 1. Đồng bộ Thanh Quản Lý Tab (Dọc)
@@ -5903,31 +10423,101 @@ impl TpBrowserApp {
             .filter(|f| f.workspace_id == self.active_workspace_id)
             .map(|f| {
                 format!(
-                    "{{\"id\":{},\"name\":\"{}\",\"collapsed\":{}}}",
+                    "{{\"id\":{},\"name\":\"{}\",\"collapsed\":{},\"color\":\"{}\",\"icon\":\"{}\",\"allow_empty\":{}}}",
                     f.id,
                     Self::escape_json(&f.name),
-                    f.collapsed
+                    f.collapsed,
+                    Self::escape_json(&f.color),
+                    Self::escape_json(&f.icon),
+                    f.allow_empty
                 )
             })
             .collect::<Vec<_>>()
             .join(",");
+        let send_sb_bookmarks = self.last_sb_bookmarks_rev.get() != self.bookmarks_rev;
+        let sb_bookmarks_prop = if send_sb_bookmarks {
+            self.last_sb_bookmarks_rev.set(self.bookmarks_rev);
+            format!(",\"bookmarks\":{}", if self.bookmarks_json.trim().is_empty() { "[]" } else { &self.bookmarks_json })
+        } else {
+            String::new()
+        };
+        let send_sb_history = self.last_sb_history_rev.get() != self.history_rev;
+        let sb_history_prop = if send_sb_history {
+            self.last_sb_history_rev.set(self.history_rev);
+            format!(",\"history\":{}", if self.history_json.trim().is_empty() { "[]" } else { &self.history_json })
+        } else {
+            String::new()
+        };
+        let send_sb_skills = self.last_sb_skills_rev.get() != self.skills_rev;
+        let sb_skills_prop = if send_sb_skills {
+            self.last_sb_skills_rev.set(self.skills_rev);
+            let sk_raw = if self.skills_json.trim().is_empty() { "[]" } else { &self.skills_json };
+            format!(",\"skills\":{}", sk_raw)
+        } else {
+            String::new()
+        };
+        let closed_tabs_json = format!(
+            "[{}]",
+            self.closed_tabs
+                .iter()
+                .rev()
+                .take(15)
+                .map(|u| format!("\"{}\"", Self::escape_json(u)))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let sb_wp_css = self.effective_wallpaper_css_for_workspace(&self.active_workspace_id);
+        let sb_own_wp_css = self.effective_sidebar_wallpaper_css();
+        let cont_net_json = self.container_network_json();
+        let site_perms_json = self.site_permissions_json();
         let shell_state = format!(
-            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"adblock_enabled\":{},\"context_menu_prefs\":{},\"pinned_extensions\":{},\"extensions\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
+            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"is_bookmarked\":{},\"zoom_pct\":{},\"maximized\":{},\"urlbar_behavior\":\"{}\",\"urlbar_replace_newtab\":{},\"urlbar_show_domain_only\":{},\"urlbar_show_copy_btn\":{},\"urlbar_show_zoom_badge\":{},\"urlbar_wait_to_clear_sec\":{},\"active_workspace_id\":\"{}\",\"auto_route_enabled\":{},\"workspaces\":[{}],\"container_network\":{}{}{}{},\"closed_tabs\":{},\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo\":\"{}\",\"custom_logo_data_url\":\"{}\",\"wallpaper_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"sidebar_wallpaper\":\"{}\",\"sidebar_wallpaper_css\":\"{}\",\"sidebar_wallpaper_opacity\":{},\"sidebar_wallpaper_blur\":{},\"adblock_enabled\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"site_permissions\":{},\"context_menu_prefs\":{},\"pinned_extensions\":{},\"extensions\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
             self.tab_orientation.as_str(),
             self.sidebar_collapsed,
             self.sidebar_width,
             self.compact_mode,
             self.view_mode.as_str(),
+            paired_tab_id_val,
+            split_tab_ids_json,
             self.ai_mode.as_str(),
             self.chat_channel.as_str(),
             self.ai_working,
             shell_active_idx,
+            is_bookmarked,
+            self.zoom_pct,
+            self.window.is_maximized(),
+            Self::escape_json(&self.urlbar_behavior),
+            self.urlbar_replace_newtab,
+            self.urlbar_show_domain_only,
+            self.urlbar_show_copy_btn,
+            self.urlbar_show_zoom_badge,
+            self.urlbar_wait_to_clear_sec,
             Self::escape_json(&self.active_workspace_id),
+            self.auto_route_enabled,
             workspaces_json,
+            cont_net_json,
+            sb_bookmarks_prop,
+            sb_history_prop,
+            sb_skills_prop,
+            closed_tabs_json,
             Self::escape_json(&self.google_user),
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
+            Self::escape_json(&self.custom_logo),
+            Self::escape_json(&custom_logo_data_url),
+            Self::escape_json(&sb_wp_css),
+            self.wallpaper_opacity,
+            self.wallpaper_blur,
+            Self::escape_json(&self.sidebar_wallpaper),
+            Self::escape_json(&sb_own_wp_css),
+            self.sidebar_wallpaper_opacity,
+            self.sidebar_wallpaper_blur,
             self.adblock_enabled,
+            Self::escape_json(&self.permission_camera),
+            Self::escape_json(&self.permission_microphone),
+            Self::escape_json(&self.permission_notifications),
+            Self::escape_json(&self.permission_clipboard),
+            site_perms_json,
             ctx_raw,
             pinned_exts_json,
             extensions_arr,
@@ -5936,7 +10526,8 @@ impl TpBrowserApp {
             folders_json
         );
         let _ = self.tab_shell.evaluate_script(&format!(
-            "if (window.__tpSyncShellState) window.__tpSyncShellState({});",
+            "{}if (window.__tpSyncShellState) window.__tpSyncShellState({});",
+            self.font_attrs_js(),
             shell_state
         ));
 
@@ -5956,7 +10547,8 @@ impl TpBrowserApp {
             // Tối ưu độ trễ: Chỉ gửi IPC đồng bộ Bong bóng giao diện tới Tab đang hiển thị (Active hoặc Split-Visible)
             let is_tab_visible = !is_split && idx == self.active_idx;
             let is_split_visible = is_split && (idx == self.active_idx || Some(t.id) == self.split_paired_tab_id);
-            if !is_tab_visible && !is_split_visible {
+            let is_multi_split_visible = is_split && self.split_extra_tab_ids.contains(&t.id);
+            if !is_tab_visible && !is_split_visible && !is_multi_split_visible {
                 continue;
             }
 
@@ -5969,7 +10561,7 @@ impl TpBrowserApp {
                 self.always_show_floating_orbs
             };
             let bubble_state = format!(
-                "{{\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ui_theme\":\"{}\",\"working\":{},\"recording\":{},\"status_text\":\"{}\",\"last_reply\":\"{}\",\"show_split_ring\":{},\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"adblock_enabled\":{},\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"ai_finished_flash\":{},\"chime_seq\":{},\"chime_kind\":\"{}\"}}",
+                "{{\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ui_theme\":\"{}\",\"working\":{},\"recording\":{},\"status_text\":\"{}\",\"last_reply\":\"{}\",\"show_split_ring\":{},\"show_unread_badges\":{},\"always_show_floating_orbs\":{},\"floating_orbs\":{},\"boosts\":{},\"context_menu_prefs\":{},\"media_jpg_quality\":{},\"adblock_enabled\":{},\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"ai_finished_flash\":{},\"chime_seq\":{},\"chime_kind\":\"{}\"}}",
                 self.ai_mode.as_str(),
                 self.chat_channel.as_str(),
                 Self::escape_json(&self.ui_theme),
@@ -5983,6 +10575,7 @@ impl TpBrowserApp {
                 orbs_raw,
                 boosts_raw,
                 ctx_raw,
+                self.media_jpg_quality,
                 self.adblock_enabled,
                 self.unread_ai,
                 self.unread_fb,
@@ -5997,11 +10590,24 @@ impl TpBrowserApp {
             ));
 
             if t.url == "tp://newtab" {
+                let nt_wp_css = self.effective_wallpaper_css_for_workspace(&t.workspace_id);
+                let nt_space_badge = self.space_badge_for_tab(&t.workspace_id);
+                let nt_bookmarks = if self.bookmarks_json.trim().is_empty() {
+                    "[]"
+                } else {
+                    &self.bookmarks_json
+                };
+                let nt_history = if self.history_json.trim().is_empty() {
+                    "[]"
+                } else {
+                    &self.history_json
+                };
                 let nt_cfg = format!(
-                    "{{\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"floating_omnibox\":{},\"adblock_enabled\":{},\"show_unread_badges\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"bookmarks\":{}}}",
+                    "{{\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo_data_url\":\"{}\",\"floating_omnibox\":{},\"adblock_enabled\":{},\"show_unread_badges\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"wallpaper_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"space_badge\":\"{}\",\"bookmarks\":{},\"history\":{}}}",
                     Self::escape_json(&self.google_user),
                     Self::escape_json(&self.ui_theme),
                     Self::escape_json(&self.logo_style),
+                    Self::escape_json(&custom_logo_data_url),
                     self.floating_omnibox,
                     self.adblock_enabled,
                     self.show_unread_badges,
@@ -6010,14 +10616,16 @@ impl TpBrowserApp {
                     self.unread_ai,
                     self.unread_fb,
                     self.unread_zalo,
-                    if self.bookmarks_json.trim().is_empty() {
-                        "[]"
-                    } else {
-                        &self.bookmarks_json
-                    }
+                    Self::escape_json(&nt_wp_css),
+                    self.wallpaper_opacity,
+                    self.wallpaper_blur,
+                    Self::escape_json(&nt_space_badge),
+                    nt_bookmarks,
+                    nt_history
                 );
                 let _ = t.webview.evaluate_script(&format!(
-                    "if (window.__tpSyncNewTab) window.__tpSyncNewTab({});",
+                    "{}if (window.__tpSyncNewTab) window.__tpSyncNewTab({});",
+                    self.font_attrs_js(),
                     nt_cfg
                 ));
             }
@@ -6067,8 +10675,14 @@ impl TpBrowserApp {
         } else {
             &self.skills_json
         };
+        let hist_raw = if self.fb_sheet_history_json.trim().is_empty() {
+            "{}"
+        } else {
+            &self.fb_sheet_history_json
+        };
         let cfg_js = format!(
-            "if (window.__tpLoadAiConfigFromRust) window.__tpLoadAiConfigFromRust({{\"provider\":\"{}\",\"api_key\":\"{}\",\"model\":\"{}\",\"base_url\":\"{}\",\"auto_minimize_on_task\":{},\"open_drawer\":{},\"ui_theme\":\"{}\",\"skills\":{}}});",
+            "{}if (window.__tpLoadAiConfigFromRust) window.__tpLoadAiConfigFromRust({{\"provider\":\"{}\",\"api_key\":\"{}\",\"model\":\"{}\",\"base_url\":\"{}\",\"auto_minimize_on_task\":{},\"open_drawer\":{},\"ui_theme\":\"{}\",\"skills\":{},\"fb_sheet_config\":{{\"sheet_url\":\"{}\",\"apps_script_url\":\"{}\",\"privacy\":\"{}\",\"auto_watch\":{},\"history\":{},\"open_fb_tab\":{}}}}});",
+            self.font_attrs_js(),
             Self::escape_json(&self.ai_provider),
             Self::escape_json(&self.ai_api_key),
             Self::escape_json(&self.ai_model),
@@ -6076,7 +10690,13 @@ impl TpBrowserApp {
             self.auto_minimize_on_task,
             open_drawer,
             Self::escape_json(&self.ui_theme),
-            skills_raw
+            skills_raw,
+            Self::escape_json(&self.fb_sheet_url),
+            Self::escape_json(&self.fb_apps_script_url),
+            Self::escape_json(&self.fb_sheet_privacy),
+            self.fb_sheet_auto_watch,
+            hist_raw,
+            self.pending_open_fb_sheet_in_cowork
         );
         let _ = self.ai_shell.evaluate_script(&cfg_js);
     }
@@ -6090,7 +10710,7 @@ impl TpBrowserApp {
 
     fn load_skills(&mut self) {
         let path = self.exe_dir.join("skills").join("skills.json");
-        if let Ok(raw) = fs::read_to_string(path) {
+        if let Ok(raw) = fs::read_to_string(&path) {
             let trimmed = raw.trim();
             if trimmed.starts_with('[') && trimmed.ends_with(']') {
                 self.skills_json = trimmed.to_string();
@@ -6098,6 +10718,206 @@ impl TpBrowserApp {
         } else {
             self.save_skills();
         }
+        // Upgrade built-in Facebook skill to deterministic Google Sheet poster if still empty
+        if let Ok(JsonVal::Arr(mut arr)) = parse_json(&self.skills_json) {
+            let mut changed = false;
+            let before_len = arr.len();
+            arr.retain(|item| {
+                let is_split_name =
+                    item.get("name").and_then(JsonVal::as_str) == Some("Chia đôi màn hình so sánh 2 Tab");
+                let is_split_step = item
+                    .get("steps")
+                    .and_then(JsonVal::as_arr)
+                    .map(|steps| {
+                        !steps.is_empty()
+                            && steps
+                                .iter()
+                                .all(|st| st.get("type").and_then(JsonVal::as_str) == Some("split_view"))
+                    })
+                    .unwrap_or(false);
+                !(is_split_name || is_split_step)
+            });
+            if arr.len() != before_len {
+                changed = true;
+            }
+            let mut has_fb = false;
+            for item in arr.iter_mut() {
+                let is_fb = item
+                    .get("name")
+                    .and_then(JsonVal::as_str)
+                    .map(|n| n.contains("Facebook"))
+                    .unwrap_or(false);
+                if is_fb {
+                    has_fb = true;
+                    let empty_steps = item
+                        .get("steps")
+                        .and_then(JsonVal::as_arr)
+                        .map(|s| s.is_empty())
+                        .unwrap_or(true);
+                    if empty_steps {
+                        if let JsonVal::Obj(ref mut map) = item {
+                            map.retain(|(k, _)| k != "steps");
+                            map.push((
+                                "steps".to_string(),
+                                JsonVal::Arr(vec![JsonVal::obj(vec![(
+                                    "type",
+                                    JsonVal::Str("open_fb_sheet_poster".to_string()),
+                                )])]),
+                            ));
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if !has_fb {
+                arr.push(JsonVal::obj(vec![
+                    ("name", JsonVal::Str("Đăng bài viết lên Facebook".to_string())),
+                    ("domain", JsonVal::Str("facebook.com".to_string())),
+                    ("notes", JsonVal::Str("Mở bảng Google Sheet Facebook Auto-Poster (chạy 100% không cần AI).".to_string())),
+                    (
+                        "steps",
+                        JsonVal::Arr(vec![JsonVal::obj(vec![(
+                            "type",
+                            JsonVal::Str("open_fb_sheet_poster".to_string()),
+                        )])]),
+                    ),
+                ]));
+                changed = true;
+            }
+            if changed {
+                self.skills_json = JsonVal::Arr(arr).to_json();
+                self.save_skills();
+            }
+        }
+        self.skills_rev = self.skills_rev.saturating_add(1);
+    }
+
+    fn save_fb_sheet_state(&self) {
+        let skills_dir = self.exe_dir.join("skills");
+        let _ = fs::create_dir_all(&skills_dir);
+        let path = skills_dir.join("fb_sheet_state.json");
+        let hist_val = parse_json(&self.fb_sheet_history_json).unwrap_or_else(|_| JsonVal::obj(vec![]));
+        let state = JsonVal::obj(vec![
+            ("sheet_url", JsonVal::Str(self.fb_sheet_url.clone())),
+            ("apps_script_url", JsonVal::Str(self.fb_apps_script_url.clone())),
+            ("privacy", JsonVal::Str(self.fb_sheet_privacy.clone())),
+            ("auto_watch", JsonVal::Bool(self.fb_sheet_auto_watch)),
+            ("history", hist_val),
+        ]);
+        let _ = fs::write(path, state.to_json());
+    }
+
+    fn load_fb_sheet_state(&mut self) {
+        let path = self.exe_dir.join("skills").join("fb_sheet_state.json");
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(val) = parse_json(&raw) {
+                if let Some(u) = val.get("sheet_url").and_then(JsonVal::as_str) {
+                    self.fb_sheet_url = u.to_string();
+                }
+                if let Some(a) = val.get("apps_script_url").and_then(JsonVal::as_str) {
+                    self.fb_apps_script_url = a.to_string();
+                }
+                if let Some(p) = val.get("privacy").and_then(JsonVal::as_str) {
+                    if !p.trim().is_empty() {
+                        self.fb_sheet_privacy = p.to_string();
+                    }
+                }
+                if let Some(aw) = val.get("auto_watch").and_then(JsonVal::as_bool) {
+                    self.fb_sheet_auto_watch = aw;
+                }
+                if let Some(h) = val.get("history") {
+                    if matches!(h, JsonVal::Obj(_)) {
+                        self.fb_sheet_history_json = h.to_json();
+                    }
+                }
+            }
+        }
+        FB_SHEET_AUTO_WATCH.store(self.fb_sheet_auto_watch, Ordering::Relaxed);
+        self.skills_rev = self.skills_rev.saturating_add(1);
+    }
+
+    fn fb_sheet_row_already_processed(&self, row_key: &str, content_sig: &str) -> bool {
+        let Ok(JsonVal::Obj(entries)) = parse_json(&self.fb_sheet_history_json) else {
+            return false;
+        };
+        let Some((_, entry)) = entries.iter().find(|(k, _)| k == row_key) else {
+            return false;
+        };
+        let has_status = entry
+            .get("status")
+            .and_then(JsonVal::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if !has_status {
+            return false;
+        }
+        match entry.get("sig").and_then(JsonVal::as_str) {
+            Some(prev_sig) if !prev_sig.is_empty() => prev_sig == content_sig,
+            _ => true,
+        }
+    }
+
+    fn strip_error_entries_from_fb_history_json(raw: &str) -> (String, bool) {
+        let Ok(JsonVal::Obj(entries)) = parse_json(raw) else {
+            return (raw.to_string(), false);
+        };
+        let orig_len = entries.len();
+        let kept: Vec<(String, JsonVal)> = entries
+            .into_iter()
+            .filter(|(_, val)| {
+                let st = val
+                    .get("status")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let low = st.to_lowercase();
+                !st.is_empty()
+                    && !low.starts_with("lỗi")
+                    && !low.starts_with("loi:")
+                    && fb_sheet::is_fb_row_terminal(st)
+            })
+            .collect();
+        let changed = kept.len() != orig_len;
+        (JsonVal::Obj(kept).to_json(), changed)
+    }
+
+    fn prune_fb_sheet_error_history(&mut self) -> bool {
+        let (next_json, changed) = Self::strip_error_entries_from_fb_history_json(&self.fb_sheet_history_json);
+        if changed {
+            self.fb_sheet_history_json = next_json;
+            self.skills_rev = self.skills_rev.saturating_add(1);
+            self.save_fb_sheet_state();
+        }
+        changed
+    }
+
+    fn record_fb_sheet_local_status(
+        &mut self,
+        row_key: &str,
+        status_label: &str,
+        sheet_updated: bool,
+        content_sig: &str,
+    ) {
+        let mut entries = match parse_json(&self.fb_sheet_history_json) {
+            Ok(JsonVal::Obj(map)) => map,
+            _ => Vec::new(),
+        };
+        entries.retain(|(k, _)| k != row_key);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        entries.push((
+            row_key.to_string(),
+            JsonVal::obj(vec![
+                ("status", JsonVal::Str(status_label.to_string())),
+                ("sheet_updated", JsonVal::Bool(sheet_updated)),
+                ("sig", JsonVal::Str(content_sig.to_string())),
+                ("epoch", JsonVal::Num(ts as f64)),
+            ]),
+        ));
+        self.fb_sheet_history_json = JsonVal::Obj(entries).to_json();
+        self.skills_rev = self.skills_rev.saturating_add(1);
+        self.save_fb_sheet_state();
     }
 
     fn flash_window(&self) {
@@ -6193,6 +11013,165 @@ impl TpBrowserApp {
         true
     }
 
+    fn can_auto_archive_tab_fields(
+        is_active: bool,
+        is_split_pair: bool,
+        is_worker: bool,
+        pinned: bool,
+        essential: bool,
+        private: bool,
+        audible: bool,
+        url: &str,
+        whitelist: &str,
+    ) -> bool {
+        if is_active || is_split_pair || is_worker || pinned || essential || private || audible {
+            return false;
+        }
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return false;
+        }
+        if whitelist
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .any(|domain| url.contains(domain))
+        {
+            return false;
+        }
+        true
+    }
+
+    fn can_auto_archive_tab(&self, idx: usize) -> bool {
+        let Some(tab) = self.tabs.get(idx) else { return false; };
+        let is_split = Some(tab.id) == self.split_paired_tab_id
+            || self.split_extra_tab_ids.contains(&tab.id);
+        Self::can_auto_archive_tab_fields(
+            idx == self.active_idx,
+            is_split,
+            tab.worker_kind.is_some(),
+            tab.pinned,
+            tab.essential,
+            tab.private,
+            tab.audible,
+            &tab.url,
+            &self.tab_unload_whitelist,
+        )
+    }
+
+    fn wake_browser_tab(tab: &mut BrowserTab, ui_theme: &str) -> bool {
+        if tab.is_loaded {
+            return false;
+        }
+        tab.is_loaded = true;
+        tab.showing_error_page = false;
+        tab.last_active_at = Instant::now();
+        let target_url = tab.url.clone();
+        let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
+        if !Self::load_internal_tp_page(&tab.webview, &target_url, ui_theme) {
+            let _ = tab.webview.load_url(&target_url);
+        }
+        true
+    }
+
+    fn load_internal_tp_page(webview: &WebView, url: &str, ui_theme: &str) -> bool {
+        if url == "tp://newtab" || url == "tp://workspace" {
+            let _ = webview.load_html(cached_newtab_html(ui_theme));
+            true
+        } else if url == "tp://history" {
+            let _ = webview.load_html(cached_history_html(ui_theme));
+            true
+        } else if url == "tp://404" {
+            let _ = webview.load_html(&system_pages::build_error_404_html(
+                "https://example.com/duong-dan-bi-lac",
+                "HTTP 404",
+                "Úi! Có vẻ như bạn đã bị lạc...",
+                "Trang bạn đang tìm kiếm không tồn tại hoặc đã được chuyển sang một thiên hà khác.",
+            ));
+            true
+        } else if url == "tp://sleep" {
+            let _ = webview.load_html(&system_pages::build_sleep_tab_html(
+                "Facebook — Bảng tin & Thông báo",
+                "https://www.facebook.com/",
+            ));
+            true
+        } else {
+            false
+        }
+    }
+
+    fn wake_tab_by_id(&mut self, tab_id: u64) {
+        let ui_theme = self.ui_theme.clone();
+        let woke = if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
+            Self::wake_browser_tab(tab, &ui_theme)
+        } else {
+            false
+        };
+        if woke {
+            self.relayout();
+            if let Some(t) = self.tabs.get(self.active_idx) {
+                if t.id == tab_id {
+                    let _ = t.webview.focus();
+                }
+            }
+            self.sync_all_ui();
+            self.save_session();
+        }
+    }
+
+    fn reload_active_tab(&mut self, hard: bool) {
+        let ui_theme = self.ui_theme.clone();
+        if let Some(tab) = self.tabs.get_mut(self.active_idx) {
+            if !tab.is_loaded {
+                Self::wake_browser_tab(tab, &ui_theme);
+                return;
+            }
+            if Self::load_internal_tp_page(&tab.webview, &tab.url, &ui_theme) {
+                tab.showing_error_page = tab.url == "tp://404";
+                return;
+            }
+            if tab.showing_error_page
+                && (tab.url.starts_with("http://") || tab.url.starts_with("https://"))
+            {
+                tab.showing_error_page = false;
+                let target = tab.url.clone();
+                let _ = tab.webview.load_url(&target);
+                return;
+            }
+            if hard {
+                let _ = tab.webview.evaluate_script(
+                    "try { if (window.caches) caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); }); fetch(location.href, { cache: 'reload', credentials: 'same-origin' }).catch(function(){}).finally(function(){ location.reload(); }); } catch(_) { location.reload(); }",
+                );
+            } else {
+                let _ = tab.webview.reload();
+            }
+        }
+    }
+
+    fn render_tab_error_page(&mut self, tab_id: u64, url: &str, copy: &system_pages::NavErrorCopy) {
+        let mut updated = false;
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
+            if tab.worker_kind.is_some() || !tab.is_loaded {
+                return;
+            }
+            if url.starts_with("http://") || url.starts_with("https://") {
+                tab.url = url.to_string();
+                tab.title = Self::title_from_url(url);
+            }
+            tab.showing_error_page = true;
+            let html = system_pages::build_error_404_html(
+                &tab.url,
+                &copy.code_label,
+                copy.headline,
+                &copy.subtitle,
+            );
+            let _ = tab.webview.load_html(&html);
+            updated = true;
+        }
+        if updated {
+            self.sync_all_ui();
+        }
+    }
+
     fn unload_tab_by_id(&mut self, tab_id: u64) {
         if Some(tab_id) == self.tabs.get(self.active_idx).map(|t| t.id) {
             return;
@@ -6202,12 +11181,12 @@ impl TpBrowserApp {
                 return;
             }
             tab.is_loaded = false;
+            tab.showing_error_page = false;
             tab.audible = false;
             tab.media_title.clear();
             tab.media_artist.clear();
-            let _ = tab.webview.load_html(
-                "<html><body style='background:#0d0f14;color:#94a3b8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;'><div>☾ Tab đang ngủ đông để tiết kiệm RAM</div></body></html>",
-            );
+            let sleep_html = system_pages::build_sleep_tab_html(&tab.title, &tab.url);
+            let _ = tab.webview.load_html(&sleep_html);
             let _ = tab.webview.set_memory_usage_level(MemoryUsageLevel::Low);
             let _ = tab.webview.set_visible(false);
         }
@@ -6233,6 +11212,31 @@ impl TpBrowserApp {
                 .collect();
             for tid in stale_ids {
                 self.unload_tab_by_id(tid);
+            }
+        }
+        if self.tab_archive_hours > 0 {
+            let threshold = std::time::Duration::from_secs((self.tab_archive_hours as u64) * 3600);
+            let now = Instant::now();
+            let mut ws_counts: HashMap<String, usize> = HashMap::new();
+            for tab in &self.tabs {
+                if tab.worker_kind.is_none() {
+                    *ws_counts.entry(tab.workspace_id.clone()).or_insert(0) += 1;
+                }
+            }
+            let mut archive_ids = Vec::new();
+            for (idx, tab) in self.tabs.iter().enumerate() {
+                if !self.can_auto_archive_tab(idx) || now.duration_since(tab.last_active_at) < threshold {
+                    continue;
+                }
+                if let Some(cnt) = ws_counts.get_mut(&tab.workspace_id) {
+                    if *cnt > 1 {
+                        *cnt -= 1;
+                        archive_ids.push(tab.id);
+                    }
+                }
+            }
+            for tid in archive_ids {
+                self.execute(AppCmd::CloseTabById(tid));
             }
         }
         let tasks_raw = self.tasks_json.clone();
@@ -6293,16 +11297,7 @@ impl TpBrowserApp {
         let workspaces_json = self
             .workspaces
             .iter()
-            .map(|workspace| {
-                format!(
-                    "{{\"id\":\"{}\",\"name\":\"{}\",\"icon\":\"{}\",\"accent\":\"{}\",\"container_id\":\"{}\"}}",
-                    Self::escape_json(&workspace.id),
-                    Self::escape_json(&workspace.name),
-                    Self::escape_json(&workspace.icon),
-                    Self::escape_json(&workspace.accent),
-                    Self::escape_json(&workspace.container_id)
-                )
-            })
+            .map(|workspace| workspace.to_json_val(None).to_json())
             .collect::<Vec<_>>()
             .join(",");
         let pinned_exts_json = format!(
@@ -6334,21 +11329,46 @@ impl TpBrowserApp {
                 .join(",")
         );
         let body = format!(
-            "{{\n  \"ui_theme\": \"{}\",\n  \"active_workspace_id\": \"{}\",\n  \"workspaces\": [{}],\n  \"logo_style\": \"{}\",\n  \"startup_mode\": \"{}\",\n  \"background_mode\": {},\n  \"startup_boost\": {},\n  \"floating_omnibox\": {},\n  \"auto_hide_titlebar\": {},\n  \"sidebar_width\": {},\n  \"tab_orientation\": \"{}\",\n  \"sidebar_collapsed\": {},\n  \"compact_mode\": {},\n  \"tab_unload_minutes\": {},\n  \"tab_unload_whitelist\": \"{}\",\n  \"pinned_extensions\": {},\n  \"unpacked_extensions\": {},\n  \"disabled_extension_ids\": {},\n  \"allow_extensions_in_private\": {},\n  \"translate_target_lang\": \"{}\",\n  \"translate_auto_prompt\": {},\n  \"translate_never_domains\": \"{}\",\n  \"glance_trigger\": \"{}\",\n  \"glance_external_from_pinned\": {},\n  \"default_search_engine\": \"{}\",\n  \"auto_pip_on_switch\": {},\n  \"view_mode\": \"{}\",\n  \"ai_mode\": \"{}\",\n  \"ai_dock_width\": {},\n  \"window_width\": {},\n  \"window_height\": {},\n  \"show_unread_badges\": {},\n  \"always_show_floating_orbs\": {},\n  \"floating_orbs\": {},\n  \"adblock_enabled\": {},\n  \"permission_camera\": \"{}\",\n  \"permission_microphone\": \"{}\",\n  \"permission_notifications\": \"{}\",\n  \"permission_clipboard\": \"{}\",\n  \"ai_provider\": \"{}\",\n  \"ai_api_key\": \"{}\",\n  \"ai_model\": \"{}\",\n  \"ai_base_url\": \"{}\",\n  \"mcp_auth_token\": \"{}\",\n  \"auto_minimize_on_task\": {},\n  \"google_user\": \"{}\",\n  \"custom_shortcuts\": {},\n  \"pancake_api_key\": \"{}\",\n  \"pancake_shop_id\": \"{}\",\n  \"pancake_shop_name\": \"{}\",\n  \"tiktok_shop_name\": \"{}\",\n  \"bookmarks\": {},\n  \"boosts\": {},\n  \"context_menu_prefs\": {}\n}}",
+            "{{\n  \"ui_theme\": \"{}\",\n  \"ui_font_preset\": \"{}\",\n  \"ui_font_size\": \"{}\",\n  \"active_workspace_id\": \"{}\",\n  \"workspaces\": [{}],\n  \"logo_style\": \"{}\",\n  \"custom_logo\": \"{}\",\n  \"wallpaper_dark\": \"{}\",\n  \"wallpaper_light\": \"{}\",\n  \"wallpaper_opacity\": {},\n  \"wallpaper_blur\": {},\n  \"sidebar_wallpaper\": \"{}\",\n  \"sidebar_wallpaper_opacity\": {},\n  \"sidebar_wallpaper_blur\": {},\n  \"force_dark_glass\": {},\n  \"force_dark_glass_opacity\": {},\n  \"force_dark_glass_blur\": {},\n  \"force_dark_glass_excluded_domains\": \"{}\",\n  \"startup_mode\": \"{}\",\n  \"background_mode\": {},\n  \"startup_boost\": {},\n  \"media_jpg_quality\": {},\n  \"media_last_save_dir\": \"{}\",\n  \"media_ffmpeg_path\": \"{}\",\n  \"media_ytdlp_path\": \"{}\",\n  \"floating_omnibox\": {},\n  \"urlbar_behavior\": \"{}\",\n  \"urlbar_replace_newtab\": {},\n  \"urlbar_show_domain_only\": {},\n  \"urlbar_show_copy_btn\": {},\n  \"urlbar_show_zoom_badge\": {},\n  \"urlbar_wait_to_clear_sec\": {},\n  \"auto_hide_titlebar\": {},\n  \"sidebar_width\": {},\n  \"tab_orientation\": \"{}\",\n  \"sidebar_collapsed\": {},\n  \"compact_mode\": {},\n  \"tab_unload_minutes\": {},\n  \"tab_archive_hours\": {},\n  \"tab_unload_whitelist\": \"{}\",\n  \"pinned_extensions\": {},\n  \"unpacked_extensions\": {},\n  \"disabled_extension_ids\": {},\n  \"allow_extensions_in_private\": {},\n  \"translate_target_lang\": \"{}\",\n  \"translate_auto_prompt\": {},\n  \"translate_never_domains\": \"{}\",\n  \"glance_trigger\": \"{}\",\n  \"glance_external_from_pinned\": {},\n  \"default_search_engine\": \"{}\",\n  \"auto_pip_on_switch\": {},\n  \"auto_route_enabled\": {},\n  \"little_zen_enabled\": {},\n  \"view_mode\": \"{}\",\n  \"ai_mode\": \"{}\",\n  \"ai_dock_width\": {},\n  \"window_width\": {},\n  \"window_height\": {},\n  \"show_unread_badges\": {},\n  \"always_show_floating_orbs\": {},\n  \"floating_orbs\": {},\n  \"adblock_enabled\": {},\n  \"permission_camera\": \"{}\",\n  \"permission_microphone\": \"{}\",\n  \"permission_notifications\": \"{}\",\n  \"permission_clipboard\": \"{}\",\n  \"site_permissions\": {},\n  \"ai_provider\": \"{}\",\n  \"ai_api_key\": \"{}\",\n  \"ai_model\": \"{}\",\n  \"ai_base_url\": \"{}\",\n  \"mcp_auth_token\": \"{}\",\n  \"auto_minimize_on_task\": {},\n  \"google_user\": \"{}\",\n  \"custom_shortcuts\": {},\n  \"pancake_api_key\": \"{}\",\n  \"pancake_shop_id\": \"{}\",\n  \"pancake_shop_name\": \"{}\",\n  \"tiktok_shop_name\": \"{}\",\n  \"bookmarks\": {},\n  \"boosts\": {},\n  \"context_menu_prefs\": {},\n  \"container_network_profiles\": {}\n}}",
             Self::escape_json(&self.ui_theme),
+            Self::escape_json(&self.ui_font_preset),
+            Self::escape_json(&self.ui_font_size),
             Self::escape_json(&self.active_workspace_id),
             workspaces_json,
             Self::escape_json(&self.logo_style),
+            Self::escape_json(&self.custom_logo),
+            Self::escape_json(&self.wallpaper_dark),
+            Self::escape_json(&self.wallpaper_light),
+            self.wallpaper_opacity,
+            self.wallpaper_blur,
+            Self::escape_json(&self.sidebar_wallpaper),
+            self.sidebar_wallpaper_opacity,
+            self.sidebar_wallpaper_blur,
+            self.force_dark_glass,
+            self.force_dark_glass_opacity,
+            self.force_dark_glass_blur,
+            Self::escape_json(&self.force_dark_glass_excluded_domains),
             Self::escape_json(&self.startup_mode),
             self.background_mode,
             self.startup_boost,
+            self.media_jpg_quality,
+            Self::escape_json(&self.media_last_save_dir),
+            Self::escape_json(&self.media_ffmpeg_path),
+            Self::escape_json(&self.media_ytdlp_path),
             self.floating_omnibox,
+            Self::escape_json(&self.urlbar_behavior),
+            self.urlbar_replace_newtab,
+            self.urlbar_show_domain_only,
+            self.urlbar_show_copy_btn,
+            self.urlbar_show_zoom_badge,
+            self.urlbar_wait_to_clear_sec,
             self.compact_titlebar,
             self.sidebar_width,
             self.tab_orientation.as_str(),
             self.sidebar_collapsed,
             self.compact_mode,
             self.tab_unload_minutes,
+            self.tab_archive_hours,
             Self::escape_json(&self.tab_unload_whitelist),
             pinned_exts_json,
             unpacked_exts_json,
@@ -6361,6 +11381,8 @@ impl TpBrowserApp {
             self.glance_external_from_pinned,
             Self::escape_json(&self.default_search_engine),
             self.auto_pip_on_switch,
+            self.auto_route_enabled,
+            self.little_zen_enabled,
             self.view_mode.as_str(),
             self.ai_mode.as_str(),
             self.ai_dock_width,
@@ -6374,6 +11396,7 @@ impl TpBrowserApp {
             Self::escape_json(&self.permission_microphone),
             Self::escape_json(&self.permission_notifications),
             Self::escape_json(&self.permission_clipboard),
+            self.site_permissions_json(),
             Self::escape_json(&self.ai_provider),
             Self::escape_json(&self.ai_api_key),
             Self::escape_json(&self.ai_model),
@@ -6400,10 +11423,380 @@ impl TpBrowserApp {
                 "{}"
             } else {
                 &self.context_menu_prefs_json
-            }
+            },
+            self.container_network_json()
         );
         let body = config_payload_with_selections(&body, &self.selected_shops);
         let _ = write_config_snapshot(&cfg_path, &body);
+    }
+
+    fn build_clean_profile_backup_json(&self) -> String {
+        let now_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let ws_vals: Vec<JsonVal> = self
+            .workspaces
+            .iter()
+            .map(|w| w.to_json_val(None))
+            .collect();
+        let shortcuts_val = JsonVal::Obj(
+            self.custom_shortcuts
+                .iter()
+                .map(|(k, v)| (k.clone(), JsonVal::Str(v.clone())))
+                .collect(),
+        );
+        let bookmarks_val = parse_json(&self.bookmarks_json).unwrap_or_else(|_| JsonVal::Arr(Vec::new()));
+        let boosts_val = parse_json(&self.boosts_json).unwrap_or_else(|_| JsonVal::Obj(Vec::new()));
+        let ctx_val = parse_json(&self.context_menu_prefs_json).unwrap_or_else(|_| JsonVal::Obj(Vec::new()));
+        let orbs_val = parse_json(&self.floating_orbs_json).unwrap_or_else(|_| JsonVal::Arr(Vec::new()));
+
+        JsonVal::obj(vec![
+            ("format", JsonVal::Str("tpbrowser.profile.backup.v1".to_string())),
+            ("app_version", JsonVal::Str(APP_FULL_VERSION.to_string())),
+            ("exported_at_epoch", JsonVal::Num(now_epoch as f64)),
+            ("secrets_excluded", JsonVal::Bool(true)),
+            ("ui_theme", JsonVal::Str(self.ui_theme.clone())),
+            ("ui_font_preset", JsonVal::Str(self.ui_font_preset.clone())),
+            ("ui_font_size", JsonVal::Str(self.ui_font_size.clone())),
+            ("logo_style", JsonVal::Str(self.logo_style.clone())),
+            ("custom_logo", JsonVal::Str(self.custom_logo.clone())),
+            ("wallpaper_dark", JsonVal::Str(self.wallpaper_dark.clone())),
+            ("wallpaper_light", JsonVal::Str(self.wallpaper_light.clone())),
+            ("wallpaper_opacity", JsonVal::Num(self.wallpaper_opacity as f64)),
+            ("wallpaper_blur", JsonVal::Num(self.wallpaper_blur as f64)),
+            ("sidebar_wallpaper", JsonVal::Str(self.sidebar_wallpaper.clone())),
+            ("sidebar_wallpaper_opacity", JsonVal::Num(self.sidebar_wallpaper_opacity as f64)),
+            ("sidebar_wallpaper_blur", JsonVal::Num(self.sidebar_wallpaper_blur as f64)),
+            ("force_dark_glass", JsonVal::Bool(self.force_dark_glass)),
+            ("force_dark_glass_opacity", JsonVal::Num(self.force_dark_glass_opacity as f64)),
+            ("force_dark_glass_blur", JsonVal::Num(self.force_dark_glass_blur as f64)),
+            ("force_dark_glass_excluded_domains", JsonVal::Str(self.force_dark_glass_excluded_domains.clone())),
+            ("tab_orientation", JsonVal::Str(self.tab_orientation.as_str().to_string())),
+            ("sidebar_width", JsonVal::Num(self.sidebar_width as f64)),
+            ("show_bookmarks_bar", JsonVal::Bool(self.show_bookmarks_bar)),
+            ("floating_omnibox", JsonVal::Bool(self.floating_omnibox)),
+            ("urlbar_behavior", JsonVal::Str(self.urlbar_behavior.clone())),
+            ("urlbar_replace_newtab", JsonVal::Bool(self.urlbar_replace_newtab)),
+            ("urlbar_show_domain_only", JsonVal::Bool(self.urlbar_show_domain_only)),
+            ("urlbar_show_copy_btn", JsonVal::Bool(self.urlbar_show_copy_btn)),
+            ("urlbar_show_zoom_badge", JsonVal::Bool(self.urlbar_show_zoom_badge)),
+            ("urlbar_wait_to_clear_sec", JsonVal::Num(self.urlbar_wait_to_clear_sec as f64)),
+            ("startup_mode", JsonVal::Str(self.startup_mode.clone())),
+            ("background_mode", JsonVal::Bool(self.background_mode)),
+            ("startup_boost", JsonVal::Bool(self.startup_boost)),
+            ("tab_unload_minutes", JsonVal::Num(self.tab_unload_minutes as f64)),
+            ("tab_archive_hours", JsonVal::Num(self.tab_archive_hours as f64)),
+            ("tab_unload_whitelist", JsonVal::Str(self.tab_unload_whitelist.clone())),
+            ("auto_route_enabled", JsonVal::Bool(self.auto_route_enabled)),
+            ("little_zen_enabled", JsonVal::Bool(self.little_zen_enabled)),
+            ("auto_pip_on_switch", JsonVal::Bool(self.auto_pip_on_switch)),
+            ("glance_trigger", JsonVal::Str(self.glance_trigger.clone())),
+            ("glance_external_from_pinned", JsonVal::Bool(self.glance_external_from_pinned)),
+            ("default_search_engine", JsonVal::Str(self.default_search_engine.clone())),
+            ("translate_target_lang", JsonVal::Str(self.translate_target_lang.clone())),
+            ("translate_auto_prompt", JsonVal::Bool(self.translate_auto_prompt)),
+            ("translate_never_domains", JsonVal::Str(self.translate_never_domains.clone())),
+            ("adblock_enabled", JsonVal::Bool(self.adblock_enabled)),
+            ("allow_extensions_in_private", JsonVal::Bool(self.allow_extensions_in_private)),
+            ("permission_camera", JsonVal::Str(self.permission_camera.clone())),
+            ("permission_microphone", JsonVal::Str(self.permission_microphone.clone())),
+            ("permission_notifications", JsonVal::Str(self.permission_notifications.clone())),
+            ("permission_clipboard", JsonVal::Str(self.permission_clipboard.clone())),
+            ("site_permissions", self.site_permissions_json_val()),
+            ("media_jpg_quality", JsonVal::Num(self.media_jpg_quality as f64)),
+            ("show_unread_badges", JsonVal::Bool(self.show_unread_badges)),
+            ("always_show_floating_orbs", JsonVal::Bool(self.always_show_floating_orbs)),
+            ("ai_provider", JsonVal::Str(self.ai_provider.clone())),
+            ("ai_model", JsonVal::Str(self.ai_model.clone())),
+            ("ai_base_url", JsonVal::Str(self.ai_base_url.clone())),
+            ("auto_minimize_on_task", JsonVal::Bool(self.auto_minimize_on_task)),
+            ("active_workspace_id", JsonVal::Str(self.active_workspace_id.clone())),
+            ("workspaces", JsonVal::Arr(ws_vals)),
+            ("container_network_profiles", self.container_network_json_val()),
+            ("bookmarks", bookmarks_val),
+            ("boosts", boosts_val),
+            ("context_menu_prefs", ctx_val),
+            ("floating_orbs", orbs_val),
+            ("custom_shortcuts", shortcuts_val),
+        ])
+        .to_json()
+    }
+
+    fn parse_and_validate_profile_backup(raw_json: &str) -> Result<JsonVal, String> {
+        let val = parse_json(raw_json).map_err(|_| "Tệp JSON sao lưu bị lỗi cú pháp.".to_string())?;
+        if let Some(fmt) = val.get("format").and_then(JsonVal::as_str) {
+            if !fmt.starts_with("tpbrowser.") {
+                return Err("Tệp JSON không thuộc định dạng sao lưu của TPbrowser.".to_string());
+            }
+        }
+        let has_known_key = ["workspaces", "bookmarks", "boosts", "ui_theme", "custom_shortcuts"]
+            .iter()
+            .any(|k| val.get(k).is_some());
+        if !has_known_key {
+            return Err("Tệp JSON không chứa dữ liệu cấu hình TPbrowser hợp lệ.".to_string());
+        }
+        Ok(val)
+    }
+
+    fn apply_clean_profile_backup_json(&mut self, raw_json: &str) -> Result<String, String> {
+        let val = Self::parse_and_validate_profile_backup(raw_json)?;
+
+        if let Some(v) = val.get("ui_theme").and_then(JsonVal::as_str) {
+            self.ui_theme = Self::normalize_theme(v);
+        }
+        if let Some(v) = val.get("ui_font_preset").and_then(JsonVal::as_str) {
+            self.ui_font_preset = Self::normalize_ui_font_preset(v);
+        }
+        if let Some(v) = val.get("ui_font_size").and_then(JsonVal::as_str) {
+            self.ui_font_size = Self::normalize_ui_font_size(v);
+        }
+        if let Some(v) = val.get("logo_style").and_then(JsonVal::as_str) {
+            self.logo_style = Self::normalize_logo_style(v);
+        }
+        if let Some(v) = val.get("custom_logo").and_then(JsonVal::as_str) {
+            self.custom_logo = normalize_custom_logo_spec(v);
+        }
+        if let Some(v) = val.get("wallpaper_dark").and_then(JsonVal::as_str) {
+            self.wallpaper_dark = normalize_wallpaper_spec(v);
+        }
+        if let Some(v) = val.get("wallpaper_light").and_then(JsonVal::as_str) {
+            self.wallpaper_light = normalize_wallpaper_spec(v);
+        }
+        if let Some(n) = val.get("wallpaper_opacity").and_then(JsonVal::as_u64) {
+            self.wallpaper_opacity = (n as u8).clamp(40, 100);
+        }
+        if let Some(n) = val.get("wallpaper_blur").and_then(JsonVal::as_u64) {
+            self.wallpaper_blur = (n as u8).min(20);
+        }
+        if let Some(v) = val.get("sidebar_wallpaper").and_then(JsonVal::as_str) {
+            self.sidebar_wallpaper = normalize_sidebar_wallpaper_spec(v);
+        }
+        if let Some(n) = val.get("sidebar_wallpaper_opacity").and_then(JsonVal::as_u64) {
+            self.sidebar_wallpaper_opacity = (n as u8).min(100);
+        }
+        if let Some(n) = val.get("sidebar_wallpaper_blur").and_then(JsonVal::as_u64) {
+            self.sidebar_wallpaper_blur = (n as u8).min(40);
+        }
+        if let Some(b) = val.get("force_dark_glass").and_then(JsonVal::as_bool) {
+            self.force_dark_glass = b;
+        }
+        if let Some(n) = val.get("force_dark_glass_opacity").and_then(JsonVal::as_u64) {
+            self.force_dark_glass_opacity = (n as u8).clamp(5, 50);
+        }
+        if let Some(n) = val.get("force_dark_glass_blur").and_then(JsonVal::as_u64) {
+            self.force_dark_glass_blur = (n as u8).min(40);
+        }
+        if let Some(v) = val.get("force_dark_glass_excluded_domains").and_then(JsonVal::as_str) {
+            self.force_dark_glass_excluded_domains = Self::normalize_force_dark_domains(v);
+        }
+        if let Some(v) = val.get("tab_orientation").and_then(JsonVal::as_str) {
+            self.tab_orientation = TabOrientation::from_str(v);
+        }
+        if let Some(w) = val.get("sidebar_width").and_then(JsonVal::as_u64) {
+            if (MIN_LEFT_SIDEBAR_WIDTH as u64..=MAX_LEFT_SIDEBAR_WIDTH as u64).contains(&w) {
+                self.sidebar_width = w as u32;
+            }
+        }
+        if let Some(b) = val.get("show_bookmarks_bar").and_then(JsonVal::as_bool) {
+            self.show_bookmarks_bar = b;
+        }
+        if let Some(b) = val.get("floating_omnibox").and_then(JsonVal::as_bool) {
+            self.floating_omnibox = b;
+        }
+        if let Some(v) = val.get("urlbar_behavior").and_then(JsonVal::as_str) {
+            self.urlbar_behavior = Self::normalize_urlbar_behavior(v);
+        }
+        if let Some(b) = val.get("urlbar_replace_newtab").and_then(JsonVal::as_bool) {
+            self.urlbar_replace_newtab = b;
+        }
+        if let Some(b) = val.get("urlbar_show_domain_only").and_then(JsonVal::as_bool) {
+            self.urlbar_show_domain_only = b;
+        }
+        if let Some(b) = val.get("urlbar_show_copy_btn").and_then(JsonVal::as_bool) {
+            self.urlbar_show_copy_btn = b;
+        }
+        if let Some(b) = val.get("urlbar_show_zoom_badge").and_then(JsonVal::as_bool) {
+            self.urlbar_show_zoom_badge = b;
+        }
+        if let Some(n) = val.get("urlbar_wait_to_clear_sec").and_then(JsonVal::as_u64) {
+            self.urlbar_wait_to_clear_sec = (n as u32).min(300);
+        }
+        if let Some(v) = val.get("startup_mode").and_then(JsonVal::as_str) {
+            self.startup_mode = if v.eq_ignore_ascii_case("newtab") {
+                "newtab".to_string()
+            } else {
+                "restore".to_string()
+            };
+        }
+        if let Some(b) = val.get("background_mode").and_then(JsonVal::as_bool) {
+            self.background_mode = b;
+        }
+        if let Some(b) = val.get("startup_boost").and_then(JsonVal::as_bool) {
+            self.startup_boost = b;
+        }
+        if let Some(n) = val.get("tab_unload_minutes").and_then(JsonVal::as_u64) {
+            self.tab_unload_minutes = (n as u32).min(600);
+        }
+        if let Some(n) = val.get("tab_archive_hours").and_then(JsonVal::as_u64) {
+            self.tab_archive_hours = (n as u32).min(720);
+        }
+        if let Some(v) = val.get("tab_unload_whitelist").and_then(JsonVal::as_str) {
+            self.tab_unload_whitelist = v.trim().to_string();
+        }
+        if let Some(b) = val.get("auto_route_enabled").and_then(JsonVal::as_bool) {
+            self.auto_route_enabled = b;
+        }
+        if let Some(b) = val.get("little_zen_enabled").and_then(JsonVal::as_bool) {
+            self.little_zen_enabled = b;
+            self.sync_little_zen_hotkey(b);
+        }
+        if let Some(b) = val.get("auto_pip_on_switch").and_then(JsonVal::as_bool) {
+            self.auto_pip_on_switch = b;
+        }
+        if let Some(v) = val.get("glance_trigger").and_then(JsonVal::as_str) {
+            self.glance_trigger = if v.contains("shift") {
+                "shift_click".to_string()
+            } else {
+                "alt_click".to_string()
+            };
+        }
+        if let Some(b) = val.get("glance_external_from_pinned").and_then(JsonVal::as_bool) {
+            self.glance_external_from_pinned = b;
+        }
+        if let Some(v) = val.get("default_search_engine").and_then(JsonVal::as_str) {
+            if !v.trim().is_empty() {
+                self.default_search_engine = v.trim().to_string();
+            }
+        }
+        if let Some(v) = val.get("translate_target_lang").and_then(JsonVal::as_str) {
+            if !v.trim().is_empty() {
+                self.translate_target_lang = v.trim().to_string();
+            }
+        }
+        if let Some(b) = val.get("translate_auto_prompt").and_then(JsonVal::as_bool) {
+            self.translate_auto_prompt = b;
+        }
+        if let Some(v) = val.get("translate_never_domains").and_then(JsonVal::as_str) {
+            self.translate_never_domains = v.trim().to_string();
+        }
+        if let Some(b) = val.get("adblock_enabled").and_then(JsonVal::as_bool) {
+            self.adblock_enabled = b;
+            ADBLOCK_ENABLED.store(b, Ordering::Relaxed);
+        }
+        if let Some(b) = val.get("allow_extensions_in_private").and_then(JsonVal::as_bool) {
+            self.allow_extensions_in_private = b;
+        }
+        if let Some(v) = val.get("permission_camera").and_then(JsonVal::as_str) {
+            self.permission_camera = Self::normalize_permission_policy(v).to_string();
+        }
+        if let Some(v) = val.get("permission_microphone").and_then(JsonVal::as_str) {
+            self.permission_microphone = Self::normalize_permission_policy(v).to_string();
+        }
+        if let Some(v) = val.get("permission_notifications").and_then(JsonVal::as_str) {
+            self.permission_notifications = Self::normalize_permission_policy(v).to_string();
+        }
+        if let Some(v) = val.get("permission_clipboard").and_then(JsonVal::as_str) {
+            self.permission_clipboard = Self::normalize_permission_policy(v).to_string();
+        }
+        if let Some(sp_val) = val.get("site_permissions") {
+            self.site_permissions = Self::normalize_site_permissions_map(sp_val);
+        }
+        self.sync_permission_atomics();
+        if let Some(n) = val.get("media_jpg_quality").and_then(JsonVal::as_u64) {
+            self.media_jpg_quality = (n as u8).clamp(50, 100);
+        }
+        if let Some(b) = val.get("show_unread_badges").and_then(JsonVal::as_bool) {
+            self.show_unread_badges = b;
+        }
+        if let Some(b) = val.get("always_show_floating_orbs").and_then(JsonVal::as_bool) {
+            self.always_show_floating_orbs = b;
+        }
+        if let Some(v) = val.get("ai_provider").and_then(JsonVal::as_str) {
+            self.ai_provider = if v.eq_ignore_ascii_case("gemini") {
+                "gemini".to_string()
+            } else {
+                "openai".to_string()
+            };
+        }
+        if let Some(v) = val.get("ai_model").and_then(JsonVal::as_str) {
+            if !v.trim().is_empty() {
+                self.ai_model = v.trim().to_string();
+            }
+        }
+        if let Some(v) = val.get("ai_base_url").and_then(JsonVal::as_str) {
+            if !v.trim().is_empty() {
+                self.ai_base_url = v.trim().to_string();
+            }
+        }
+        if let Some(b) = val.get("auto_minimize_on_task").and_then(JsonVal::as_bool) {
+            self.auto_minimize_on_task = b;
+        }
+
+        if let Some(items) = val.get("workspaces").and_then(JsonVal::as_arr) {
+            let loaded: Vec<Workspace> = items
+                .iter()
+                .filter_map(Workspace::from_json_val)
+                .collect();
+            if valid_workspace_list(&loaded) {
+                self.workspaces = loaded;
+            }
+        }
+        if let Some(aw) = val.get("active_workspace_id").and_then(JsonVal::as_str) {
+            if self.workspaces.iter().any(|w| w.id == aw) {
+                self.active_workspace_id = aw.to_string();
+            }
+        }
+
+        if let Some(cn_val) = val.get("container_network_profiles") {
+            self.container_network_profiles = normalize_container_network_map(cn_val);
+        }
+
+        let mut bm_count = 0usize;
+        if let Some(bm) = val.get("bookmarks") {
+            if let Some(norm) = Self::normalize_bookmarks_json(&bm.to_json()) {
+                bm_count = parse_json(&norm)
+                    .ok()
+                    .and_then(|v| v.as_arr().map(|a| a.len()))
+                    .unwrap_or(0);
+                self.bookmarks_json = norm;
+                self.bookmarks_rev = self.bookmarks_rev.saturating_add(1);
+            }
+        }
+        let mut boosts_count = 0usize;
+        if let Some(bs) = val.get("boosts") {
+            if let Some(norm) = Self::normalize_boosts_json(&bs.to_json()) {
+                boosts_count = parse_json(&norm)
+                    .ok()
+                    .and_then(|v| match v {
+                        JsonVal::Obj(pairs) => Some(pairs.len()),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                self.boosts_json = norm;
+            }
+        }
+        if let Some(ctx) = val.get("context_menu_prefs") {
+            self.context_menu_prefs_json = Self::normalize_context_menu_prefs(&ctx.to_json());
+        }
+        if let Some(orbs) = val.get("floating_orbs") {
+            if let Some(arr) = orbs.as_arr() {
+                if !arr.is_empty() {
+                    self.floating_orbs_json = orbs.to_json();
+                }
+            }
+        }
+        if let Some(sc) = val.get("custom_shortcuts") {
+            self.custom_shortcuts = Self::parse_custom_shortcuts(sc);
+        }
+
+        Ok(format!(
+            "Đã khôi phục {} Spaces • {} Bookmarks • {} Boosts • {} Phím tắt (giữ nguyên toàn bộ API Key & Cookie hiện tại).",
+            self.workspaces.len(),
+            bm_count,
+            boosts_count,
+            self.custom_shortcuts.len()
+        ))
     }
 
     fn load_config(&mut self) {
@@ -6416,16 +11809,14 @@ impl TpBrowserApp {
             .unwrap_or_else(|| DEFAULT_WORKSPACE_ID.to_string());
         if let Ok(val) = parse_json(&raw) {
             if let Some(items) = val.get("workspaces").and_then(|v| v.as_arr()) {
-                let loaded: Vec<Workspace> = items.iter().filter_map(|item| {
-                    Some(Workspace {
-                        id: item.get("id")?.as_str()?.to_string(),
-                        name: item.get("name")?.as_str()?.to_string(),
-                        icon: item.get("icon").and_then(JsonVal::as_str).unwrap_or("✦").to_string(),
-                        accent: item.get("accent").and_then(JsonVal::as_str).unwrap_or("").to_string(),
-                        container_id: item.get("container_id").and_then(JsonVal::as_str).unwrap_or("default").to_string(),
-                    })
-                }).collect();
+                let loaded: Vec<Workspace> = items.iter().filter_map(Workspace::from_json_val).collect();
                 if valid_workspace_list(&loaded) { self.workspaces = loaded; }
+            }
+            if let Some(cn_val) = val.get("container_network_profiles") {
+                self.container_network_profiles = normalize_container_network_map(cn_val);
+            }
+            if let Some(sp_val) = val.get("site_permissions") {
+                self.site_permissions = Self::normalize_site_permissions_map(sp_val);
             }
         }
         if !self.workspaces.iter().any(|w| w.id == self.active_workspace_id) {
@@ -6445,6 +11836,9 @@ impl TpBrowserApp {
             if let Ok(n) = v.trim().parse::<u32>() {
                 self.tab_unload_minutes = n.min(600);
             }
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"tab_archive_hours\":") {
+            self.tab_archive_hours = (n as u32).min(720);
         }
         if let Some(v) = Self::extract_field_str(&raw, "tab_unload_whitelist") {
             self.tab_unload_whitelist = v;
@@ -6495,13 +11889,29 @@ impl TpBrowserApp {
         if let Some(b) = Self::extract_bool(&raw, "floating_omnibox") {
             self.floating_omnibox = b;
         }
+        if let Some(v) = Self::extract_field_str(&raw, "urlbar_behavior") {
+            self.urlbar_behavior = Self::normalize_urlbar_behavior(&v);
+        }
+        if let Some(b) = Self::extract_bool(&raw, "urlbar_replace_newtab") {
+            self.urlbar_replace_newtab = b;
+        }
+        if let Some(b) = Self::extract_bool(&raw, "urlbar_show_domain_only") {
+            self.urlbar_show_domain_only = b;
+        }
+        if let Some(b) = Self::extract_bool(&raw, "urlbar_show_copy_btn") {
+            self.urlbar_show_copy_btn = b;
+        }
+        if let Some(b) = Self::extract_bool(&raw, "urlbar_show_zoom_badge") {
+            self.urlbar_show_zoom_badge = b;
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"urlbar_wait_to_clear_sec\":") {
+            self.urlbar_wait_to_clear_sec = (n as u32).min(300);
+        }
         if let Some(b) = Self::extract_bool(&raw, "auto_hide_titlebar") {
             self.compact_titlebar = b;
         }
         if let Some(w) = Self::extract_u64(&raw, "\"sidebar_width\":") {
-            if (140..=440).contains(&w) {
-                self.sidebar_width = w as u32;
-            }
+            self.sidebar_width = (w as u32).clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
         }
         if let Some(v) = Self::extract_field_str(&raw, "view_mode") {
             self.view_mode = ContentViewMode::from_str(&v);
@@ -6540,6 +11950,12 @@ impl TpBrowserApp {
         }
         if let Some(b) = Self::extract_bool(&raw, "auto_pip_on_switch") {
             self.auto_pip_on_switch = b;
+        }
+        if let Some(b) = Self::extract_bool(&raw, "auto_route_enabled") {
+            self.auto_route_enabled = b;
+        }
+        if let Some(b) = Self::extract_bool(&raw, "little_zen_enabled") {
+            self.little_zen_enabled = b;
         }
         if let Some(b) = Self::extract_bool(&raw, "adblock_enabled") {
             self.adblock_enabled = b;
@@ -6590,10 +12006,56 @@ impl TpBrowserApp {
                 self.ui_theme = v;
             }
         }
+        if let Some(v) = Self::extract_field_str(&raw, "ui_font_preset") {
+            if !v.is_empty() {
+                self.ui_font_preset = Self::normalize_ui_font_preset(&v);
+            }
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "ui_font_size") {
+            if !v.is_empty() {
+                self.ui_font_size = Self::normalize_ui_font_size(&v);
+            }
+        }
         if let Some(v) = Self::extract_field_str(&raw, "logo_style") {
             if !v.is_empty() {
                 self.logo_style = Self::normalize_logo_style(&v);
             }
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "custom_logo") {
+            self.custom_logo = normalize_custom_logo_spec(&v);
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "wallpaper_dark") {
+            self.wallpaper_dark = normalize_wallpaper_spec(&v);
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "wallpaper_light") {
+            self.wallpaper_light = normalize_wallpaper_spec(&v);
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"wallpaper_opacity\":") {
+            self.wallpaper_opacity = (n as u8).clamp(40, 100);
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"wallpaper_blur\":") {
+            self.wallpaper_blur = (n as u8).min(20);
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "sidebar_wallpaper") {
+            self.sidebar_wallpaper = normalize_sidebar_wallpaper_spec(&v);
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"sidebar_wallpaper_opacity\":") {
+            self.sidebar_wallpaper_opacity = (n as u8).min(100);
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"sidebar_wallpaper_blur\":") {
+            self.sidebar_wallpaper_blur = (n as u8).min(40);
+        }
+        if let Some(b) = Self::extract_bool(&raw, "force_dark_glass") {
+            self.force_dark_glass = b;
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"force_dark_glass_opacity\":") {
+            self.force_dark_glass_opacity = (n as u8).clamp(5, 50);
+        }
+        if let Some(n) = Self::extract_u64(&raw, "\"force_dark_glass_blur\":") {
+            self.force_dark_glass_blur = (n as u8).min(40);
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "force_dark_glass_excluded_domains") {
+            self.force_dark_glass_excluded_domains = Self::normalize_force_dark_domains(&v);
         }
         if let Some(v) = Self::extract_field_str(&raw, "startup_mode") {
             self.startup_mode = if v.eq_ignore_ascii_case("newtab") {
@@ -6607,6 +12069,18 @@ impl TpBrowserApp {
         }
         if let Some(b) = Self::extract_bool(&raw, "startup_boost") {
             self.startup_boost = b;
+        }
+        if let Some(q) = Self::extract_u64(&raw, "\"media_jpg_quality\":") {
+            self.media_jpg_quality = (q as u8).clamp(50, 100);
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "media_last_save_dir") {
+            self.media_last_save_dir = v;
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "media_ffmpeg_path") {
+            self.media_ffmpeg_path = v;
+        }
+        if let Some(v) = Self::extract_field_str(&raw, "media_ytdlp_path") {
+            self.media_ytdlp_path = v;
         }
         if let Ok(parsed) = parse_json(&raw) {
             if let Some(shortcuts) = parsed.get("custom_shortcuts") {
@@ -6638,6 +12112,81 @@ impl TpBrowserApp {
     fn save_history(&self) {
         let hist_path = self.exe_dir.join("history.json");
         let _ = fs::write(hist_path, &self.history_json);
+    }
+
+    fn save_downloads(&self) {
+        let dl_path = self.exe_dir.join("downloads.json");
+        let arr: Vec<JsonVal> = self
+            .downloads
+            .iter()
+            .filter(|d| !d.private_tab)
+            .rev()
+            .take(100)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|d| {
+                JsonVal::obj(vec![
+                    ("uri", JsonVal::Str(d.uri.clone())),
+                    ("path", JsonVal::Str(d.path.clone())),
+                    ("status", JsonVal::Str(d.status.clone())),
+                    ("ts", JsonVal::Num(d.timestamp as f64)),
+                    ("size_bytes", JsonVal::Num(d.size_bytes as f64)),
+                    ("category", JsonVal::Str(d.category.clone())),
+                    ("error_msg", JsonVal::Str(d.error_msg.clone())),
+                    ("page_url", JsonVal::Str(d.page_url.clone())),
+                ])
+            })
+            .collect();
+        let _ = fs::write(dl_path, JsonVal::Arr(arr).to_json());
+    }
+
+    fn load_downloads(&mut self) {
+        let dl_path = self.exe_dir.join("downloads.json");
+        let Ok(raw) = fs::read_to_string(dl_path) else {
+            return;
+        };
+        let Ok(JsonVal::Arr(items)) = parse_json(&raw) else {
+            return;
+        };
+        self.downloads = items
+            .into_iter()
+            .filter_map(|v| {
+                let uri = v.get("uri").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let path = v.get("path").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                if uri.is_empty() && path.is_empty() {
+                    return None;
+                }
+                let raw_status = v.get("status").and_then(JsonVal::as_str).unwrap_or("complete");
+                let status = if raw_status == "downloading" {
+                    "failed".to_string()
+                } else {
+                    raw_status.to_string()
+                };
+                let error_msg = if raw_status == "downloading" {
+                    "Tải bị gián đoạn khi tắt trình duyệt".to_string()
+                } else {
+                    v.get("error_msg").and_then(JsonVal::as_str).unwrap_or("").to_string()
+                };
+                let category = v
+                    .get("category")
+                    .and_then(JsonVal::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| media::classify_download_category(&path, &uri));
+                Some(DownloadEntry {
+                    uri,
+                    path,
+                    status,
+                    timestamp: v.get("ts").and_then(JsonVal::as_f64).unwrap_or(0.0) as u64,
+                    size_bytes: v.get("size_bytes").and_then(JsonVal::as_f64).unwrap_or(0.0) as u64,
+                    category,
+                    error_msg,
+                    page_url: v.get("page_url").and_then(JsonVal::as_str).unwrap_or("").to_string(),
+                    private_tab: false,
+                })
+            })
+            .collect();
     }
 
     fn load_history(&mut self) {
@@ -6679,6 +12228,28 @@ impl TpBrowserApp {
         self.save_history();
     }
 
+    fn find_auto_route_workspace_in(workspaces: &[Workspace], url: &str) -> Option<String> {
+        let host = extract_url_host(url)?;
+        let mut best: Option<(usize, String)> = None;
+        for ws in workspaces {
+            for pat in ws.auto_route_domains.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                if let Some(score) = match_domain_rule(&host, pat) {
+                    if best.as_ref().is_none_or(|(best_score, _)| score > *best_score) {
+                        best = Some((score, ws.id.clone()));
+                    }
+                }
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    fn find_auto_route_workspace(&self, url: &str) -> Option<String> {
+        if !self.auto_route_enabled {
+            return None;
+        }
+        Self::find_auto_route_workspace_in(&self.workspaces, url)
+    }
+
     fn sync_history_view(&self) {
         let closed_arr: Vec<JsonVal> = self
             .closed_tabs
@@ -6686,14 +12257,18 @@ impl TpBrowserApp {
             .map(|u| JsonVal::Str(u.clone()))
             .collect();
         let closed_json = JsonVal::Arr(closed_arr).to_json();
+        let wp_css = self.effective_wallpaper_css_for_workspace(&self.active_workspace_id);
         let payload = format!(
-            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"history\":{},\"closed_tabs\":{}}}",
+            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"wallpaper_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"history\":{},\"closed_tabs\":{}}}",
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
+            Self::escape_json(&wp_css),
+            self.wallpaper_opacity,
+            self.wallpaper_blur,
             if self.history_json.trim().is_empty() { "[]" } else { &self.history_json },
             closed_json
         );
-        let js = format!("if (window.__tpSyncHistory) window.__tpSyncHistory({});", payload);
+        let js = format!("{}if (window.__tpSyncHistory) window.__tpSyncHistory({});", self.font_attrs_js(), payload);
         for t in &self.tabs {
             if t.url == "tp://history" {
                 let _ = t.webview.evaluate_script(&js);
@@ -6844,32 +12419,60 @@ impl TpBrowserApp {
         host.strip_prefix("www.").unwrap_or(host).to_string()
     }
 
+    fn glance_container_meta(&self) -> (String, String) {
+        let Some(cid) = Self::container_id_from_profile(&self.glance_profile) else {
+            return (String::new(), String::new());
+        };
+        if cid == "default" {
+            return (String::new(), String::new());
+        }
+        if cid.starts_with("private_") {
+            return ("Riêng tư".to_string(), "#A78BFA".to_string());
+        }
+        let norm = Self::normalize_container_id(&cid);
+        if let Some(ws) = self
+            .workspaces
+            .iter()
+            .find(|w| Self::normalize_container_id(&w.container_id) == norm)
+        {
+            return (ws.name.clone(), ws.accent.clone());
+        }
+        (cid, "#34D399".to_string())
+    }
+
     fn sync_glance_view(&self) {
+        let active_domain = self.active_tab_host();
+        let tab_profile = self
+            .tabs
+            .get(self.active_idx)
+            .map(|t| t.profile_name.as_str())
+            .unwrap_or("default");
+        let popup_profile = if self.glance_profile.trim().is_empty() {
+            "default"
+        } else {
+            self.glance_profile.as_str()
+        };
+        let (container_name, container_color) = self.glance_container_meta();
+        let js = format!(
+            "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{},\"loading\":{},\"active_domain\":\"{}\",\"tab_profile\":\"{}\",\"popup_profile\":\"{}\",\"container_name\":\"{}\",\"container_color\":\"{}\"}}}}));",
+            Self::escape_json(&self.ui_theme),
+            Self::escape_json(&self.glance_title),
+            Self::escape_json(&self.glance_url),
+            self.glance_is_popup,
+            self.glance_pinned,
+            self.glance_popup_wide,
+            self.glance_loading,
+            Self::escape_json(&active_domain),
+            Self::escape_json(tab_profile),
+            Self::escape_json(popup_profile),
+            Self::escape_json(&container_name),
+            Self::escape_json(&container_color),
+        );
         if let Some(hdr) = &self.glance_header_shell {
-            let active_domain = self.active_tab_host();
-            let tab_profile = self
-                .tabs
-                .get(self.active_idx)
-                .map(|t| t.profile_name.as_str())
-                .unwrap_or("default");
-            let popup_profile = if self.glance_profile.trim().is_empty() {
-                "default"
-            } else {
-                self.glance_profile.as_str()
-            };
-            let js = format!(
-                "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{},\"active_domain\":\"{}\",\"tab_profile\":\"{}\",\"popup_profile\":\"{}\"}}}}));",
-                Self::escape_json(&self.ui_theme),
-                Self::escape_json(&self.glance_title),
-                Self::escape_json(&self.glance_url),
-                self.glance_is_popup,
-                self.glance_pinned,
-                self.glance_popup_wide,
-                Self::escape_json(&active_domain),
-                Self::escape_json(tab_profile),
-                Self::escape_json(popup_profile),
-            );
             let _ = hdr.evaluate_script(&js);
+        }
+        if let Some(rail) = &self.glance_rail_shell {
+            let _ = rail.evaluate_script(&js);
         }
     }
 
@@ -8165,7 +13768,8 @@ impl TpBrowserApp {
 
     fn sync_tab_folders(&mut self) {
         let active_group_ids: HashSet<u64> = self.tabs.iter().filter_map(|t| t.tab_group_id).collect();
-        self.tab_folders.retain(|f| active_group_ids.contains(&f.id));
+        self.tab_folders
+            .retain(|f| f.allow_empty || active_group_ids.contains(&f.id));
         for gid in active_group_ids {
             if !self.tab_folders.iter().any(|f| f.id == gid) {
                 let ws_id = self
@@ -8179,6 +13783,9 @@ impl TpBrowserApp {
                     name: format!("Thư mục {}", gid),
                     workspace_id: ws_id,
                     collapsed: false,
+                    color: "#d4af37".to_string(),
+                    icon: "📁".to_string(),
+                    allow_empty: false,
                 });
             }
         }
@@ -8274,11 +13881,14 @@ impl TpBrowserApp {
             .iter()
             .map(|f| {
                 format!(
-                    "{{\"id\":{},\"name\":\"{}\",\"workspace_id\":\"{}\",\"collapsed\":{}}}",
+                    "{{\"id\":{},\"name\":\"{}\",\"workspace_id\":\"{}\",\"collapsed\":{},\"color\":\"{}\",\"icon\":\"{}\",\"allow_empty\":{}}}",
                     f.id,
                     Self::escape_json(&f.name),
                     Self::escape_json(&f.workspace_id),
-                    f.collapsed
+                    f.collapsed,
+                    Self::escape_json(&f.color),
+                    Self::escape_json(&f.icon),
+                    f.allow_empty
                 )
             })
             .collect::<Vec<_>>()
@@ -8365,11 +13975,25 @@ impl TpBrowserApp {
                             item.get("workspace_id").and_then(|v| v.as_str()),
                         ) {
                             let collapsed = item.get("collapsed").and_then(|v| v.as_bool()).unwrap_or(false);
+                            let color = item
+                                .get("color")
+                                .and_then(|v| v.as_str())
+                                .map(TabFolder::normalize_color)
+                                .unwrap_or_else(|| "#d4af37".to_string());
+                            let icon = item
+                                .get("icon")
+                                .and_then(|v| v.as_str())
+                                .map(TabFolder::normalize_icon)
+                                .unwrap_or_else(|| "📁".to_string());
+                            let allow_empty = item.get("allow_empty").and_then(|v| v.as_bool()).unwrap_or(false);
                             self.tab_folders.push(TabFolder {
                                 id,
                                 name: name.to_string(),
                                 workspace_id: ws_id.to_string(),
                                 collapsed,
+                                color,
+                                icon,
+                                allow_empty,
                             });
                             self.next_tab_group_id = self.next_tab_group_id.max(id.saturating_add(1));
                         }
@@ -8800,6 +14424,27 @@ impl TpBrowserApp {
             if let Some(text) = Self::extract_field_str(body, "text") {
                 let _ = proxy.send_event(AppCmd::CopyToClipboard(text));
             }
+        } else if body.contains("\"cmd\":\"request_url_context_menu\"") {
+            if let Ok(val) = parse_json(body) {
+                let source = val.get("source").and_then(|v| v.as_str()).unwrap_or("vertical").to_string();
+                let x = val.get("x").and_then(|v| v.as_f64()).unwrap_or(16.0);
+                let y = val.get("y").and_then(|v| v.as_f64()).unwrap_or(48.0);
+                let has_selection = val.get("has_selection").and_then(|v| v.as_bool()).unwrap_or(false);
+                let has_value = val.get("has_value").and_then(|v| v.as_bool()).unwrap_or(false);
+                let _ = proxy.send_event(AppCmd::RequestUrlContextMenu {
+                    source,
+                    x,
+                    y,
+                    has_selection,
+                    has_value,
+                });
+            }
+        } else if body.contains("\"cmd\":\"paste_and_go_clipboard\"") {
+            let target_new_tab = parse_json(body)
+                .ok()
+                .and_then(|v| v.get("target_new_tab").and_then(JsonVal::as_bool))
+                .unwrap_or(false);
+            let _ = proxy.send_event(AppCmd::PasteAndGoClipboard { target_new_tab });
         } else if body.contains("\"cmd\":\"unload_tab\"") {
             if let Some(tid) = Self::extract_u64(body, "\"tab_id\":").filter(|id| Self::valid_tab_id(*id)) {
                 let _ = proxy.send_event(AppCmd::UnloadTab(tid));
@@ -8852,6 +14497,21 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::OpenCommandBar);
         } else if body.contains("\"cmd\":\"close_command_bar\"") {
             let _ = proxy.send_event(AppCmd::CloseCommandBar);
+        } else if body.contains("\"cmd\":\"open_floating_url_bar\"") {
+            let (seed, target_new_tab) = parse_json(body)
+                .ok()
+                .map(|val| {
+                    let s = val.get("seed").and_then(JsonVal::as_str).map(|x| x.to_string());
+                    let new_tab = val.get("target_new_tab").and_then(JsonVal::as_bool).unwrap_or(false);
+                    (s, new_tab)
+                })
+                .unwrap_or((None, false));
+            let _ = proxy.send_event(AppCmd::OpenFloatingUrlBar { seed, target_new_tab });
+        } else if body.contains("\"cmd\":\"close_floating_url_bar\"") {
+            let _ = proxy.send_event(AppCmd::CloseFloatingUrlBar);
+        } else if body.contains("\"cmd\":\"set_sidebar_menu_open\"") {
+            let open = body.contains("\"open\":true");
+            let _ = proxy.send_event(AppCmd::SetSidebarMenuOpen(open));
         } else if body.contains("\"cmd\":\"copy_active_url\"") {
             let _ = proxy.send_event(AppCmd::CopyActiveUrl);
         } else if body.contains("\"cmd\":\"duplicate_tab\"") {
@@ -8943,11 +14603,62 @@ impl TpBrowserApp {
                     let icon = val.get("icon").and_then(JsonVal::as_str).unwrap_or("✦").to_string();
                     let accent = val.get("accent").and_then(JsonVal::as_str).unwrap_or("").to_string();
                     let container_id = val.get("container_id").and_then(JsonVal::as_str).unwrap_or("default").to_string();
+                    let allowed_containers = val.get("allowed_containers").and_then(JsonVal::as_arr).map(|arr| {
+                        arr.iter().filter_map(JsonVal::as_str).map(ToString::to_string).collect::<Vec<_>>()
+                    });
+                    let auto_route_domains = val
+                        .get("auto_route_domains")
+                        .and_then(JsonVal::as_str)
+                        .map(|s| s.to_string());
+                    let wallpaper = val
+                        .get("wallpaper")
+                        .and_then(JsonVal::as_str)
+                        .map(|s| s.to_string());
+                    let extension_mode = val
+                        .get("extension_mode")
+                        .and_then(JsonVal::as_str)
+                        .map(|s| s.to_string());
+                    let enabled_extensions = val.get("enabled_extensions").and_then(JsonVal::as_arr).map(|arr| {
+                        arr.iter().filter_map(JsonVal::as_str).map(ToString::to_string).collect::<Vec<_>>()
+                    });
                     let _ = proxy.send_event(AppCmd::UpdateWorkspaceStyle {
                         id: id.to_string(),
                         icon,
                         accent,
                         container_id,
+                        allowed_containers,
+                        auto_route_domains,
+                        wallpaper,
+                        extension_mode,
+                        enabled_extensions,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"set_container_workspaces\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(container_id) = val.get("container_id").and_then(JsonVal::as_str) {
+                    let workspace_ids = val
+                        .get("workspace_ids")
+                        .and_then(JsonVal::as_arr)
+                        .map(|arr| arr.iter().filter_map(JsonVal::as_str).map(ToString::to_string).collect())
+                        .unwrap_or_default();
+                    let _ = proxy.send_event(AppCmd::SetContainerWorkspaces {
+                        container_id: container_id.to_string(),
+                        workspace_ids,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"open_url_in_containers\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(url) = val.get("url").and_then(JsonVal::as_str) {
+                    let container_ids = val
+                        .get("container_ids")
+                        .and_then(JsonVal::as_arr)
+                        .map(|arr| arr.iter().filter_map(JsonVal::as_str).map(ToString::to_string).collect())
+                        .unwrap_or_default();
+                    let _ = proxy.send_event(AppCmd::OpenUrlInContainers {
+                        url: url.to_string(),
+                        container_ids,
                     });
                 }
             }
@@ -8977,6 +14688,13 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::StartSidebarResize);
         } else if body.contains("\"cmd\":\"reset_sidebar_width\"") {
             let _ = proxy.send_event(AppCmd::ResetSidebarWidth);
+        } else if body.contains("\"cmd\":\"start_split_resize\"") {
+            let _ = proxy.send_event(AppCmd::StartSplitResize);
+        } else if body.contains("\"cmd\":\"inspect_cookies\"") {
+            let _ = proxy.send_event(AppCmd::InspectCookies);
+        } else if body.contains("\"cmd\":\"clear_domain_cookies\"") {
+            let domain = Self::extract_field_str(body, "domain").unwrap_or_default();
+            let _ = proxy.send_event(AppCmd::ClearDomainCookies(domain));
         } else if body.contains("\"cmd\":\"tab_meta\"") {
             if let Ok(val) = parse_json(body) {
                 let url = val.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -9022,6 +14740,17 @@ impl TpBrowserApp {
             let title = Self::extract_field_str(body, "title").unwrap_or_default();
             if !url.trim().is_empty() {
                 let _ = proxy.send_event(AppCmd::OpenGlance { url, title });
+            }
+        } else if body.contains("\"cmd\":\"glance_meta\"") {
+            let url = Self::extract_field_str(body, "url").unwrap_or_default();
+            let title = Self::extract_field_str(body, "title").unwrap_or_default();
+            if !url.trim().is_empty() || !title.trim().is_empty() {
+                let _ = proxy.send_event(AppCmd::GlanceMeta { url, title });
+            }
+        } else if body.contains("\"cmd\":\"glance_navigate\"") {
+            let url = Self::extract_field_str(body, "url").unwrap_or_default();
+            if !url.trim().is_empty() {
+                let _ = proxy.send_event(AppCmd::GlanceNavigate(url));
             }
         } else if body.contains("\"cmd\":\"close_glance\"") {
             let _ = proxy.send_event(AppCmd::CloseGlance);
@@ -9070,10 +14799,36 @@ impl TpBrowserApp {
                 let _ = proxy.send_event(AppCmd::SetUiTheme(th));
             }
         } else if body.contains("\"cmd\":\"new_tab\"") {
-            let url = Self::extract_string(body, "\"url\":\"").unwrap_or_else(|| "tp://newtab".to_string());
-            let isolated = body.contains("\"isolated\":true");
-            let container_id = Self::extract_string(body, "\"container_id\":\"");
-            let _ = proxy.send_event(AppCmd::NewTab { url, isolated, container_id });
+            if let Ok(val) = parse_json(body) {
+                let url = val.get("url").and_then(|v| v.as_str()).unwrap_or("tp://newtab").to_string();
+                let isolated = val.get("isolated").and_then(|v| v.as_bool()).unwrap_or(false);
+                let container_id = val.get("container_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let _ = proxy.send_event(AppCmd::NewTab { url, isolated, container_id });
+            } else {
+                let url = Self::extract_string(body, "\"url\":\"").unwrap_or_else(|| "tp://newtab".to_string());
+                let isolated = body.contains("\"isolated\":true");
+                let container_id = Self::extract_string(body, "\"container_id\":\"");
+                let _ = proxy.send_event(AppCmd::NewTab { url, isolated, container_id });
+            }
+        } else if body.contains("\"cmd\":\"reopen_tab_in_container\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(tab_id) = val.get("tab_id").and_then(JsonVal::as_u64).filter(|id| Self::valid_tab_id(*id)) {
+                    let container_id = val.get("container_id").and_then(|v| v.as_str()).unwrap_or("default").to_string();
+                    let _ = proxy.send_event(AppCmd::ReopenTabInContainer { tab_id, container_id });
+                }
+            }
+        } else if body.contains("\"cmd\":\"clear_container_data\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(cid) = val.get("container_id").and_then(|v| v.as_str()) {
+                    let _ = proxy.send_event(AppCmd::ClearContainerData(cid.to_string()));
+                }
+            }
+        } else if body.contains("\"cmd\":\"delete_container\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(cid) = val.get("container_id").and_then(|v| v.as_str()) {
+                    let _ = proxy.send_event(AppCmd::DeleteContainer(cid.to_string()));
+                }
+            }
         } else if body.contains("\"cmd\":\"new_private_tab\"") {
             let url = Self::extract_string(body, "\"url\":\"").unwrap_or_else(|| "tp://newtab".to_string());
             let _ = proxy.send_event(AppCmd::NewPrivateTab(url));
@@ -9127,6 +14882,30 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::HardReloadActive);
         } else if body.contains("\"cmd\":\"go_home\"") {
             let _ = proxy.send_event(AppCmd::GoHome);
+        } else if body.contains("\"cmd\":\"wake_this_tab\"") {
+            if let Some(tid) = sender_tab_id.or_else(|| Self::valid_tab_id(tab_id).then_some(tab_id)) {
+                let _ = proxy.send_event(AppCmd::WakeTab(tid));
+            }
+        } else if body.contains("\"cmd\":\"error_go_back\"") {
+            let resolved = sender_tab_id.or_else(|| Self::valid_tab_id(tab_id).then_some(tab_id));
+            let _ = proxy.send_event(AppCmd::ErrorPageGoBack(resolved));
+        } else if body.contains("\"cmd\":\"show_http_error_page\"") {
+            if let (Some(tid), Ok(val)) = (
+                sender_tab_id.or_else(|| Self::valid_tab_id(tab_id).then_some(tab_id)),
+                parse_json(body),
+            ) {
+                let status = val.get("status").and_then(JsonVal::as_i64).unwrap_or(404) as i32;
+                let err_url = val
+                    .get("url")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let _ = proxy.send_event(AppCmd::ShowHttpErrorPage {
+                    tab_id: tid,
+                    status,
+                    url: err_url,
+                });
+            }
         } else if body.contains("\"cmd\":\"focus_url_bar\"") {
             let _ = proxy.send_event(AppCmd::FocusUrlBar);
         } else if body.contains("\"cmd\":\"toggle_find_bar\"") {
@@ -9267,6 +15046,71 @@ impl TpBrowserApp {
             let channel = Self::extract_field_str(body, "channel").unwrap_or_else(|| "zalo".to_string());
             let text = Self::extract_field_str(body, "text").unwrap_or_default();
             let _ = proxy.send_event(AppCmd::PasteToChat { channel, text });
+        } else if body.contains("\"cmd\":\"open_gemini_web\"") {
+            let _ = proxy.send_event(AppCmd::OpenGeminiWeb);
+        } else if body.contains("\"cmd\":\"send_page_to_webchat\"") {
+            if let Ok(val) = parse_json(body) {
+                let prompt = val.get("prompt").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let auto_submit = val.get("auto_submit").and_then(JsonVal::as_bool).unwrap_or(false);
+                let auto_mode = val.get("auto_mode").and_then(JsonVal::as_bool).unwrap_or(false);
+                let _ = proxy.send_event(AppCmd::SendPageToWebChat {
+                    prompt,
+                    auto_submit,
+                    auto_mode,
+                });
+            }
+        } else if body.contains("\"cmd\":\"webchat_dom_part\"") {
+            if let Ok(val) = parse_json(body) {
+                let gen = val.get("gen").and_then(JsonVal::as_u64).unwrap_or(0);
+                let title = val.get("title").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let url = val.get("url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let visible_text = val.get("visible_text").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let elements_json = val.get("elements_json").and_then(JsonVal::as_str).unwrap_or("[]").to_string();
+                let _ = proxy.send_event(AppCmd::WebChatDomPart {
+                    gen,
+                    tab_id: sender_tab_id.unwrap_or(0),
+                    title,
+                    url,
+                    visible_text,
+                    elements_json,
+                });
+            }
+        } else if body.contains("\"cmd\":\"webchat_bridge_host_ready\"") {
+            if let Ok(val) = parse_json(body) {
+                let url = val.get("url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::WebChatBridgeHostReady { url });
+            }
+        } else if body.contains("\"cmd\":\"webchat_bridge_status\"") {
+            if let Ok(val) = parse_json(body) {
+                let state = val.get("state").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let status_text = val.get("status_text").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::WebChatBridgeStatus { state, status_text });
+            }
+        } else if body.contains("\"cmd\":\"webchat_bridge_response\"") {
+            if let Ok(val) = parse_json(body) {
+                let has_actions = val.get("has_actions").and_then(JsonVal::as_bool).unwrap_or(false);
+                let actions_json = val.get("actions_json").and_then(JsonVal::as_str).unwrap_or("[]").to_string();
+                let reply = val.get("reply").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let done = val.get("done").and_then(JsonVal::as_bool).unwrap_or(false);
+                let _ = proxy.send_event(AppCmd::WebChatBridgeResponse {
+                    has_actions,
+                    actions_json,
+                    reply,
+                    done,
+                });
+            }
+        } else if body.contains("\"cmd\":\"execute_webchat_actions\"") {
+            let _ = proxy.send_event(AppCmd::ExecuteWebChatActions);
+        } else if body.contains("\"cmd\":\"confirm_webchat_sensitive\"") {
+            let _ = proxy.send_event(AppCmd::ConfirmWebChatSensitiveAction);
+        } else if body.contains("\"cmd\":\"cancel_webchat_sensitive\"") {
+            let _ = proxy.send_event(AppCmd::CancelWebChatSensitiveAction);
+        } else if body.contains("\"cmd\":\"toggle_webchat_auto\"") {
+            let enabled = parse_json(body).ok().and_then(|v| v.get("enabled").and_then(JsonVal::as_bool));
+            let goal = parse_json(body).ok().and_then(|v| v.get("goal").and_then(JsonVal::as_str).map(ToString::to_string));
+            let _ = proxy.send_event(AppCmd::ToggleWebChatAutoMode { enabled, goal });
+        } else if body.contains("\"cmd\":\"stop_webchat_auto\"") {
+            let _ = proxy.send_event(AppCmd::StopWebChatAuto);
         } else if body.contains("\"cmd\":\"start_skill_recording\"") {
             let _ = proxy.send_event(AppCmd::StartSkillRecording);
         } else if body.contains("\"cmd\":\"stop_skill_recording\"") {
@@ -9331,6 +15175,8 @@ impl TpBrowserApp {
             let _ = proxy.send_event(AppCmd::OpenTitlebarPopover);
         } else if body.contains("\"cmd\":\"close_titlebar_popover\"") {
             let _ = proxy.send_event(AppCmd::CloseTitlebarPopover);
+        } else if body.contains("\"cmd\":\"translate_active_page\"") {
+            let _ = proxy.send_event(AppCmd::TranslateActivePage);
         } else if body.contains("\"cmd\":\"translate_req\"") {
             if let Ok(val) = parse_json(body) {
                 let req_id = val.get("req_id").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -9357,6 +15203,75 @@ impl TpBrowserApp {
                     req_id,
                     translations,
                 });
+            }
+        } else if body.contains("\"cmd\":\"tts_speak\"") {
+            if let Ok(val) = parse_json(body) {
+                let req_id = val.get("req_id").and_then(JsonVal::as_u64).unwrap_or(0);
+                let lang = val.get("lang").and_then(JsonVal::as_str).unwrap_or("vi").to_string();
+                let voice = val.get("voice").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let rate = val.get("rate").and_then(JsonVal::as_f64).unwrap_or(1.0);
+                let chunks: Vec<String> = val
+                    .get("chunks")
+                    .and_then(JsonVal::as_arr)
+                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(ToString::to_string)).collect())
+                    .unwrap_or_default();
+                if !chunks.is_empty() {
+                    let _ = proxy.send_event(AppCmd::TtsSpeak {
+                        tab_id: sender_tab_id.unwrap_or(0),
+                        req_id,
+                        lang,
+                        voice,
+                        rate,
+                        chunks,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"tts_control\"") {
+            if let Ok(val) = parse_json(body) {
+                let action = val.get("action").and_then(JsonVal::as_str).unwrap_or("stop").to_string();
+                let rate = val.get("rate").and_then(JsonVal::as_f64).unwrap_or(1.0);
+                let _ = proxy.send_event(AppCmd::TtsControl { action, rate });
+            }
+        } else if body.contains("\"cmd\":\"ai_paste_clipboard_image\"") {
+            let _ = proxy.send_event(AppCmd::AiPasteClipboardImage);
+        } else if body.contains("\"cmd\":\"ai_ocr_image\"") {
+            if let Ok(val) = parse_json(body) {
+                let req_id = val.get("req_id").and_then(JsonVal::as_u64).unwrap_or(0);
+                let image_data_url = val
+                    .get("image_data_url")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if !image_data_url.is_empty() {
+                    let _ = proxy.send_event(AppCmd::AiOcrImage { req_id, image_data_url });
+                }
+            }
+        } else if body.contains("\"cmd\":\"translate_web_image\"") {
+            if let Ok(val) = parse_json(body) {
+                let image_url = val.get("image_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let data_url = val.get("data_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                if !image_url.is_empty() || !data_url.is_empty() {
+                    let _ = proxy.send_event(AppCmd::TranslateWebImage { image_url, data_url });
+                }
+            }
+        } else if body.contains("\"cmd\":\"tts_state\"") {
+            if let Ok(val) = parse_json(body) {
+                let tab_id = val.get("tab_id").and_then(JsonVal::as_u64).unwrap_or(0);
+                let req_id = val.get("req_id").and_then(JsonVal::as_u64).unwrap_or(0);
+                let state = val.get("state").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let chunk_idx = val.get("chunk_idx").and_then(JsonVal::as_u64).unwrap_or(0) as usize;
+                let total = val.get("total").and_then(JsonVal::as_u64).unwrap_or(0) as usize;
+                let voice = val.get("voice").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                if !state.is_empty() {
+                    let _ = proxy.send_event(AppCmd::TtsStateForward {
+                        tab_id,
+                        req_id,
+                        state,
+                        chunk_idx,
+                        total,
+                        voice,
+                    });
+                }
             }
         } else if body.contains("\"cmd\":\"save_domain_boost\"") {
             if let Ok(val) = parse_json(body) {
@@ -9575,6 +15490,348 @@ impl TpBrowserApp {
                     let _ = proxy.send_event(AppCmd::AskAiWithScreenshot { image_b64, prompt });
                 }
             }
+        } else if body.contains("\"cmd\":\"save_media_as\"") {
+            if let Ok(val) = parse_json(body) {
+                let kind = val.get("kind").and_then(JsonVal::as_str).unwrap_or("image").to_string();
+                let url = val.get("url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let page_url = val.get("page_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let data_url = val
+                    .get("data_url")
+                    .and_then(JsonVal::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let suggested_name = val
+                    .get("suggested_name")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let format = val
+                    .get("format")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("original")
+                    .to_string();
+                let orig_ext = val
+                    .get("orig_ext")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if !url.is_empty() || data_url.is_some() || !page_url.is_empty() {
+                    let _ = proxy.send_event(AppCmd::SaveMediaAs {
+                        kind,
+                        url,
+                        page_url,
+                        data_url,
+                        suggested_name,
+                        format,
+                        orig_ext,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"pick_media_tool_path\"") {
+            let tool = Self::extract_field_str(body, "tool").unwrap_or_else(|| "ffmpeg".to_string());
+            let _ = proxy.send_event(AppCmd::PickMediaToolPath { tool });
+        } else if body.contains("\"cmd\":\"install_portable_media_tool\"") {
+            let tool = Self::extract_field_str(body, "tool").unwrap_or_else(|| "ytdlp".to_string());
+            let _ = proxy.send_event(AppCmd::InstallPortableMediaTool { tool });
+        } else if body.contains("\"cmd\":\"dismiss_download\"") {
+            if let Ok(val) = parse_json(body) {
+                let uri = val.get("uri").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let path = val.get("path").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::DismissDownload { uri, path });
+            }
+        } else if body.contains("\"cmd\":\"clear_downloads\"") {
+            let _ = proxy.send_event(AppCmd::ClearDownloads);
+        } else if body.contains("\"cmd\":\"open_downloads_drawer\"") {
+            let _ = proxy.send_event(AppCmd::OpenDownloadsDrawer);
+        } else if body.contains("\"cmd\":\"close_downloads_drawer\"") {
+            let _ = proxy.send_event(AppCmd::CloseDownloadsDrawer);
+        } else if body.contains("\"cmd\":\"toggle_downloads_drawer\"") {
+            let _ = proxy.send_event(AppCmd::ToggleDownloadsDrawer);
+        } else if body.contains("\"cmd\":\"open_library_tab\"") {
+            let tab = Self::extract_field_str(body, "tab").unwrap_or_else(|| "downloads".to_string());
+            let _ = proxy.send_event(AppCmd::OpenLibraryTab(tab));
+        } else if body.contains("\"cmd\":\"toggle_library_tab\"") {
+            let tab = Self::extract_field_str(body, "tab").unwrap_or_else(|| "downloads".to_string());
+            let _ = proxy.send_event(AppCmd::ToggleLibraryTab(tab));
+        } else if body.contains("\"cmd\":\"delete_history_item\"") {
+            if let Some(url) = Self::extract_field_str(body, "url") {
+                if !url.is_empty() {
+                    let _ = proxy.send_event(AppCmd::DeleteHistoryItem(url));
+                }
+            }
+        } else if body.contains("\"cmd\":\"clear_history_scope\"") {
+            let scope = Self::extract_field_str(body, "scope").unwrap_or_else(|| "all".to_string());
+            let _ = proxy.send_event(AppCmd::ClearHistoryScope(scope));
+        } else if body.contains("\"cmd\":\"retry_download\"") {
+            if let Ok(val) = parse_json(body) {
+                let uri = val.get("uri").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let path = val.get("path").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let page_url = val.get("page_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::RetryDownload { uri, path, page_url });
+            }
+        } else if body.contains("\"cmd\":\"delete_downloaded_file\"") {
+            if let Ok(val) = parse_json(body) {
+                let uri = val.get("uri").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let path = val.get("path").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::DeleteDownloadedFile { uri, path });
+            }
+        } else if body.contains("\"cmd\":\"copy_download_source\"") {
+            if let Ok(val) = parse_json(body) {
+                let text = val.get("text").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                if !text.is_empty() {
+                    let _ = proxy.send_event(AppCmd::CopyDownloadSource { text });
+                }
+            }
+        } else if body.contains("\"cmd\":\"toggle_little_zen\"") {
+            let _ = proxy.send_event(AppCmd::ToggleLittleZen);
+        } else if body.contains("\"cmd\":\"close_little_zen\"") {
+            let _ = proxy.send_event(AppCmd::CloseLittleZen);
+        } else if body.contains("\"cmd\":\"little_zen_drag\"") {
+            let _ = proxy.send_event(AppCmd::LittleZenDrag);
+        } else if body.contains("\"cmd\":\"little_zen_navigate\"") {
+            if let Ok(val) = parse_json(body) {
+                let query = val.get("query").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::LittleZenNavigate(query));
+            }
+        } else if body.contains("\"cmd\":\"little_zen_home\"") {
+            let _ = proxy.send_event(AppCmd::LittleZenHome);
+        } else if body.contains("\"cmd\":\"little_zen_nav\"") {
+            let action = Self::extract_field_str(body, "action").unwrap_or_else(|| "reload".to_string());
+            let _ = proxy.send_event(AppCmd::LittleZenNavAction(action));
+        } else if body.contains("\"cmd\":\"little_zen_toggle_pin\"") {
+            let _ = proxy.send_event(AppCmd::LittleZenTogglePin);
+        } else if body.contains("\"cmd\":\"little_zen_meta\"") {
+            if let Ok(val) = parse_json(body) {
+                let url = val.get("url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let title = val.get("title").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::LittleZenMeta { url, title });
+            }
+        } else if body.contains("\"cmd\":\"little_zen_open_main\"") {
+            if let Ok(val) = parse_json(body) {
+                let url = val.get("url").and_then(JsonVal::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                let ai_prompt = val.get("ai_prompt").and_then(JsonVal::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                let _ = proxy.send_event(AppCmd::LittleZenOpenInMain { url, ai_prompt });
+            }
+        } else if body.contains("\"cmd\":\"little_zen_ask_ai\"") {
+            if let Ok(val) = parse_json(body) {
+                let prompt = val.get("prompt").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                if !prompt.trim().is_empty() {
+                    let _ = proxy.send_event(AppCmd::LittleZenAskAi(prompt));
+                }
+            }
+        } else if body.contains("\"cmd\":\"pick_wallpaper\"") {
+            if let Ok(val) = parse_json(body) {
+                let scope = val.get("scope").and_then(JsonVal::as_str).unwrap_or("dark").to_string();
+                let target_id = val.get("target_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::PickWallpaper { scope, target_id });
+            }
+        } else if body.contains("\"cmd\":\"export_profile_backup\"") {
+            let _ = proxy.send_event(AppCmd::ExportProfileBackup);
+        } else if body.contains("\"cmd\":\"import_profile_backup\"") {
+            let _ = proxy.send_event(AppCmd::ImportProfileBackup);
+        } else if body.contains("\"cmd\":\"set_multi_split\"") {
+            if let Ok(val) = parse_json(body) {
+                let mode_str = val.get("mode").and_then(JsonVal::as_str).unwrap_or("grid");
+                let mode = ContentViewMode::from_str(mode_str);
+                let tab_ids: Vec<u64> = val
+                    .get("tab_ids")
+                    .and_then(JsonVal::as_arr)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(JsonVal::as_u64)
+                            .filter(|id| Self::valid_tab_id(*id))
+                            .take(4)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let _ = proxy.send_event(AppCmd::SetMultiSplit { mode, tab_ids });
+            }
+        } else if body.contains("\"cmd\":\"add_tab_to_split\"") {
+            if let Some(tid) = Self::extract_u64(body, "\"tab_id\":").filter(|id| Self::valid_tab_id(*id)) {
+                let _ = proxy.send_event(AppCmd::AddTabToSplit(tid));
+            }
+        } else if body.contains("\"cmd\":\"rotate_split_panes\"") {
+            let _ = proxy.send_event(AppCmd::RotateSplitPanes);
+        } else if body.contains("\"cmd\":\"open_fb_sheet_poster\"")
+            || body.contains("\"cmd\":\"open_fb_sheet_modal\"")
+        {
+            let _ = proxy.send_event(AppCmd::OpenFbSheetModal);
+        } else if body.contains("\"cmd\":\"close_fb_sheet_modal\"") {
+            let _ = proxy.send_event(AppCmd::CloseFbSheetModal);
+        } else if body.contains("\"cmd\":\"save_fb_sheet_config\"") {
+            if let Ok(val) = parse_json(body) {
+                let sheet_url = val.get("sheet_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let apps_script_url = val.get("apps_script_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let privacy = val.get("privacy").and_then(JsonVal::as_str).unwrap_or("Công khai").to_string();
+                let auto_watch = val.get("auto_watch").and_then(JsonVal::as_bool);
+                let _ = proxy.send_event(AppCmd::SaveFbSheetConfig {
+                    sheet_url,
+                    apps_script_url,
+                    privacy,
+                    auto_watch,
+                });
+            }
+        } else if body.contains("\"cmd\":\"set_fb_sheet_auto_watch\"") {
+            if let Ok(val) = parse_json(body) {
+                let enabled = val.get("enabled").and_then(JsonVal::as_bool).unwrap_or(false);
+                let _ = proxy.send_event(AppCmd::SetFbSheetAutoWatch(enabled));
+            }
+        } else if body.contains("\"cmd\":\"fetch_fb_sheet\"") {
+            if let Ok(val) = parse_json(body) {
+                let sheet_url = val.get("sheet_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::FetchFbSheet { sheet_url });
+            }
+        } else if body.contains("\"cmd\":\"test_fb_apps_script\"") {
+            if let Ok(val) = parse_json(body) {
+                let apps_script_url = val.get("apps_script_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::TestFbAppsScript { apps_script_url });
+            }
+        } else if body.contains("\"cmd\":\"copy_fb_apps_script_template\"") {
+            let _ = proxy.send_event(AppCmd::CopyFbAppsScriptTemplate);
+        } else if body.contains("\"cmd\":\"run_fb_sheet_post\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("run_1").to_string();
+                let row_json = val.get("row").map(|v| v.to_json()).unwrap_or_else(|| "{}".to_string());
+                let privacy = val.get("privacy").and_then(JsonVal::as_str).unwrap_or("Công khai").to_string();
+                let sheet_url = val.get("sheet_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let apps_script_url = val.get("apps_script_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::RunFbSheetPost {
+                    run_id,
+                    row_json,
+                    privacy,
+                    sheet_url,
+                    apps_script_url,
+                });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_insert_text_cdp\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let text = val.get("text").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetInsertTextCdp { run_id, text });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_attach_media_cdp\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let selector = val
+                    .get("selector")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("div[role=\"dialog\"] input[type=\"file\"]")
+                    .to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetAttachMediaCdp { run_id, selector });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_click_cdp\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let selector = val
+                    .get("selector")
+                    .and_then(JsonVal::as_str)
+                    .unwrap_or("[data-tp-fb-click=\"1\"]")
+                    .to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetClickCdp { run_id, selector });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_reopen_home\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetReopenHome { run_id });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_progress\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let step = val.get("step").and_then(JsonVal::as_u64).unwrap_or(1) as u8;
+                let total = val.get("total").and_then(JsonVal::as_u64).unwrap_or(5) as u8;
+                let label = val.get("label").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetPostProgress {
+                    run_id,
+                    step,
+                    total,
+                    label,
+                });
+            }
+        } else if body.contains("\"cmd\":\"fb_sheet_post_done\"") {
+            if let Ok(val) = parse_json(body) {
+                let run_id = val.get("run_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let ok = val.get("ok").and_then(JsonVal::as_bool).unwrap_or(false);
+                let status_label = val.get("status_label").and_then(JsonVal::as_str).unwrap_or("Đã đăng").to_string();
+                let error = val.get("error").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::FbSheetPostDomFinished {
+                    run_id,
+                    ok,
+                    status_label,
+                    error,
+                });
+            }
+        } else if body.contains("\"cmd\":\"import_bookmarks_html\"") {
+            let _ = proxy.send_event(AppCmd::ImportBookmarksHtml);
+        } else if body.contains("\"cmd\":\"export_bookmarks_html\"") {
+            let _ = proxy.send_event(AppCmd::ExportBookmarksHtml);
+        } else if body.contains("\"cmd\":\"save_container_network\"") {
+            if let Ok(val) = parse_json(body) {
+                let container_id = val.get("container_id").and_then(JsonVal::as_str).unwrap_or("default").to_string();
+                let proxy_url = val.get("proxy_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let user_agent = val.get("user_agent").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::SaveContainerNetwork {
+                    container_id,
+                    proxy_url,
+                    user_agent,
+                });
+            }
+        } else if body.contains("\"cmd\":\"toggle_force_dark_glass\"") {
+            let _ = proxy.send_event(AppCmd::ToggleForceDarkGlass);
+        } else if body.contains("\"cmd\":\"toggle_force_dark_domain\"") {
+            let domain = Self::extract_field_str(body, "domain").unwrap_or_default();
+            let _ = proxy.send_event(AppCmd::ToggleForceDarkDomain(domain));
+        } else if body.contains("\"cmd\":\"save_site_permission\"") {
+            if let Ok(val) = parse_json(body) {
+                let domain = val.get("domain").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let perm_type = val.get("perm_type").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let policy = val.get("policy").and_then(JsonVal::as_str).unwrap_or("default").to_string();
+                let _ = proxy.send_event(AppCmd::SaveSitePermission {
+                    domain,
+                    perm_type,
+                    policy,
+                });
+            }
+        } else if body.contains("\"cmd\":\"delete_site_permission\"") {
+            let domain = Self::extract_field_str(body, "domain").unwrap_or_default();
+            let _ = proxy.send_event(AppCmd::DeleteSitePermission(domain));
+        } else if body.contains("\"cmd\":\"create_tab_folder\"") {
+            if let Ok(val) = parse_json(body) {
+                let name = val.get("name").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let color = val.get("color").and_then(JsonVal::as_str).unwrap_or("#d4af37").to_string();
+                let icon = val.get("icon").and_then(JsonVal::as_str).unwrap_or("📁").to_string();
+                let _ = proxy.send_event(AppCmd::CreateTabFolder { name, color, icon });
+            } else {
+                let _ = proxy.send_event(AppCmd::CreateTabFolder {
+                    name: String::new(),
+                    color: "#d4af37".to_string(),
+                    icon: "📁".to_string(),
+                });
+            }
+        } else if body.contains("\"cmd\":\"update_tab_folder_style\"") {
+            if let Ok(val) = parse_json(body) {
+                if let Some(folder_id) = val.get("folder_id").and_then(JsonVal::as_u64) {
+                    let color = val.get("color").and_then(JsonVal::as_str).unwrap_or("#d4af37").to_string();
+                    let icon = val.get("icon").and_then(JsonVal::as_str).unwrap_or("📁").to_string();
+                    let _ = proxy.send_event(AppCmd::UpdateTabFolderStyle { folder_id, color, icon });
+                }
+            }
+        } else if body.contains("\"cmd\":\"new_tab_in_folder\"") {
+            if let Some(fid) = Self::extract_u64(body, "\"folder_id\":") {
+                let _ = proxy.send_event(AppCmd::NewTabInFolder(fid));
+            }
+        } else if body.contains("\"cmd\":\"sleep_tab_folder\"") {
+            if let Some(fid) = Self::extract_u64(body, "\"folder_id\":") {
+                let _ = proxy.send_event(AppCmd::SleepFolderTabs(fid));
+            }
+        } else if body.contains("\"cmd\":\"split_screen_tab_folder\"") {
+            if let Some(fid) = Self::extract_u64(body, "\"folder_id\":") {
+                let _ = proxy.send_event(AppCmd::SplitScreenFolderTabs(fid));
+            }
+        } else if body.contains("\"cmd\":\"close_tab_folder\"") {
+            if let Some(fid) = Self::extract_u64(body, "\"folder_id\":") {
+                let _ = proxy.send_event(AppCmd::CloseTabFolder(fid));
+            }
         }
     }
 
@@ -9607,6 +15864,22 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::OpenCommandBar => {
+                self.sidebar_menu_open = false;
+                let _ = self.tab_shell.evaluate_script(
+                    "if (window.__tpCloseAllSidebarMenus) window.__tpCloseAllSidebarMenus(true);",
+                );
+                if self.floating_urlbar_open {
+                    self.floating_urlbar_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseFloatingUrlBar) window.__tpCloseFloatingUrlBar(true);",
+                    );
+                }
+                if self.downloads_drawer_open {
+                    self.downloads_drawer_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseDownloadsDrawer) window.__tpCloseDownloadsDrawer(true);",
+                    );
+                }
                 if self.mru_hud_open {
                     self.mru_hud_open = false;
                     self.mru_cycle_ids = None;
@@ -9622,6 +15895,72 @@ impl TpBrowserApp {
                     "if (window.__tpOpenCommandBar) window.__tpOpenCommandBar();",
                 );
             }
+            AppCmd::OpenFloatingUrlBar {
+                seed,
+                target_new_tab,
+            } => {
+                self.sidebar_menu_open = false;
+                let _ = self.tab_shell.evaluate_script(
+                    "if (window.__tpCloseAllSidebarMenus) window.__tpCloseAllSidebarMenus(true);",
+                );
+                if self.command_bar_open {
+                    self.command_bar_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseCommandBar) window.__tpCloseCommandBar(true);",
+                    );
+                }
+                if self.downloads_drawer_open {
+                    self.downloads_drawer_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseDownloadsDrawer) window.__tpCloseDownloadsDrawer(true);",
+                    );
+                }
+                if self.mru_hud_open {
+                    self.mru_hud_open = false;
+                    self.mru_cycle_ids = None;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseMruSwitcher) window.__tpCloseMruSwitcher();",
+                    );
+                }
+                self.floating_urlbar_open = true;
+                let seed_json = match seed {
+                    Some(s) => format!("\"{}\"", Self::escape_json(&s)),
+                    None => "null".to_string(),
+                };
+                let js = format!(
+                    "if (window.__tpOpenFloatingUrlBar) window.__tpOpenFloatingUrlBar({{\"seed\":{},\"target_new_tab\":{}}});",
+                    seed_json,
+                    target_new_tab
+                );
+                self.relayout();
+                self.sync_all_ui();
+                self.focus_child_webview(&self.tab_shell);
+                let _ = self.tab_shell.evaluate_script(&js);
+            }
+            AppCmd::CloseFloatingUrlBar => {
+                if self.floating_urlbar_open {
+                    self.floating_urlbar_open = false;
+                    self.sidebar_menu_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseFloatingUrlBar) window.__tpCloseFloatingUrlBar(true);",
+                    );
+                    self.relayout();
+                    if let Some(t) = self.tabs.get(self.active_idx) {
+                        let _ = t.webview.focus();
+                    }
+                }
+            }
+            AppCmd::SetSidebarMenuOpen(open) => {
+                if self.sidebar_menu_open != open {
+                    self.sidebar_menu_open = open;
+                    self.relayout();
+                }
+                if open {
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpOnSidebarMenuHostExpanded) window.__tpOnSidebarMenuHostExpanded();",
+                    );
+                }
+            }
             AppCmd::ToggleBookmarksBar => {
                 self.show_bookmarks_bar = !self.show_bookmarks_bar;
                 self.relayout();
@@ -9632,7 +15971,10 @@ impl TpBrowserApp {
             AppCmd::ToggleTabOrientation => {
                 self.tab_orientation = self.tab_orientation.toggle();
                 self.command_bar_open = false;
+                self.floating_urlbar_open = false;
+                self.sidebar_menu_open = false;
                 self.mru_hud_open = false;
+                self.downloads_drawer_open = false;
                 self.mru_cycle_ids = None;
                 self.relayout();
                 self.sync_all_ui();
@@ -9697,6 +16039,9 @@ impl TpBrowserApp {
             }
             AppCmd::CycleViewMode => {
                 self.view_mode = self.view_mode.next();
+                if self.view_mode != ContentViewMode::SingleTab {
+                    self.ensure_split_resizer_shell();
+                }
                 if self.view_mode != ContentViewMode::SingleTab && self.split_paired_tab_id.is_none() && self.tabs.iter().filter(|tab| tab.workspace_id == self.active_workspace_id).count() > 1 {
                     let visible_indices = self.visible_tab_indices();
                                         if visible_indices.len() > 1 {
@@ -9722,10 +16067,15 @@ impl TpBrowserApp {
             }
             AppCmd::SetSplitMode { mode, pair_tab_id } => {
                 self.view_mode = mode;
+                if mode != ContentViewMode::SingleTab {
+                    self.ensure_split_resizer_shell();
+                }
                 if mode == ContentViewMode::SingleTab {
                     self.split_paired_tab_id = None;
+                    self.split_extra_tab_ids.clear();
                 } else if let Some(pid) = pair_tab_id {
                     self.split_paired_tab_id = Some(pid);
+                    self.split_extra_tab_ids.retain(|id| *id != pid);
                 } else if self.split_paired_tab_id.is_none() && self.tabs.iter().filter(|tab| tab.workspace_id == self.active_workspace_id).count() > 1 {
                     let visible_indices = self.visible_tab_indices();
                                         if visible_indices.len() > 1 {
@@ -9763,6 +16113,7 @@ impl TpBrowserApp {
             AppCmd::Unsplit => {
                 self.view_mode = ContentViewMode::SingleTab;
                 self.split_paired_tab_id = None;
+                self.split_extra_tab_ids.clear();
                 self.relayout();
                 self.sync_all_ui();
                 self.save_session();
@@ -9848,9 +16199,18 @@ impl TpBrowserApp {
                 if ids.is_empty() {
                     return;
                 }
+                let mut touched_gids: HashSet<u64> = HashSet::new();
                 for tab in &mut self.tabs {
                     if ids.contains(&tab.id) {
+                        if let Some(gid) = tab.tab_group_id {
+                            touched_gids.insert(gid);
+                        }
                         tab.tab_group_id = None;
+                    }
+                }
+                for folder in &mut self.tab_folders {
+                    if touched_gids.contains(&folder.id) {
+                        folder.allow_empty = false;
                     }
                 }
                 self.selected_tab_ids = ids;
@@ -9863,6 +16223,68 @@ impl TpBrowserApp {
             }
             AppCmd::CopyToClipboard(text) => {
                 Self::copy_text_to_clipboard(&text);
+            }
+            AppCmd::RequestUrlContextMenu {
+                source,
+                x,
+                y,
+                has_selection,
+                has_value,
+            } => {
+                let clip_raw = Self::read_clipboard_text().unwrap_or_default();
+                let clip_text = Self::normalize_clipboard_single_line(&clip_raw);
+                let has_clip = !clip_text.is_empty();
+                let is_url = Self::clipboard_looks_like_url(&clip_text);
+                let active_url = self
+                    .tabs
+                    .get(self.active_idx)
+                    .map(|t| t.url.as_str())
+                    .unwrap_or("tp://newtab");
+                let payload = format!(
+                    "{{\"source\":\"{}\",\"x\":{},\"y\":{},\"has_selection\":{},\"has_value\":{},\"has_clip\":{},\"is_url\":{},\"clip_text\":\"{}\",\"active_url\":\"{}\"}}",
+                    Self::escape_json(&source),
+                    x,
+                    y,
+                    has_selection,
+                    has_value,
+                    has_clip,
+                    is_url,
+                    Self::escape_json(&clip_text),
+                    Self::escape_json(active_url)
+                );
+                let script = format!(
+                    "if (window.__tpOpenUrlContextMenu) window.__tpOpenUrlContextMenu({});",
+                    payload
+                );
+                if source == "titlebar" {
+                    let _ = self.titlebar_shell.evaluate_script(&script);
+                } else {
+                    if !self.sidebar_menu_open && !self.floating_urlbar_open {
+                        self.sidebar_menu_open = true;
+                        self.relayout();
+                    }
+                    let _ = self.tab_shell.evaluate_script(&script);
+                }
+            }
+            AppCmd::PasteAndGoClipboard { target_new_tab } => {
+                if let Some(clip_raw) = Self::read_clipboard_text() {
+                    let clip_text = Self::normalize_clipboard_single_line(&clip_raw);
+                    if !clip_text.is_empty() {
+                        self.sidebar_menu_open = false;
+                        if self.floating_urlbar_open {
+                            self.execute(AppCmd::CloseFloatingUrlBar);
+                        }
+                        if target_new_tab {
+                            self.execute(AppCmd::NewTab {
+                                url: clip_text,
+                                isolated: false,
+                                container_id: None,
+                            });
+                        } else {
+                            self.execute(AppCmd::NavigateActive(clip_text));
+                        }
+                    }
+                }
             }
             AppCmd::ToggleAiMode => {
                 self.ensure_optional_shells();
@@ -10014,7 +16436,7 @@ impl TpBrowserApp {
                     let win_w = self.window.inner_size().to_logical::<u32>(scale).width;
                     std::thread::spawn(move || {
                         let mut last_w = 0u32;
-                        let max_w = (win_w / 2).clamp(140, 440);
+                        let max_w = (win_w / 2).clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
                         loop {
                             unsafe {
                                 let down = (GetAsyncKeyState(0x01) & (0x8000u16 as i16)) != 0;
@@ -10031,7 +16453,7 @@ impl TpBrowserApp {
                                         let _ = proxy.send_event(AppCmd::ToggleCompactMode);
                                         break;
                                     }
-                                    let new_w = cur_x.clamp(140, max_w as i32) as u32;
+                                    let new_w = cur_x.clamp(MIN_LEFT_SIDEBAR_WIDTH as i32, max_w as i32) as u32;
                                     if new_w != last_w {
                                         last_w = new_w;
                                         let _ = proxy.send_event(AppCmd::SetSidebarWidth(new_w));
@@ -10045,13 +16467,19 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::SetSidebarWidth(w) => {
-                self.sidebar_width = w.clamp(140, 440);
+                self.sidebar_width = w.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
                 COMPACT_SIDEBAR_WIDTH.store(self.sidebar_width as u64, Ordering::Relaxed);
+                let _ = self.tab_shell.evaluate_script(&format!(
+                    "document.documentElement.style.setProperty('--sb-w', '{}px');",
+                    self.sidebar_width
+                ));
                 self.relayout();
             }
             AppCmd::ResetSidebarWidth => {
                 self.sidebar_width = DEFAULT_LEFT_SIDEBAR_WIDTH;
+                COMPACT_SIDEBAR_WIDTH.store(self.sidebar_width as u64, Ordering::Relaxed);
                 self.relayout();
+                self.sync_all_ui();
                 self.save_config();
                 self.broadcast_config_changed();
             }
@@ -10059,6 +16487,7 @@ impl TpBrowserApp {
                 let _ = self.sidebar_resizer_shell.evaluate_script(
                     "if (window.__tpSyncSidebarResizer) window.__tpSyncSidebarResizer({dragging:false});",
                 );
+                self.sync_all_ui();
                 self.save_config();
                 self.broadcast_config_changed();
             }
@@ -10161,14 +16590,27 @@ impl TpBrowserApp {
             }
             AppCmd::SyncAiPanelInit => {
                 self.sync_ai_config_to_panel(false);
+                self.pending_open_fb_sheet_in_cowork = false;
                 self.sync_all_ui();
             }
             AppCmd::UiShellReady(shell) => {
                 if shell == "history" {
                     self.sync_history_view();
+                } else if shell == "newtab" {
+                    self.sync_all_ui();
+                    if !self.floating_urlbar_open && !self.command_bar_open && !self.settings_open {
+                        if let Some(tid) = self
+                            .tabs
+                            .get(self.active_idx)
+                            .filter(|t| t.url == "tp://newtab" && t.worker_kind.is_none())
+                            .map(|t| t.id)
+                        {
+                            self.focus_newtab_or_chrome_url(tid);
+                        }
+                    }
                 } else if shell == "workspace" {
                     self.sync_workspace_view();
-                } else if shell == "glance_header" {
+                } else if shell == "glance_header" || shell == "glance_rail" {
                     self.sync_glance_view();
                 } else if shell == "boot_settle" {
                     self.relayout();
@@ -10296,9 +16738,78 @@ impl TpBrowserApp {
                         self.warm_newtab = None;
                         self.schedule_prewarm_newtab(220);
                     }
+                    "ui_font_preset" => {
+                        self.ui_font_preset = Self::normalize_ui_font_preset(&value);
+                        self.warm_newtab = None;
+                        self.schedule_prewarm_newtab(220);
+                    }
+                    "ui_font_size" => {
+                        self.ui_font_size = Self::normalize_ui_font_size(&value);
+                        self.warm_newtab = None;
+                        self.schedule_prewarm_newtab(220);
+                    }
                     "logo_style" => {
                         self.logo_style = Self::normalize_logo_style(&value);
                         self.sync_window_icon();
+                    }
+                    "custom_logo" => {
+                        self.custom_logo = normalize_custom_logo_spec(&value);
+                    }
+                    "wallpaper_dark" => {
+                        self.wallpaper_dark = normalize_wallpaper_spec(&value);
+                        self.sync_history_view();
+                    }
+                    "wallpaper_light" => {
+                        self.wallpaper_light = normalize_wallpaper_spec(&value);
+                        self.sync_history_view();
+                    }
+                    "wallpaper_opacity" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.wallpaper_opacity = n.clamp(40, 100);
+                            self.sync_history_view();
+                        }
+                    }
+                    "wallpaper_blur" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.wallpaper_blur = n.min(20);
+                            self.sync_history_view();
+                        }
+                    }
+                    "sidebar_wallpaper" => {
+                        self.sidebar_wallpaper = normalize_sidebar_wallpaper_spec(&value);
+                    }
+                    "sidebar_wallpaper_opacity" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.sidebar_wallpaper_opacity = n.min(100);
+                        }
+                    }
+                    "sidebar_wallpaper_blur" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.sidebar_wallpaper_blur = n.min(40);
+                        }
+                    }
+                    "force_dark_glass" => {
+                        self.force_dark_glass = Self::parse_bool_str(&value, true);
+                        if self.force_dark_glass {
+                            self.ensure_wallpaper_backdrop_shell();
+                        }
+                        self.sync_tab_glass_backgrounds();
+                        self.relayout();
+                    }
+                    "force_dark_glass_opacity" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.force_dark_glass_opacity = n.clamp(5, 50);
+                        }
+                    }
+                    "force_dark_glass_blur" => {
+                        if let Ok(n) = value.trim().parse::<u8>() {
+                            self.force_dark_glass_blur = n.min(40);
+                            self.sync_wallpaper_backdrop();
+                        }
+                    }
+                    "force_dark_glass_excluded_domains" => {
+                        self.force_dark_glass_excluded_domains = Self::normalize_force_dark_domains(&value);
+                        self.sync_tab_glass_backgrounds();
                     }
                     "startup_mode" => {
                         self.startup_mode = if value.eq_ignore_ascii_case("newtab") {
@@ -10310,13 +16821,33 @@ impl TpBrowserApp {
                     "floating_omnibox" => {
                         self.floating_omnibox = Self::parse_bool_str(&value, true);
                     }
+                    "urlbar_behavior" => {
+                        self.urlbar_behavior = Self::normalize_urlbar_behavior(&value);
+                    }
+                    "urlbar_replace_newtab" => {
+                        self.urlbar_replace_newtab = Self::parse_bool_str(&value, false);
+                    }
+                    "urlbar_show_domain_only" => {
+                        self.urlbar_show_domain_only = Self::parse_bool_str(&value, true);
+                    }
+                    "urlbar_show_copy_btn" => {
+                        self.urlbar_show_copy_btn = Self::parse_bool_str(&value, true);
+                    }
+                    "urlbar_show_zoom_badge" => {
+                        self.urlbar_show_zoom_badge = Self::parse_bool_str(&value, true);
+                    }
+                    "urlbar_wait_to_clear_sec" => {
+                        if let Ok(sec) = value.trim().parse::<u32>() {
+                            self.urlbar_wait_to_clear_sec = sec.min(300);
+                        }
+                    }
                     "compact_titlebar" => {
                         self.compact_titlebar = Self::parse_bool_str(&value, true);
                         self.titlebar_pinned = !self.compact_titlebar;
                     }
                     "sidebar_width" => {
                         if let Ok(w) = value.trim().parse::<u32>() {
-                            self.sidebar_width = w.clamp(140, 440);
+                            self.sidebar_width = w.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
                         }
                     }
                     "tab_orientation" => {
@@ -10334,6 +16865,11 @@ impl TpBrowserApp {
                     "tab_unload_minutes" => {
                         if let Ok(m) = value.trim().parse::<u32>() {
                             self.tab_unload_minutes = m.min(600);
+                        }
+                    }
+                    "tab_archive_hours" => {
+                        if let Ok(h) = value.trim().parse::<u32>() {
+                            self.tab_archive_hours = h.min(720);
                         }
                     }
                     "tab_unload_whitelist" => {
@@ -10385,6 +16921,15 @@ impl TpBrowserApp {
                         self.auto_pip_on_switch = Self::parse_bool_str(&value, true);
                         self.save_config();
                     }
+                    "auto_route_enabled" => {
+                        self.auto_route_enabled = Self::parse_bool_str(&value, true);
+                        self.save_config();
+                    }
+                    "little_zen_enabled" => {
+                        self.little_zen_enabled = Self::parse_bool_str(&value, true);
+                        self.sync_little_zen_hotkey(self.little_zen_enabled);
+                        self.save_config();
+                    }
                     "show_bookmarks_bar" => {
                         self.show_bookmarks_bar = Self::parse_bool_str(&value, true);
                     }
@@ -10398,6 +16943,20 @@ impl TpBrowserApp {
                     "startup_boost" => {
                         self.startup_boost = Self::parse_bool_str(&value, false);
                         Self::sync_windows_autostart(self.startup_boost);
+                    }
+                    "media_jpg_quality" => {
+                        if let Ok(q) = value.trim().parse::<u8>() {
+                            self.media_jpg_quality = q.clamp(50, 100);
+                            self.save_config();
+                        }
+                    }
+                    "media_ffmpeg_path" => {
+                        self.media_ffmpeg_path = value.trim().trim_matches('"').to_string();
+                        self.save_config();
+                    }
+                    "media_ytdlp_path" => {
+                        self.media_ytdlp_path = value.trim().trim_matches('"').to_string();
+                        self.save_config();
                     }
                     "view_mode" => {
                         self.view_mode = ContentViewMode::from_str(&value);
@@ -10521,10 +17080,47 @@ impl TpBrowserApp {
                 self.save_config();
                 self.sync_all_ui();
                 self.sync_ai_config_to_panel(false);
+                if self.glance_open {
+                    self.sync_glance_view();
+                    self.relayout();
+                }
                 self.broadcast_config_changed();
             }
             AppCmd::NewTab { url, isolated, container_id } => {
-                let id = container_id.as_deref().map(Self::normalize_container_id);
+                if self.tab_orientation == TabOrientation::VerticalLeft
+                    && self.urlbar_replace_newtab
+                    && url == "tp://newtab"
+                    && !isolated
+                    && container_id.is_none()
+                    && !self.floating_urlbar_open
+                {
+                    self.execute(AppCmd::OpenFloatingUrlBar {
+                        seed: Some(String::new()),
+                        target_new_tab: true,
+                    });
+                    return;
+                }
+                if self.floating_urlbar_open {
+                    self.execute(AppCmd::CloseFloatingUrlBar);
+                }
+                if self.glance_open && !self.glance_pinned {
+                    self.glance_open = false;
+                    self.glance_is_popup = false;
+                    self.glance_popup_wide = false;
+                    self.glance_loading = false;
+                }
+                let mut id = container_id.as_deref().map(Self::normalize_container_id);
+                if !isolated && id.is_none() {
+                    let norm_url = Self::normalize_url_with_engine(&url, &self.default_search_engine);
+                    if let Some(target_ws_id) = self.find_auto_route_workspace(&norm_url) {
+                        if target_ws_id != self.active_workspace_id {
+                            if let Some(ws) = self.workspaces.iter().find(|w| w.id == target_ws_id) {
+                                self.active_workspace_id = target_ws_id;
+                                id = Some(Self::normalize_container_id(&ws.container_id));
+                            }
+                        }
+                    }
+                }
                 self.add_tab_internal(&url, isolated, true, None, None, false, id);
             }
             AppCmd::NewPrivateTab(url) => {
@@ -10544,24 +17140,34 @@ impl TpBrowserApp {
             }
             AppCmd::ToggleReaderMode => {
                 if let Some(tab) = self.tabs.get(self.active_idx) {
-                    let _ = tab.webview.evaluate_script(r#"(() => {
-                        const id = 'tp-reader-mode-style';
-                        const old = document.getElementById(id);
-                        if (old) { old.remove(); document.documentElement.removeAttribute('data-tp-reader'); return; }
-                        const style = document.createElement('style');
-                        style.id = id;
-                        style.textContent = `html[data-tp-reader="on"] body { background:#f7f3ea !important; color:#292524 !important; }
-                            html[data-tp-reader="on"] body { max-width:760px !important; margin:0 auto !important; padding:40px 28px !important; font-family:Georgia, serif !important; font-size:19px !important; line-height:1.75 !important; }
-                            html[data-tp-reader="on"] nav, html[data-tp-reader="on"] header, html[data-tp-reader="on"] aside, html[data-tp-reader="on"] footer, html[data-tp-reader="on"] video, html[data-tp-reader="on"] iframe { display:none !important; }
-                            html[data-tp-reader="on"] img { max-width:100% !important; height:auto !important; }`;
-                        document.head.appendChild(style);
-                        document.documentElement.setAttribute('data-tp-reader', 'on');
-                    })()"#);
+                    let theme_esc = Self::escape_json(&self.ui_theme);
+                    let js = format!(
+                        "if (window.__tpToggleReaderMode) window.__tpToggleReaderMode(\"{}\");",
+                        theme_esc
+                    );
+                    let _ = tab.webview.evaluate_script(&js);
                 }
             }
             AppCmd::DownloadStarted { uri, path } => {
-                self.downloads.push(DownloadEntry { uri: uri.clone(), path: path.clone(), status: "downloading".to_string() });
-                if self.downloads.len() > 20 { self.downloads.remove(0); }
+                let now_ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                let is_priv = self.tabs.get(self.active_idx).map(|t| t.private).unwrap_or(false);
+                let page_url = self.tabs.get(self.active_idx).map(|t| t.url.clone()).unwrap_or_default();
+                let category = media::classify_download_category(&path, &uri);
+                self.downloads.push(DownloadEntry {
+                    uri: uri.clone(),
+                    path: path.clone(),
+                    status: "downloading".to_string(),
+                    timestamp: now_ts,
+                    size_bytes: 0,
+                    category,
+                    error_msg: String::new(),
+                    page_url,
+                    private_tab: is_priv,
+                });
+                if self.downloads.len() > 100 { self.downloads.remove(0); }
                 self.ai_status_text = format!("Đang tải xuống: {}", path);
                 self.sync_all_ui();
             }
@@ -10569,7 +17175,15 @@ impl TpBrowserApp {
                 if let Some(item) = self.downloads.iter_mut().rev().find(|item| item.uri == uri) {
                     item.path = if path.is_empty() { item.path.clone() } else { path.clone() };
                     item.status = if success { "complete".to_string() } else { "failed".to_string() };
+                    item.category = media::classify_download_category(&item.path, &item.uri);
+                    if success {
+                        item.size_bytes = fs::metadata(&item.path).map(|m| m.len()).unwrap_or(0);
+                        item.error_msg.clear();
+                    } else if item.error_msg.is_empty() {
+                        item.error_msg = "Tải xuống từ trình duyệt thất bại".to_string();
+                    }
                 }
+                self.save_downloads();
                 self.ai_status_text = if success {
                     format!("Đã tải xong: {}", if path.is_empty() { uri } else { path })
                 } else {
@@ -10593,6 +17207,11 @@ impl TpBrowserApp {
                         self.mru_tab_ids.retain(|id| *id != tab_id);
                         self.mru_tab_ids.insert(0, tab_id);
                     }
+                    if self.tabs[idx].worker_kind.is_none() {
+                        self.selected_tab_ids.clear();
+                        self.selected_tab_ids.insert(tab_id);
+                        self.tab_selection_anchor_id = Some(tab_id);
+                    }
                     if !self.mru_focus_in_progress {
                         self.mru_cycle_ids = None;
                     }
@@ -10611,13 +17230,10 @@ impl TpBrowserApp {
                         }
                     }
                     // Đánh thức tab nếu đang ở trạng thái ngủ đông (Lazy Loading)
+                    let ui_theme = self.ui_theme.clone();
                     if let Some(t) = self.tabs.get_mut(self.active_idx) {
                         t.last_active_at = Instant::now();
-                        if !t.is_loaded {
-                            t.is_loaded = true;
-                            let target_url = t.url.clone();
-                            let _ = t.webview.load_url(&target_url);
-                        }
+                        Self::wake_browser_tab(t, &ui_theme);
                     }
                     self.relayout();
                     if let Some(t) = self.tabs.get(self.active_idx) {
@@ -10667,7 +17283,23 @@ impl TpBrowserApp {
                     }
                 }
             }
+            AppCmd::FocusNewTabOmnibox(tab_id) => {
+                if !self.floating_urlbar_open
+                    && !self.command_bar_open
+                    && !self.settings_open
+                    && !self.glance_open
+                    && self
+                        .tabs
+                        .get(self.active_idx)
+                        .is_some_and(|t| t.id == tab_id && t.url == "tp://newtab" && t.worker_kind.is_none())
+                {
+                    self.focus_newtab_or_chrome_url(tab_id);
+                }
+            }
             AppCmd::FocusContentTab(tab_id) => {
+                if self.tabs.iter().any(|t| t.id == tab_id && t.worker_kind.is_some()) {
+                    return;
+                }
                 let mut needs_relayout = false;
                 if self.titlebar_popover_open {
                     self.titlebar_popover_open = false;
@@ -10676,6 +17308,17 @@ impl TpBrowserApp {
                 if self.command_bar_open {
                     self.execute(AppCmd::CloseCommandBar);
                     needs_relayout = false;
+                }
+                if self.floating_urlbar_open {
+                    self.execute(AppCmd::CloseFloatingUrlBar);
+                    needs_relayout = false;
+                }
+                if self.sidebar_menu_open {
+                    self.sidebar_menu_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseAllSidebarMenus) window.__tpCloseAllSidebarMenus(true);",
+                    );
+                    needs_relayout = true;
                 }
                 if let Some(pos) = self.tabs.iter().position(|t| t.id == tab_id) {
                     if pos != self.active_idx {
@@ -10711,11 +17354,30 @@ impl TpBrowserApp {
                     if self.ai_worker_tab_id == Some(removed_id) {
                         self.ai_worker_tab_id = None;
                     }
+                    if self.fb_sheet_pending_dispatch.as_ref().is_some_and(|(tid, _)| *tid == removed_id) {
+                        self.fb_sheet_pending_dispatch = None;
+                    }
+                    let aborted_fb_run_id = self
+                        .fb_sheet_active_run
+                        .as_ref()
+                        .filter(|r| r.tab_id == removed_id)
+                        .map(|r| r.run_id.clone());
+                    if self.split_paired_tab_id == Some(removed_id) {
+                        self.split_paired_tab_id = if self.split_extra_tab_ids.is_empty() {
+                            self.view_mode = ContentViewMode::SingleTab;
+                            None
+                        } else {
+                            Some(self.split_extra_tab_ids.remove(0))
+                        };
+                    } else {
+                        self.split_extra_tab_ids.retain(|id| *id != removed_id);
+                    }
                     self.selected_tab_ids.remove(&removed_id);
                     if self.tab_selection_anchor_id == Some(removed_id) {
                         self.tab_selection_anchor_id = None;
                     }
                     self.tabs.remove(idx);
+                    Self::remove_tab_permission_domain(removed_id);
                     if idx < self.active_idx {
                         self.active_idx = self.active_idx.saturating_sub(1);
                     } else if self.active_idx >= self.tabs.len() {
@@ -10724,6 +17386,14 @@ impl TpBrowserApp {
                     self.sync_tab_folders();
                     self.relayout();
                     self.sync_all_ui();
+                    if let Some(aborted_rid) = aborted_fb_run_id {
+                        self.execute(AppCmd::FbSheetPostDomFinished {
+                            run_id: aborted_rid,
+                            ok: false,
+                            status_label: String::new(),
+                            error: "Tab chạy ngầm Tự động đăng FB đã bị đóng.".to_string(),
+                        });
+                    }
                     return;
                 }
                 let ws_tabs_count = self.tabs.iter().filter(|tab| tab.worker_kind.is_none() && tab.workspace_id == self.active_workspace_id).count();
@@ -10747,6 +17417,16 @@ impl TpBrowserApp {
                     if self.ai_worker_tab_id == Some(removed_id) {
                         self.ai_worker_tab_id = None;
                     }
+                    if self.split_paired_tab_id == Some(removed_id) {
+                        self.split_paired_tab_id = if self.split_extra_tab_ids.is_empty() {
+                            self.view_mode = ContentViewMode::SingleTab;
+                            None
+                        } else {
+                            Some(self.split_extra_tab_ids.remove(0))
+                        };
+                    } else {
+                        self.split_extra_tab_ids.retain(|id| *id != removed_id);
+                    }
                     self.selected_tab_ids.remove(&removed_id);
                     if self.tab_selection_anchor_id == Some(removed_id) {
                         self.tab_selection_anchor_id = None;
@@ -10762,6 +17442,7 @@ impl TpBrowserApp {
                         }
                     }
                     self.tabs.remove(idx);
+                    Self::remove_tab_permission_domain(removed_id);
                     if let Some(container_id) = private_container_id {
                         self.cleanup_private_profile(&container_id);
                     }
@@ -10820,16 +17501,86 @@ impl TpBrowserApp {
             }
             AppCmd::NavigateActive(raw_url) => {
                 let normalized = Self::normalize_url_with_engine(&raw_url, &self.default_search_engine);
+                let route_info = self.tabs.get(self.active_idx).and_then(|tab| {
+                    if tab.private || tab.worker_kind.is_some() || tab.pinned || tab.essential {
+                        return None;
+                    }
+                    let target_ws_id = self.find_auto_route_workspace(&normalized)?;
+                    if target_ws_id == self.active_workspace_id {
+                        return None;
+                    }
+                    let target_ws = self.workspaces.iter().find(|w| w.id == target_ws_id)?;
+                    let target_container = Self::normalize_container_id(&target_ws.container_id);
+                    let current_container = Self::normalize_container_id(&tab.container_id);
+                    let label = format!("{} {}", target_ws.icon, target_ws.name);
+                    Some((
+                        target_ws_id,
+                        target_container.clone(),
+                        current_container == target_container,
+                        label,
+                    ))
+                });
+                if let Some((target_ws_id, target_container, same_container, label)) = route_info {
+                    self.active_workspace_id = target_ws_id.clone();
+                    self.selected_tab_ids.clear();
+                    self.tab_selection_anchor_id = None;
+                    if same_container {
+                        if let Some(tab) = self.tabs.get_mut(self.active_idx) {
+                            tab.workspace_id = target_ws_id;
+                            tab.url = normalized.clone();
+                            tab.title = Self::title_from_url(&normalized);
+                            Self::set_tab_permission_domain(tab.id, &normalized);
+                            let _ = tab.webview.load_url(&normalized);
+                        }
+                        let t = Self::title_from_url(&normalized);
+                        self.record_history(&t, &normalized);
+                        self.relayout();
+                        self.sync_all_ui();
+                        self.save_config();
+                        self.save_session();
+                    } else {
+                        let old_tab_is_empty_newtab = self
+                            .tabs
+                            .get(self.active_idx)
+                            .map(|t| t.url == "tp://newtab" && t.worker_kind.is_none())
+                            .unwrap_or(false);
+                        let old_tab_id = self.tabs.get(self.active_idx).map(|t| t.id);
+                        if old_tab_is_empty_newtab {
+                            if let Some(tid) = old_tab_id {
+                                self.migrate_tab_container(
+                                    tid,
+                                    &target_container,
+                                    Some(&target_ws_id),
+                                    Some(&normalized),
+                                );
+                            }
+                            let t = Self::title_from_url(&normalized);
+                            self.record_history(&t, &normalized);
+                            self.relayout();
+                            self.sync_all_ui();
+                            self.save_config();
+                            self.save_session();
+                        } else {
+                            self.add_tab_internal(&normalized, false, true, None, None, false, Some(target_container));
+                            self.save_config();
+                        }
+                    }
+                    if let Some(t) = self.tabs.get(self.active_idx) {
+                        let safe_lbl = Self::escape_json(&label);
+                        let _ = t.webview.evaluate_script(&format!(
+                            "if (window.__tpShowToast) window.__tpShowToast(\"↪ Tự động mở trong Space: {}\");",
+                            safe_lbl
+                        ));
+                    }
+                    return;
+                }
                 if let Some(tab) = self.tabs.get_mut(self.active_idx) {
                     tab.url = normalized.clone();
                     tab.title = Self::title_from_url(&normalized);
-                    if normalized == "tp://newtab" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else if normalized == "tp://history" {
-                        let _ = tab.webview.load_html(cached_history_html(&self.ui_theme));
-                    } else if normalized == "tp://workspace" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else {
+                    tab.is_loaded = true;
+                    tab.showing_error_page = normalized == "tp://404";
+                    Self::set_tab_permission_domain(tab.id, &normalized);
+                    if !Self::load_internal_tp_page(&tab.webview, &normalized, &self.ui_theme) {
                         let _ = tab.webview.load_url(&normalized);
                     }
                 }
@@ -10841,6 +17592,7 @@ impl TpBrowserApp {
                     self.sync_history_view();
                 }
                 self.sync_all_ui();
+                self.sync_tab_glass_backgrounds();
                 if !is_private {
                     self.save_session();
                 }
@@ -10855,56 +17607,21 @@ impl TpBrowserApp {
                     let _ = tab.webview.evaluate_script("window.history.forward();");
                 }
             }
-            AppCmd::ReloadActive => {
-                if let Some(tab) = self.tabs.get(self.active_idx) {
-                    if tab.url == "tp://newtab" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else if tab.url == "tp://history" {
-                        let _ = tab.webview.load_html(cached_history_html(&self.ui_theme));
-                    } else if tab.url == "tp://workspace" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else {
-                        let _ = tab.webview.reload();
-                    }
-                }
-            }
-            AppCmd::HardReloadActive => {
-                if let Some(tab) = self.tabs.get(self.active_idx) {
-                    if tab.url == "tp://newtab" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else if tab.url == "tp://history" {
-                        let _ = tab.webview.load_html(cached_history_html(&self.ui_theme));
-                    } else if tab.url == "tp://workspace" {
-                        let _ = tab.webview.load_html(cached_newtab_html(&self.ui_theme));
-                    } else {
-                        let _ = tab.webview.evaluate_script(
-                            "try { if (window.caches) caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); }); fetch(location.href, { cache: 'reload', credentials: 'same-origin' }).catch(function(){}).finally(function(){ location.reload(); }); } catch(_) { location.reload(); }",
-                        );
-                    }
-                }
-            }
+            AppCmd::ReloadActive => self.reload_active_tab(false),
+            AppCmd::HardReloadActive => self.reload_active_tab(true),
             AppCmd::GoHome => {
                 self.execute(AppCmd::NavigateActive("tp://newtab".to_string()));
             }
             AppCmd::FocusUrlBar => {
-                if self.tab_orientation == TabOrientation::VerticalLeft {
-                    if self.sidebar_collapsed {
-                        self.execute(AppCmd::OpenCommandBar);
-                    } else {
-                        let _ = self.tab_shell.focus();
-                        let _ = self.tab_shell.evaluate_script(
-                            "if (window.__tpFocusVerticalUrl) window.__tpFocusVerticalUrl();",
-                        );
-                    }
+                if self.tab_orientation == TabOrientation::VerticalLeft
+                    && (self.urlbar_behavior != "default" || self.sidebar_collapsed || self.compact_mode)
+                {
+                    self.execute(AppCmd::OpenFloatingUrlBar {
+                        seed: None,
+                        target_new_tab: false,
+                    });
                 } else {
-                    if !self.titlebar_pinned && !self.titlebar_hover {
-                        self.titlebar_hover = true;
-                        self.relayout();
-                    }
-                    let _ = self.titlebar_shell.focus();
-                    let _ = self.titlebar_shell.evaluate_script(
-                        "if (window.__tpFocusTitlebarUrl) window.__tpFocusTitlebarUrl();",
-                    );
+                    self.focus_chrome_url_bar_direct(false);
                 }
             }
             AppCmd::ToggleFindBar => {
@@ -10948,6 +17665,49 @@ impl TpBrowserApp {
                 self.history_rev = self.history_rev.wrapping_add(1);
                 self.save_history();
                 self.sync_history_view();
+                self.sync_all_ui();
+            }
+            AppCmd::DeleteHistoryItem(url) => {
+                if let Ok(JsonVal::Arr(mut items)) = parse_json(&self.history_json) {
+                    let before = items.len();
+                    items.retain(|it| it.get("url").and_then(|v| v.as_str()) != Some(url.as_str()));
+                    if items.len() != before {
+                        self.history_json = JsonVal::Arr(items).to_json();
+                        self.history_rev = self.history_rev.wrapping_add(1);
+                        self.save_history();
+                        self.sync_history_view();
+                        self.sync_all_ui();
+                    }
+                }
+            }
+            AppCmd::ClearHistoryScope(scope) => {
+                let now_sec = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                let cutoff: Option<u64> = match scope.trim() {
+                    "1h" => Some(now_sec.saturating_sub(3600)),
+                    "12h" => Some(now_sec.saturating_sub(12 * 3600)),
+                    "today" => Some(now_sec.saturating_sub(24 * 3600)),
+                    "week" => Some(now_sec.saturating_sub(7 * 86400)),
+                    "month" => Some(now_sec.saturating_sub(30 * 86400)),
+                    _ => None,
+                };
+                if let Some(min_keep_before) = cutoff {
+                    if let Ok(JsonVal::Arr(mut items)) = parse_json(&self.history_json) {
+                        items.retain(|it| {
+                            let ts = it.get("ts").and_then(JsonVal::as_f64).unwrap_or(0.0) as u64;
+                            ts < min_keep_before
+                        });
+                        self.history_json = JsonVal::Arr(items).to_json();
+                    }
+                } else {
+                    self.history_json = "[]".to_string();
+                }
+                self.history_rev = self.history_rev.wrapping_add(1);
+                self.save_history();
+                self.sync_history_view();
+                self.sync_all_ui();
             }
             AppCmd::ClearSiteData => {
                 if let Some(tab) = self.tabs.get(self.active_idx) {
@@ -10963,19 +17723,27 @@ impl TpBrowserApp {
                     let id = format!("workspace-{}", std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
                     if !self.workspaces.iter().any(|workspace| workspace.id == id) {
+                        let clean_cont = Self::container_slug_from_workspace_name(name, &self.workspaces);
                         self.workspaces.push(Workspace {
                             id: id.clone(),
                             name: name.to_string(),
                             icon: "✦".to_string(),
                             accent: String::new(),
-                            container_id: Self::normalize_container_id(&id),
+                            container_id: clean_cont.clone(),
+                            allowed_containers: vec![clean_cont],
+                            auto_route_domains: String::new(),
+                            wallpaper: String::new(),
+                            extension_mode: "shared".to_string(),
+                            enabled_extensions: Vec::new(),
                         });
-                        self.active_workspace_id = id;
+                        self.active_workspace_id = id.clone();
                         self.selected_tab_ids.clear();
                         self.tab_selection_anchor_id = None;
                         self.view_mode = ContentViewMode::SingleTab;
                         self.split_paired_tab_id = None;
+                        self.split_extra_tab_ids.clear();
                         self.add_tab("tp://newtab", false);
+                        self.apply_workspace_extension_policy(&id);
                         self.relayout();
                         self.sync_all_ui();
                         self.save_config();
@@ -10985,7 +17753,7 @@ impl TpBrowserApp {
             }
             AppCmd::SetActiveWorkspace(workspace_id) => {
                 if self.workspaces.iter().any(|workspace| workspace.id == workspace_id) {
-                    self.active_workspace_id = workspace_id;
+                    self.active_workspace_id = workspace_id.clone();
                     self.selected_tab_ids.clear();
                     self.tab_selection_anchor_id = None;
                     if let Some(idx) = self.tabs.iter().position(|tab| tab.workspace_id == self.active_workspace_id) {
@@ -10993,8 +17761,10 @@ impl TpBrowserApp {
                     } else {
                         self.view_mode = ContentViewMode::SingleTab;
                         self.split_paired_tab_id = None;
+                        self.split_extra_tab_ids.clear();
                         self.add_tab("tp://newtab", false);
                     }
+                    self.apply_workspace_extension_policy(&workspace_id);
                     self.relayout();
                     self.sync_all_ui();
                     self.save_config();
@@ -11014,10 +17784,29 @@ impl TpBrowserApp {
             }
             AppCmd::DeleteWorkspace(id) => {
                 if id != DEFAULT_WORKSPACE_ID && self.workspaces.iter().any(|workspace| workspace.id == id) {
+                    let deleted_container = self
+                        .workspaces
+                        .iter()
+                        .find(|w| w.id == id)
+                        .map(|w| Self::normalize_container_id(&w.container_id))
+                        .unwrap_or_else(|| "default".to_string());
                     for tab in self.tabs.iter_mut().filter(|tab| tab.workspace_id == id) {
                         tab.workspace_id = DEFAULT_WORKSPACE_ID.to_string();
                     }
                     self.workspaces.retain(|workspace| workspace.id != id);
+                    if deleted_container != "default"
+                        && !self.workspaces.iter().any(|w| w.container_id == deleted_container)
+                        && !self.tabs.iter().any(|t| t.container_id == deleted_container)
+                    {
+                        if self.warm_newtab.as_ref().is_some_and(|w| w.container_id == deleted_container) {
+                            self.warm_newtab = None;
+                        }
+                        let orphan_dir = self
+                            .exe_dir
+                            .join("user_data")
+                            .join(Self::container_profile_name(&deleted_container));
+                        let _ = fs::remove_dir_all(orphan_dir);
+                    }
                     self.selected_tab_ids.clear();
                     self.tab_selection_anchor_id = None;
                     if self.active_workspace_id == id {
@@ -11028,6 +17817,7 @@ impl TpBrowserApp {
                     }
                     self.view_mode = ContentViewMode::SingleTab;
                     self.split_paired_tab_id = None;
+                    self.split_extra_tab_ids.clear();
                     self.relayout();
                     self.sync_all_ui();
                     self.save_config();
@@ -11044,18 +17834,61 @@ impl TpBrowserApp {
             AppCmd::OpenGlance { url, title } => {
                 let norm_url = Self::normalize_url(&url);
                 let display_title = if title.trim().is_empty() {
-                    norm_url.clone()
+                    Self::title_from_url(&norm_url)
                 } else {
-                    title
+                    title.split_whitespace().collect::<Vec<_>>().join(" ")
                 };
-                self.glance_profile = "default".to_string();
+                let inherited_profile = self
+                    .tabs
+                    .get(self.active_idx)
+                    .map(|t| t.profile_name.clone())
+                    .filter(|p| !p.trim().is_empty())
+                    .unwrap_or_else(|| "default".to_string());
+                self.glance_profile = inherited_profile;
                 self.ensure_glance_shells(&norm_url, &display_title);
                 self.glance_is_popup = false;
                 self.glance_pinned = false;
                 self.glance_popup_wide = false;
+                self.glance_loading = true;
                 self.glance_open = true;
                 self.relayout();
                 self.sync_glance_view();
+            }
+            AppCmd::GlanceMeta { url, title } => {
+                if self.glance_open && !self.glance_is_popup {
+                    let mut changed = false;
+                    let trimmed_url = url.trim();
+                    if (trimmed_url.starts_with("http://") || trimmed_url.starts_with("https://"))
+                        && trimmed_url != self.glance_url
+                    {
+                        self.glance_url = trimmed_url.to_string();
+                        changed = true;
+                    }
+                    let clean_title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if !clean_title.is_empty() && clean_title != self.glance_title {
+                        self.glance_title = clean_title;
+                        changed = true;
+                    }
+                    if self.glance_loading {
+                        self.glance_loading = false;
+                        changed = true;
+                    }
+                    if changed {
+                        self.sync_glance_view();
+                    }
+                }
+            }
+            AppCmd::GlanceNavigate(raw_url) => {
+                if self.glance_open && !self.glance_is_popup {
+                    let norm_url = Self::normalize_url_with_engine(&raw_url, &self.default_search_engine);
+                    self.glance_url = norm_url.clone();
+                    self.glance_title = Self::title_from_url(&norm_url);
+                    self.glance_loading = true;
+                    if let Some(body) = self.active_glance_body() {
+                        let _ = body.load_url(&norm_url);
+                    }
+                    self.sync_glance_view();
+                }
             }
             AppCmd::CloseGlance => {
                 if self.glance_open {
@@ -11063,6 +17896,7 @@ impl TpBrowserApp {
                     self.glance_pinned = false;
                     self.glance_is_popup = false;
                     self.glance_popup_wide = false;
+                    self.glance_loading = false;
                     self.relayout();
                     if let Some(t) = self.tabs.get(self.active_idx) {
                         let _ = t.webview.focus();
@@ -11077,7 +17911,7 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::ToggleGlancePopupSize => {
-                if self.glance_open && self.glance_is_popup {
+                if self.glance_open {
                     self.glance_popup_wide = !self.glance_popup_wide;
                     self.relayout();
                     self.sync_glance_view();
@@ -11086,8 +17920,9 @@ impl TpBrowserApp {
             AppCmd::GlanceOpenInTab => {
                 if self.glance_open && !self.glance_url.is_empty() {
                     let url = self.glance_url.clone();
+                    let cid = Self::container_id_from_profile(&self.glance_profile);
                     self.execute(AppCmd::CloseGlance);
-                    self.add_tab(&url, false);
+                    self.add_tab_internal(&url, false, true, None, None, false, cid);
                 }
             }
             AppCmd::OpenShopeeShop(shop_id) => {
@@ -11899,7 +18734,9 @@ impl TpBrowserApp {
             }
             AppCmd::SaveSkillsJson(skills_json) => {
                 self.skills_json = skills_json;
+                self.skills_rev = self.skills_rev.saturating_add(1);
                 self.save_skills();
+                self.sync_all_ui();
             }
             AppCmd::CheckReminders => {
                 self.check_reminders();
@@ -11967,6 +18804,201 @@ impl TpBrowserApp {
                     }
                 } else if let Some(fb) = &self.fb_shell {
                     let _ = fb.evaluate_script(&js);
+                }
+            }
+            AppCmd::OpenGeminiWeb => {
+                self.ensure_optional_shells();
+                let same_open = self.ai_mode != AiDisplayMode::BubbleMinimized
+                    && self.chat_channel == ChatChannel::Custom
+                    && self.custom_popup_id == "gemini_web";
+                if same_open {
+                    self.ai_mode = AiDisplayMode::BubbleMinimized;
+                } else {
+                    self.custom_popup_id = "gemini_web".to_string();
+                    self.custom_popup_title = "Gemini Web".to_string();
+                    self.ensure_custom_popup_shell(DEFAULT_GEMINI_WEB_URL);
+                    self.chat_channel = ChatChannel::Custom;
+                    if self.ai_mode == AiDisplayMode::BubbleMinimized {
+                        self.ai_mode = AiDisplayMode::FbPopup;
+                    }
+                    if self.webchat_status_text.is_empty() {
+                        self.webchat_status_text = "Sẵn sàng — bấm 👁 Gửi trang để Gemini xem Tab".to_string();
+                    }
+                }
+                self.relayout();
+                self.sync_all_ui();
+                self.save_config();
+                self.broadcast_config_changed();
+            }
+            AppCmd::SendPageToWebChat {
+                prompt,
+                auto_submit,
+                auto_mode,
+            } => {
+                self.start_webchat_page_capture(prompt, auto_submit, auto_mode);
+            }
+            AppCmd::WebChatDomPart {
+                gen,
+                tab_id,
+                title,
+                url,
+                visible_text,
+                elements_json,
+            } => {
+                if let Some(cap) = self.pending_webchat_capture.as_mut() {
+                    if cap.gen == gen && cap.tab_id == tab_id {
+                        cap.title = title;
+                        cap.url = url;
+                        cap.visible_text = visible_text;
+                        cap.elements_json = elements_json;
+                        cap.dom_done = true;
+                        self.maybe_dispatch_pending_webchat(gen);
+                    }
+                }
+            }
+            AppCmd::WebChatDomTimeout { gen } => {
+                if let Some(cap) = self.pending_webchat_capture.as_mut() {
+                    if cap.gen == gen && !cap.dom_done {
+                        cap.dom_done = true;
+                        self.maybe_dispatch_pending_webchat(gen);
+                    }
+                }
+            }
+            AppCmd::WebChatScreenshotPart {
+                gen,
+                tab_id,
+                png_b64,
+            } => {
+                if let Some(cap) = self.pending_webchat_capture.as_mut() {
+                    if cap.gen == gen && cap.tab_id == tab_id {
+                        cap.png_b64 = png_b64;
+                        cap.png_done = true;
+                        self.maybe_dispatch_pending_webchat(gen);
+                    }
+                }
+            }
+            AppCmd::WebChatBridgeHostReady { url } => {
+                if self.chat_channel == ChatChannel::Custom && !url.trim().is_empty() {
+                    self.custom_popup_url = url;
+                    self.relayout();
+                    self.sync_all_ui();
+                }
+            }
+            AppCmd::WebChatBridgeStatus { state, status_text } => {
+                self.webchat_busy = state == "waiting_reply";
+                if !status_text.is_empty() {
+                    self.webchat_status_text = status_text;
+                }
+                self.sync_all_ui();
+            }
+            AppCmd::WebChatBridgeResponse {
+                has_actions,
+                actions_json,
+                reply,
+                done,
+            } => {
+                self.webchat_busy = false;
+                self.webchat_pending_reply = reply.clone();
+                self.webchat_pending_done = done;
+                if has_actions {
+                    self.webchat_pending_actions_json = actions_json.clone();
+                    let cnt = parse_json(&actions_json)
+                        .ok()
+                        .and_then(|v| match v {
+                            JsonVal::Arr(arr) => Some(arr.len()),
+                            _ => None,
+                        })
+                        .unwrap_or(0);
+                    if self.webchat_auto_mode {
+                        self.webchat_status_text = format!("🤖 Đang thực thi {} bước...", cnt);
+                        self.enqueue_and_run_webchat_actions(&actions_json);
+                    } else {
+                        self.webchat_status_text = format!("⚡ Gemini đề xuất {} bước — bấm Chạy", cnt);
+                    }
+                } else {
+                    self.webchat_pending_actions_json = "[]".to_string();
+                    if self.webchat_auto_mode {
+                        self.webchat_auto_mode = false;
+                        self.webchat_status_text = if done {
+                            "✅ Agent đã hoàn tất mục tiêu!".to_string()
+                        } else if !reply.trim().is_empty() {
+                            format!("💬 {}", reply.chars().take(64).collect::<String>())
+                        } else {
+                            "✅ Gemini đã trả lời xong".to_string()
+                        };
+                    } else if !reply.trim().is_empty() {
+                        self.webchat_status_text = format!("💬 {}", reply.chars().take(64).collect::<String>());
+                    } else {
+                        self.webchat_status_text = "✅ Gemini đã trả lời".to_string();
+                    }
+                }
+                self.sync_all_ui();
+            }
+            AppCmd::ExecuteWebChatActions => {
+                let actions = self.webchat_pending_actions_json.clone();
+                if actions != "[]" && !actions.trim().is_empty() {
+                    self.enqueue_and_run_webchat_actions(&actions);
+                }
+            }
+            AppCmd::ConfirmWebChatSensitiveAction => {
+                if let Some(act_json) = self.webchat_confirm_action_json.take() {
+                    self.webchat_confirm_reason.clear();
+                    self.execute_single_webchat_action(&act_json);
+                    self.relayout();
+                    self.drain_webchat_action_queue();
+                }
+            }
+            AppCmd::CancelWebChatSensitiveAction => {
+                self.webchat_confirm_action_json = None;
+                self.webchat_confirm_reason.clear();
+                self.webchat_action_queue.clear();
+                self.webchat_pending_actions_json = "[]".to_string();
+                self.webchat_auto_mode = false;
+                self.webchat_busy = false;
+                self.webchat_status_text = "🛡️ Đã hủy thao tác nhạy cảm".to_string();
+                self.relayout();
+                self.sync_all_ui();
+            }
+            AppCmd::ToggleWebChatAutoMode { enabled, goal } => {
+                let next_on = enabled.unwrap_or(!self.webchat_auto_mode);
+                if let Some(g) = goal {
+                    self.webchat_auto_goal = g;
+                }
+                if next_on {
+                    self.webchat_auto_step = 0;
+                    let g = self.webchat_auto_goal.clone();
+                    self.start_webchat_page_capture(g, true, true);
+                } else {
+                    self.webchat_generation = self.webchat_generation.saturating_add(1);
+                    self.webchat_auto_mode = false;
+                    self.webchat_busy = false;
+                    self.webchat_status_text = "⏹ Đã tắt chế độ Agent tự động".to_string();
+                    self.sync_all_ui();
+                }
+            }
+            AppCmd::StopWebChatAuto => {
+                self.webchat_generation = self.webchat_generation.saturating_add(1);
+                self.pending_webchat_capture = None;
+                self.webchat_auto_mode = false;
+                self.webchat_busy = false;
+                self.webchat_action_queue.clear();
+                self.webchat_confirm_action_json = None;
+                self.webchat_confirm_reason.clear();
+                self.webchat_status_text = "⏹ Đã dừng Agent".to_string();
+                self.relayout();
+                self.sync_all_ui();
+            }
+            AppCmd::WebChatAutoNextStep { gen } => {
+                if self.webchat_auto_mode && self.webchat_generation == gen {
+                    if self.webchat_auto_step >= 8 {
+                        self.webchat_auto_mode = false;
+                        self.webchat_busy = false;
+                        self.webchat_status_text = "⏸ Đã chạm giới hạn 8 bước an toàn".to_string();
+                        self.sync_all_ui();
+                    } else {
+                        let g = self.webchat_auto_goal.clone();
+                        self.start_webchat_page_capture(g, true, true);
+                    }
                 }
             }
             AppCmd::StartSkillRecording => {
@@ -12160,13 +19192,55 @@ impl TpBrowserApp {
                 self.save_config();
                 self.sync_workspace_view();
             }
+            AppCmd::WakeTab(tab_id) => {
+                self.wake_tab_by_id(tab_id);
+            }
+            AppCmd::ErrorPageGoBack(opt_tab_id) => {
+                let target_idx = opt_tab_id
+                    .and_then(|tid| self.tabs.iter().position(|t| t.id == tid))
+                    .unwrap_or(self.active_idx);
+                let mut went_back = false;
+                if let Some(tab) = self.tabs.get_mut(target_idx) {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let core = tab.webview.webview();
+                        let mut can_back = Default::default();
+                        if unsafe { core.CanGoBack(&mut can_back) }.is_ok() && can_back.as_bool() {
+                            tab.showing_error_page = false;
+                            if unsafe { core.GoBack() }.is_ok() {
+                                went_back = true;
+                            }
+                        }
+                    }
+                }
+                if !went_back {
+                    self.execute(AppCmd::NavigateActive("tp://newtab".to_string()));
+                }
+            }
+            AppCmd::ShowHttpErrorPage { tab_id, status, url } => {
+                let already_error = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .is_some_and(|t| t.showing_error_page);
+                if !already_error && (url.starts_with("http://") || url.starts_with("https://")) {
+                    if let Some(copy) = system_pages::error_copy_for_http_status(status) {
+                        self.render_tab_error_page(tab_id, &url, &copy);
+                    }
+                }
+            }
             AppCmd::NavigationEvent {
                 tab_id,
                 navigation_id,
                 phase,
                 success,
+                web_error_status,
+                http_status,
+                url,
             } => {
                 let mut retry_discovery = false;
+                let mut pending_web_error: Option<(String, system_pages::NavErrorCopy)> = None;
+                let mut probe_http_error: Option<i32> = None;
                 if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == tab_id) {
                     match phase {
                         NavigationPhase::Starting => tab.navigation_readiness.start(navigation_id),
@@ -12177,7 +19251,42 @@ impl TpBrowserApp {
                                 && success
                                 && shopee_discovery::valid_url(&tab.url)
                                 && tab.navigation_readiness.ready_navigation_id().is_some();
+
+                            let nav_url = url
+                                .as_deref()
+                                .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                                .unwrap_or(tab.url.as_str());
+                            let is_normal_http_tab = tab.worker_kind.is_none()
+                                && tab.is_loaded
+                                && (nav_url.starts_with("http://") || nav_url.starts_with("https://"));
+
+                            if success {
+                                if is_normal_http_tab {
+                                    tab.showing_error_page = false;
+                                    if let Some(code) = http_status.filter(|c| system_pages::error_copy_for_http_status(*c).is_some()) {
+                                        probe_http_error = Some(code);
+                                    }
+                                }
+                            } else if is_normal_http_tab {
+                                #[cfg(target_os = "windows")]
+                                if let Some(code) = web_error_status {
+                                    if let Some(copy) = system_pages::error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS(code)) {
+                                        pending_web_error = Some((nav_url.to_string(), copy));
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+                if let Some((err_url, copy)) = pending_web_error {
+                    self.render_tab_error_page(tab_id, &err_url, &copy);
+                } else if let Some(code) = probe_http_error {
+                    if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                        let js = format!(
+                            "(function(){{try{{var h=String(location.href||'');if(!/^https?:\\/\\//i.test(h))return;var b=document.body;var t=b?(b.innerText||'').trim():'';var m=b?b.querySelectorAll('img,svg,video,canvas,form,nav').length:0;var bare=t.length===0||(t.length<280&&m<=1)||(t.indexOf('HTTP ERROR ')!==-1&&t.length<320);if(bare){{var bus=(window.chrome&&window.chrome.webview&&window.chrome.webview.postMessage)?window.chrome.webview:window.ipc;if(bus&&bus.postMessage)bus.postMessage(JSON.stringify({{cmd:'show_http_error_page',status:{},url:h}}));}}}}catch(_){{}}}})();",
+                            code
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
                     }
                 }
                 if retry_discovery {
@@ -12186,6 +19295,7 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::PageFinished { tab_id, url } => {
+                Self::set_tab_permission_domain(tab_id, &url);
                 let mut finished_title = String::new();
                 let mut is_bot_worker = false;
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
@@ -12193,7 +19303,7 @@ impl TpBrowserApp {
                     if url.starts_with("http://") || url.starts_with("https://") {
                         let host_changed = Self::title_from_url(&tab.url) != Self::title_from_url(&url);
                         tab.url = url.clone();
-                        if !is_bot_worker && (host_changed || tab.title.is_empty()) {
+                        if tab.worker_kind.is_none() && (host_changed || tab.title.is_empty()) {
                             tab.title = Self::title_from_url(&url);
                             tab.favicon_url.clear();
                         }
@@ -12243,7 +19353,45 @@ impl TpBrowserApp {
                 } else if url == "tp://workspace" {
                     self.sync_workspace_view();
                 }
+                self.sync_tab_glass_backgrounds();
                 self.sync_ai_config_to_panel(false);
+                if let Some((pending_tid, _)) = self.fb_sheet_pending_dispatch.as_ref() {
+                    if *pending_tid == tab_id && url.to_ascii_lowercase().contains("facebook.com") {
+                        let low = url.to_ascii_lowercase();
+                        if low.contains("/login") || low.contains("/checkpoint") {
+                            self.fb_sheet_pending_dispatch = None;
+                            let active_rid = self
+                                .fb_sheet_active_run
+                                .as_ref()
+                                .map(|r| r.run_id.clone())
+                                .unwrap_or_default();
+                            let _ = self.proxy.send_event(AppCmd::FbSheetPostDomFinished {
+                                run_id: active_rid,
+                                ok: false,
+                                status_label: String::new(),
+                                error: "Facebook đang yêu cầu đăng nhập hoặc checkpoint — hãy đăng nhập rồi thử lại.".to_string(),
+                            });
+                        } else if Self::is_fb_composer_capable_url(&url) {
+                            if let Some((_, payload_json)) = self.fb_sheet_pending_dispatch.take() {
+                                let proxy = self.proxy.clone();
+                                let js = format!(
+                                    "setTimeout(function(){{ var __b=(window.chrome&&window.chrome.webview)||window.ipc; if (window.__tpRunFbPostAutomation) window.__tpRunFbPostAutomation({}); else if (__b) __b.postMessage(JSON.stringify({{cmd:'fb_sheet_post_done',ok:false,error:'Content agent chưa sẵn sàng trên tab Facebook'}})); }}, 1400);",
+                                    payload_json
+                                );
+                                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                                    let _ = tab.webview.evaluate_script(&js);
+                                } else {
+                                    let _ = proxy.send_event(AppCmd::FbSheetPostDomFinished {
+                                        run_id: String::new(),
+                                        ok: false,
+                                        status_label: String::new(),
+                                        error: "Không tìm thấy tab Facebook.".to_string(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
                 let url_low = url.to_ascii_lowercase();
                 if url_low.contains("chromewebstore.google.com")
                     || url_low.contains("chrome.google.com/webstore")
@@ -12258,6 +19406,13 @@ impl TpBrowserApp {
                     }
                 }
                 self.sync_all_ui();
+                if url == "tp://newtab"
+                    && !self.floating_urlbar_open
+                    && !self.command_bar_open
+                    && self.tabs.get(self.active_idx).is_some_and(|t| t.id == tab_id && t.worker_kind.is_none())
+                {
+                    self.focus_newtab_or_chrome_url(tab_id);
+                }
                 if !is_private {
                     self.save_session();
                 }
@@ -12395,21 +19550,39 @@ impl TpBrowserApp {
                 }
             }
             AppCmd::MoveTabToWorkspace { tab_id, workspace_id } => {
-                if !self.workspaces.iter().any(|w| w.id == workspace_id) {
+                let Some((target_container, allowed_containers)) = self
+                    .workspaces
+                    .iter()
+                    .find(|w| w.id == workspace_id)
+                    .map(|w| (
+                        Self::normalize_container_id(&w.container_id),
+                        Workspace::normalize_allowed_containers(&w.container_id, w.allowed_containers.clone()),
+                    ))
+                else {
                     return;
-                }
+                };
                 let Some(pos) = self.tabs.iter().position(|t| t.id == tab_id && t.worker_kind.is_none()) else {
                     return;
                 };
                 if self.tabs[pos].workspace_id == workspace_id {
                     return;
                 }
-                self.tabs[pos].workspace_id = workspace_id;
+                let was_paired = self.split_paired_tab_id == Some(tab_id);
+                let in_extra = self.split_extra_tab_ids.contains(&tab_id);
                 self.tabs[pos].tab_group_id = None;
                 self.selected_tab_ids.remove(&tab_id);
-                if self.split_paired_tab_id == Some(tab_id) {
+                if was_paired {
                     self.split_paired_tab_id = None;
+                    self.split_extra_tab_ids.clear();
                     self.view_mode = ContentViewMode::SingleTab;
+                } else if in_extra {
+                    self.split_extra_tab_ids.retain(|id| *id != tab_id);
+                }
+                let cur_cont = Self::normalize_container_id(&self.tabs[pos].container_id);
+                if self.tabs[pos].private || allowed_containers.iter().any(|c| c == &cur_cont) {
+                    self.tabs[pos].workspace_id = workspace_id.clone();
+                } else {
+                    self.migrate_tab_container(tab_id, &target_container, Some(&workspace_id), None);
                 }
                 if self.tabs.get(self.active_idx).map(|t| t.workspace_id.as_str())
                     != Some(self.active_workspace_id.as_str())
@@ -12494,6 +19667,9 @@ impl TpBrowserApp {
                 self.save_config();
             }
             AppCmd::SetCompactSidebarHover(hover) => {
+                if !hover && self.sidebar_menu_open {
+                    return;
+                }
                 if self.compact_mode && self.compact_sidebar_hover != hover {
                     self.compact_sidebar_hover = hover;
                     self.relayout();
@@ -12561,16 +19737,245 @@ impl TpBrowserApp {
                     }
                 }
             }
-            AppCmd::UpdateWorkspaceStyle { id, icon, accent, container_id } => {
+            AppCmd::UpdateWorkspaceStyle {
+                id,
+                icon,
+                accent,
+                container_id,
+                allowed_containers,
+                auto_route_domains,
+                wallpaper,
+                extension_mode,
+                enabled_extensions,
+            } => {
                 let icon = if valid_workspace_icon(&icon) { icon } else { "✦".to_string() };
                 let accent = if valid_workspace_accent(&accent) { accent } else { String::new() };
-                let container_id = Self::normalize_container_id(&container_id);
+                let next_container = Self::normalize_container_id(&container_id);
+                let mut old_container: Option<String> = None;
+                let mut final_allowed: Vec<String> = Vec::new();
                 if let Some(ws) = self.workspaces.iter_mut().find(|w| w.id == id) {
+                    old_container = Some(Self::normalize_container_id(&ws.container_id));
                     ws.icon = icon;
                     ws.accent = accent;
-                    ws.container_id = container_id;
+                    ws.container_id = next_container.clone();
+                    let raw_allowed = allowed_containers.unwrap_or_else(|| ws.allowed_containers.clone());
+                    ws.allowed_containers = Workspace::normalize_allowed_containers(&next_container, raw_allowed);
+                    final_allowed = ws.allowed_containers.clone();
+                    if let Some(domains) = auto_route_domains {
+                        ws.auto_route_domains = normalize_auto_route_domains(&domains);
+                    }
+                    if let Some(wp) = wallpaper {
+                        ws.wallpaper = normalize_wallpaper_spec(&wp);
+                    }
+                    if let Some(mode) = extension_mode {
+                        ws.extension_mode = Workspace::normalize_extension_mode(&mode);
+                    }
+                    if let Some(exts) = enabled_extensions {
+                        ws.enabled_extensions = Workspace::normalize_enabled_extensions(exts);
+                    }
+                }
+                if let Some(prev_cont) = old_container {
+                    let migrate_ids: Vec<u64> = self
+                        .tabs
+                        .iter()
+                        .filter(|t| {
+                            if t.private || t.worker_kind.is_some() || t.workspace_id != id {
+                                return false;
+                            }
+                            let cur_c = Self::normalize_container_id(&t.container_id);
+                            !final_allowed.iter().any(|c| c == &cur_c)
+                                || (prev_cont != next_container && cur_c == prev_cont && !final_allowed.iter().any(|c| c == &prev_cont))
+                        })
+                        .map(|t| t.id)
+                        .collect();
+                    for tid in migrate_ids {
+                        self.migrate_tab_container(tid, &next_container, Some(&id), None);
+                    }
+                    if prev_cont != next_container
+                        && self
+                            .warm_newtab
+                            .as_ref()
+                            .is_some_and(|w| w.container_id == prev_cont || w.container_id == next_container)
+                    {
+                        self.warm_newtab = None;
+                    }
+                    if id == self.active_workspace_id {
+                        self.apply_workspace_extension_policy(&id);
+                    }
+                    self.relayout();
                     self.sync_all_ui();
+                    self.sync_history_view();
+                    self.sync_settings_modal(None);
                     self.save_config();
+                    self.save_session();
+                }
+            }
+            AppCmd::ReopenTabInContainer { tab_id, container_id } => {
+                let cid = Self::normalize_container_id(&container_id);
+                if self.migrate_tab_container(tab_id, &cid, None, None).is_some() {
+                    self.relayout();
+                    self.sync_all_ui();
+                    self.save_session();
+                    if let Some(t) = self.tabs.get(self.active_idx) {
+                        let safe = Self::escape_json(&cid);
+                        let _ = t.webview.evaluate_script(&format!(
+                            "if (window.__tpShowToast) window.__tpShowToast(\"📦 Đã chuyển tab sang Container: {}\");",
+                            safe
+                        ));
+                    }
+                }
+            }
+            AppCmd::SetContainerWorkspaces { container_id, workspace_ids } => {
+                let cid = Self::normalize_container_id(&container_id);
+                if cid.starts_with("private_") {
+                    return;
+                }
+                for ws in &mut self.workspaces {
+                    let is_primary = Self::normalize_container_id(&ws.container_id) == cid;
+                    let want = is_primary || workspace_ids.iter().any(|id| id == &ws.id);
+                    if want {
+                        if !ws.allowed_containers.iter().any(|c| c == &cid) {
+                            ws.allowed_containers.push(cid.clone());
+                        }
+                    } else {
+                        ws.allowed_containers.retain(|c| c != &cid);
+                    }
+                    ws.allowed_containers = Workspace::normalize_allowed_containers(
+                        &ws.container_id,
+                        ws.allowed_containers.clone(),
+                    );
+                }
+                self.sync_all_ui();
+                self.sync_settings_modal(None);
+                self.save_config();
+            }
+            AppCmd::OpenUrlInContainers { url, container_ids } => {
+                let mut seen = HashSet::new();
+                let mut targets = Vec::new();
+                for raw in container_ids {
+                    let cid = Self::normalize_container_id(&raw);
+                    if !cid.starts_with("private_") && seen.insert(cid.clone()) {
+                        targets.push(cid);
+                    }
+                }
+                if targets.is_empty() {
+                    return;
+                }
+                let raw_url = if url.trim().is_empty() { "tp://newtab".to_string() } else { url };
+                let mut opened = 0usize;
+                for cid in targets.into_iter().take(8) {
+                    if self
+                        .add_tab_internal(&raw_url, false, false, None, None, false, Some(cid))
+                        .is_some()
+                    {
+                        opened += 1;
+                    }
+                }
+                if opened > 0 {
+                    let act_ws = self.active_workspace_id.clone();
+                    self.apply_workspace_extension_policy(&act_ws);
+                    self.relayout();
+                    self.sync_all_ui();
+                    self.save_session();
+                }
+            }
+            AppCmd::ClearContainerData(raw_cid) => {
+                let cid = Self::normalize_container_id(&raw_cid);
+                let mut cleared_live = false;
+                for tab in &self.tabs {
+                    if !tab.private && Self::normalize_container_id(&tab.container_id) == cid {
+                        let _ = tab.webview.clear_all_browsing_data();
+                        cleared_live = true;
+                    }
+                }
+                if cid != "default" {
+                    if self.warm_newtab.as_ref().is_some_and(|w| w.container_id == cid) {
+                        self.warm_newtab = None;
+                    }
+                    let profile_dir = self
+                        .exe_dir
+                        .join("user_data")
+                        .join(Self::container_profile_name(&cid));
+                    if !cleared_live {
+                        let _ = fs::remove_dir_all(&profile_dir);
+                        let proxy_dir = self.exe_dir.join("user_data").join("proxy_profiles").join(&cid);
+                        let _ = fs::remove_dir_all(&proxy_dir);
+                    } else {
+                        let cookies_dir = profile_dir.join("Default").join("Network");
+                        let _ = fs::remove_file(cookies_dir.join("Cookies"));
+                        let _ = fs::remove_file(cookies_dir.join("Cookies-journal"));
+                    }
+                }
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let safe = Self::escape_json(&cid);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"🧹 Đã dọn sạch Cookie Container: {}\");",
+                        safe
+                    ));
+                }
+            }
+            AppCmd::DeleteContainer(raw_cid) => {
+                let cid = Self::normalize_container_id(&raw_cid);
+                if cid == "default" || cid.starts_with("private_") {
+                    return;
+                }
+                let mut ws_fallback: HashMap<String, String> = HashMap::new();
+                for ws in &mut self.workspaces {
+                    ws.allowed_containers.retain(|c| c != &cid);
+                    if Self::normalize_container_id(&ws.container_id) == cid {
+                        ws.container_id = ws
+                            .allowed_containers
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_string());
+                    }
+                    ws.allowed_containers = Workspace::normalize_allowed_containers(
+                        &ws.container_id,
+                        ws.allowed_containers.clone(),
+                    );
+                    ws_fallback.insert(ws.id.clone(), ws.container_id.clone());
+                }
+                let migrate_ids: Vec<(u64, String)> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| !t.private && t.worker_kind.is_none() && Self::normalize_container_id(&t.container_id) == cid)
+                    .map(|t| {
+                        let next_c = ws_fallback
+                            .get(&t.workspace_id)
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_string());
+                        (t.id, next_c)
+                    })
+                    .collect();
+                for (tid, next_c) in migrate_ids {
+                    self.migrate_tab_container(tid, &next_c, None, None);
+                }
+                if self.warm_newtab.as_ref().is_some_and(|w| w.container_id == cid) {
+                    self.warm_newtab = None;
+                }
+                let profile_dir = self
+                    .exe_dir
+                    .join("user_data")
+                    .join(Self::container_profile_name(&cid));
+                let _ = fs::remove_dir_all(&profile_dir);
+                let proxy_dir = self.exe_dir.join("user_data").join("proxy_profiles").join(&cid);
+                let _ = fs::remove_dir_all(&proxy_dir);
+                self.container_network_profiles.remove(&cid);
+                self.proxy_web_contexts.retain(|k, _| !k.starts_with(&format!("{}::", cid)));
+                let act_ws = self.active_workspace_id.clone();
+                self.apply_workspace_extension_policy(&act_ws);
+                self.relayout();
+                self.sync_all_ui();
+                self.sync_history_view();
+                self.sync_settings_modal(None);
+                self.save_config();
+                self.save_session();
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let safe = Self::escape_json(&cid);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"🗑 Đã xóa Container: {}\");",
+                        safe
+                    ));
                 }
             }
             AppCmd::NextWorkspace => {
@@ -12646,7 +20051,10 @@ impl TpBrowserApp {
             }
             AppCmd::MediaControl { tab_id, action } => {
                 if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
-                    let safe_action: String = action.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    let safe_action: String = action
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '.'))
+                        .collect();
                     let _ = tab.webview.evaluate_script(&format!(
                         "if (window.__tpMediaControl) window.__tpMediaControl('{}');",
                         safe_action
@@ -12665,6 +20073,15 @@ impl TpBrowserApp {
                     self.relayout();
                 }
             }
+            AppCmd::TranslateActivePage => {
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    if tab.worker_kind.is_none() && tab.is_loaded && !tab.url.starts_with("tp://") {
+                        let _ = tab.webview.evaluate_script(
+                            "if (window.__tpTogglePageTranslate) window.__tpTogglePageTranslate();",
+                        );
+                    }
+                }
+            }
             AppCmd::TranslateReq { tab_id, req_id, target_lang, texts } => {
                 let payload_json = format!(
                     "{{\"tab_id\":{},\"req_id\":{},\"target_lang\":\"{}\",\"texts\":[{}]}}",
@@ -12679,16 +20096,212 @@ impl TpBrowserApp {
                 ));
             }
             AppCmd::TranslateRes { tab_id, req_id, translations } => {
-                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
-                    let res_json = format!(
-                        "[{}]",
-                        translations.iter().map(|t| format!("\"{}\"", Self::escape_json(t))).collect::<Vec<_>>().join(",")
-                    );
-                    let _ = tab.webview.evaluate_script(&format!(
-                        "if (window.__tpOnTranslated) window.__tpOnTranslated({}, {});",
+                let res_json = format!(
+                    "[{}]",
+                    translations.iter().map(|t| format!("\"{}\"", Self::escape_json(t))).collect::<Vec<_>>().join(",")
+                );
+                let js = format!(
+                    "if (window.__tpOnTranslated) window.__tpOnTranslated({}, {});",
+                    req_id,
+                    res_json
+                );
+                if tab_id == 0 {
+                    let _ = self.ai_shell.evaluate_script(&js);
+                } else if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let _ = tab.webview.evaluate_script(&js);
+                }
+            }
+            AppCmd::AiPasteClipboardImage => {
+                let data_url = Self::read_clipboard_image_data_url();
+                let arg = match data_url {
+                    Some(url) => format!("\"{}\"", Self::escape_json(&url)),
+                    None => "null".to_string(),
+                };
+                let js = format!(
+                    "if (window.__tpOnClipboardImage) window.__tpOnClipboardImage({});",
+                    arg
+                );
+                let _ = self.ai_shell.evaluate_script(&js);
+            }
+            AppCmd::AiOcrImage { req_id, image_data_url } => {
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let (ok, payload) = match Self::run_windows_ocr_on_image_data_url(&image_data_url) {
+                        Ok(json_str) => (true, json_str),
+                        Err(err) => (false, err),
+                    };
+                    let _ = proxy.send_event(AppCmd::AiOcrResult { req_id, ok, payload });
+                });
+            }
+            AppCmd::AiOcrResult { req_id, ok, payload } => {
+                let js = format!(
+                    "if (window.__tpOnOcrResult) window.__tpOnOcrResult({}, {}, \"{}\");",
+                    req_id,
+                    if ok { "true" } else { "false" },
+                    Self::escape_json(&payload)
+                );
+                let _ = self.ai_shell.evaluate_script(&js);
+            }
+            AppCmd::TranslateWebImage { image_url, data_url } => {
+                if data_url.starts_with("data:image/") && data_url.contains(";base64,") {
+                    self.execute(AppCmd::AiReceiveExternalImage(data_url));
+                } else if !image_url.is_empty() {
+                    let proxy = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        if let Some(durl) = Self::fetch_web_image_as_data_url(&image_url) {
+                            let _ = proxy.send_event(AppCmd::AiReceiveExternalImage(durl));
+                        }
+                    });
+                }
+            }
+            AppCmd::AiReceiveExternalImage(data_url) => {
+                if self.ai_mode == AiDisplayMode::BubbleMinimized {
+                    self.execute(AppCmd::SetAiMode(AiDisplayMode::FbPopup));
+                }
+                let js = format!(
+                    "if (window.__tpReceiveExternalTranslateImage) window.__tpReceiveExternalTranslateImage(\"{}\");",
+                    Self::escape_json(&data_url)
+                );
+                let _ = self.ai_shell.evaluate_script(&js);
+            }
+            AppCmd::TtsSpeak { tab_id, req_id, lang, voice, rate, chunks } => {
+                let effective_voice = if voice.trim().is_empty() || voice.eq_ignore_ascii_case("auto") {
+                    self.tts_voice.clone()
+                } else {
+                    let norm = Self::normalize_tts_voice_key(&voice).to_string();
+                    self.tts_voice = norm.clone();
+                    norm
+                };
+                if effective_voice == "windows" {
+                    TTS_SESSION_SEQ.fetch_add(1, Ordering::SeqCst);
+                    self.execute(AppCmd::TtsStateForward {
+                        tab_id,
                         req_id,
-                        res_json
-                    ));
+                        state: "fallback".to_string(),
+                        chunk_idx: 0,
+                        total: chunks.len(),
+                        voice: effective_voice,
+                    });
+                    return;
+                }
+                let session_id = TTS_SESSION_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+                let total = if effective_voice == "local_namminh" { 0 } else { chunks.len() };
+                let host_wv = self.tts_host_shell();
+                let start_js = format!(
+                    "if (window.__tpTtsHost) window.__tpTtsHost.start({}, {}, {}, {}, {}, \"{}\");",
+                    session_id,
+                    tab_id,
+                    req_id,
+                    rate,
+                    total,
+                    Self::escape_json(&effective_voice)
+                );
+                let _ = host_wv.evaluate_script(&start_js);
+                let proxy = self.proxy.clone();
+                let exe_dir = self.exe_dir.clone();
+                std::thread::spawn(move || {
+                    if effective_voice == "local_namminh" {
+                        let full_text = chunks.join(" ");
+                        if Self::stream_local_tts_chunks(&exe_dir, session_id, tab_id, req_id, &full_text, &proxy) {
+                            return;
+                        }
+                        if TTS_SESSION_SEQ.load(Ordering::SeqCst) != session_id {
+                            return;
+                        }
+                    }
+                    let fallback_voice = if effective_voice == "local_namminh" {
+                        "namminh"
+                    } else {
+                        effective_voice.as_str()
+                    };
+                    let fallback_total = chunks.len();
+                    for (idx, chunk) in chunks.into_iter().enumerate() {
+                        if TTS_SESSION_SEQ.load(Ordering::SeqCst) != session_id {
+                            break;
+                        }
+                        let data_url = Self::fetch_tts_mp3_data_url(fallback_voice, &lang, &chunk);
+                        if TTS_SESSION_SEQ.load(Ordering::SeqCst) != session_id {
+                            break;
+                        }
+                        let is_err = data_url.is_none();
+                        let _ = proxy.send_event(AppCmd::TtsChunkFetched {
+                            session_id,
+                            tab_id,
+                            req_id,
+                            chunk_idx: idx,
+                            total: fallback_total,
+                            data_url,
+                        });
+                        if is_err {
+                            break;
+                        }
+                    }
+                });
+            }
+            AppCmd::TtsControl { action, rate } => {
+                if action == "stop" {
+                    TTS_SESSION_SEQ.fetch_add(1, Ordering::SeqCst);
+                    Self::stop_local_tts_stream();
+                }
+                let js = format!(
+                    "if (window.__tpTtsHost) window.__tpTtsHost.control(\"{}\", {});",
+                    Self::escape_json(&action),
+                    rate
+                );
+                let _ = self.tab_shell.evaluate_script(&js);
+                let _ = self.titlebar_shell.evaluate_script(&js);
+            }
+            AppCmd::TtsChunkFetched { session_id, tab_id, req_id, chunk_idx, total, data_url } => {
+                if TTS_SESSION_SEQ.load(Ordering::SeqCst) != session_id {
+                    return;
+                }
+                match data_url {
+                    Some(url_str) => {
+                        let js = format!(
+                            "if (window.__tpTtsHost) window.__tpTtsHost.enqueue({}, {}, {}, \"{}\");",
+                            session_id,
+                            chunk_idx,
+                            total,
+                            Self::escape_json(&url_str)
+                        );
+                        let _ = self.tts_host_shell().evaluate_script(&js);
+                    }
+                    None => {
+                        self.execute(AppCmd::TtsStateForward {
+                            tab_id,
+                            req_id,
+                            state: "fallback".to_string(),
+                            chunk_idx,
+                            total,
+                            voice: self.tts_voice.clone(),
+                        });
+                    }
+                }
+            }
+            AppCmd::TtsStreamDone { session_id, total } => {
+                if TTS_SESSION_SEQ.load(Ordering::SeqCst) != session_id {
+                    return;
+                }
+                let js = format!(
+                    "if (window.__tpTtsHost && window.__tpTtsHost.finish) window.__tpTtsHost.finish({}, {});",
+                    session_id, total
+                );
+                let _ = self.tts_host_shell().evaluate_script(&js);
+            }
+            AppCmd::TtsStateForward { tab_id, req_id, state, chunk_idx, total, voice } => {
+                let eff_voice = if voice.is_empty() { self.tts_voice.as_str() } else { voice.as_str() };
+                let js = format!(
+                    "if (window.__tpOnTtsState) window.__tpOnTtsState({{\"req_id\":{},\"state\":\"{}\",\"chunk_idx\":{},\"total\":{},\"voice\":\"{}\"}});",
+                    req_id,
+                    Self::escape_json(&state),
+                    chunk_idx,
+                    total,
+                    Self::escape_json(eff_voice)
+                );
+                if tab_id == 0 {
+                    let _ = self.ai_shell.evaluate_script(&js);
+                } else if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let _ = tab.webview.evaluate_script(&js);
                 }
             }
             AppCmd::SaveDomainBoost {
@@ -12762,7 +20375,15 @@ impl TpBrowserApp {
                 let downloads = Self::downloads_dir();
                 let tracked = self.downloads.iter().any(|d| d.path == path);
                 if tracked {
-                    if let Some(safe_path) = Self::is_safe_download_path(&path, &downloads) {
+                    let resolved = Self::is_safe_download_path(&path, &downloads).or_else(|| {
+                        let p = PathBuf::from(&path);
+                        if !path.contains("..") && p.is_absolute() && p.is_file() {
+                            Some(p)
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(safe_path) = resolved {
                         #[cfg(target_os = "windows")]
                         {
                             let _ = std::process::Command::new("explorer.exe")
@@ -12775,9 +20396,21 @@ impl TpBrowserApp {
             AppCmd::OpenDownloadFolder(path) => {
                 let downloads = Self::downloads_dir();
                 let _ = fs::create_dir_all(&downloads);
+                let tracked = self.downloads.iter().any(|d| d.path == path);
+                let resolved = Self::is_safe_download_path(&path, &downloads).or_else(|| {
+                    if !tracked || path.contains("..") {
+                        return None;
+                    }
+                    let p = PathBuf::from(&path);
+                    if p.is_absolute() && p.exists() {
+                        Some(p)
+                    } else {
+                        None
+                    }
+                });
                 #[cfg(target_os = "windows")]
                 {
-                    if let Some(safe_path) = Self::is_safe_download_path(&path, &downloads) {
+                    if let Some(safe_path) = resolved {
                         let _ = std::process::Command::new("explorer.exe")
                             .arg(format!("/select,{}", safe_path.display()))
                             .spawn();
@@ -13748,6 +21381,2369 @@ impl TpBrowserApp {
                     Self::copy_text_to_clipboard(&host);
                 }
             }
+            AppCmd::SaveMediaAs {
+                kind,
+                url,
+                page_url,
+                data_url,
+                suggested_name,
+                format,
+                orig_ext,
+            } => {
+                let media_kind = media::MediaKind::from_str(&kind);
+                let target_ext = media::normalize_target_ext(media_kind, &format, &orig_ext);
+                let stem_raw = if !suggested_name.trim().is_empty() {
+                    suggested_name.clone()
+                } else if !url.trim().is_empty() && !url.trim().to_ascii_lowercase().starts_with("blob:") {
+                    url.clone()
+                } else {
+                    page_url.clone()
+                };
+                let initial_dir = if !self.media_last_save_dir.trim().is_empty()
+                    && Path::new(&self.media_last_save_dir).is_dir()
+                {
+                    Some(PathBuf::from(&self.media_last_save_dir))
+                } else {
+                    None
+                };
+                let tools = media::discover_media_tools(
+                    &self.exe_dir,
+                    &self.media_ffmpeg_path,
+                    &self.media_ytdlp_path,
+                );
+                let jpg_quality = self.media_jpg_quality;
+                let tab_id = self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0);
+                let proxy = self.proxy.clone();
+                let track_uri = if !url.trim().is_empty() {
+                    url.clone()
+                } else {
+                    page_url.clone()
+                };
+
+                std::thread::spawn(move || {
+                    let Some(dest_path) = media::pick_media_save_dialog(
+                        &stem_raw,
+                        &target_ext,
+                        media_kind,
+                        initial_dir.as_deref(),
+                    ) else {
+                        return;
+                    };
+                    let dest_str = dest_path.to_string_lossy().to_string();
+                    let file_label = dest_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("media")
+                        .to_string();
+                    let _ = proxy.send_event(AppCmd::MediaSaveProgress {
+                        uri: track_uri.clone(),
+                        dest_path: dest_str.clone(),
+                        message: format!("⏳ Đang xử lý & lưu {}...", file_label),
+                    });
+
+                    let res = match media_kind {
+                        media::MediaKind::Image => media::convert_and_save_image(
+                            &url,
+                            &page_url,
+                            data_url.as_deref(),
+                            &dest_path,
+                            &format,
+                            jpg_quality,
+                            &tools,
+                        ),
+                        media::MediaKind::Video => media::convert_and_save_video(
+                            &url,
+                            &page_url,
+                            &dest_path,
+                            &format,
+                            &tools,
+                        ),
+                    };
+
+                    match res {
+                        Ok(()) => {
+                            let _ = proxy.send_event(AppCmd::MediaSaveFinished {
+                                uri: track_uri,
+                                ok: true,
+                                dest_path: dest_str,
+                                message: format!("✅ Đã lưu {}", file_label),
+                                needs_tool: None,
+                                tab_id,
+                            });
+                        }
+                        Err(err) => {
+                            let needs_tool = if err.starts_with("NEEDS_YTDLP:") {
+                                Some("ytdlp".to_string())
+                            } else if err.starts_with("NEEDS_FFMPEG:") {
+                                Some("ffmpeg".to_string())
+                            } else {
+                                None
+                            };
+                            let clean_err = err
+                                .trim_start_matches("NEEDS_YTDLP:")
+                                .trim_start_matches("NEEDS_FFMPEG:")
+                                .to_string();
+                            let _ = proxy.send_event(AppCmd::MediaSaveFinished {
+                                uri: track_uri,
+                                ok: false,
+                                dest_path: dest_str,
+                                message: clean_err,
+                                needs_tool,
+                                tab_id,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::MediaSaveProgress {
+                uri,
+                dest_path,
+                message,
+            } => {
+                if let Some(parent) = Path::new(&dest_path).parent() {
+                    if parent.is_dir() {
+                        self.media_last_save_dir = parent.to_string_lossy().to_string();
+                        self.save_config();
+                    }
+                }
+                let now_ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                let is_priv = self.tabs.get(self.active_idx).map(|t| t.private).unwrap_or(false);
+                let page_url = self.tabs.get(self.active_idx).map(|t| t.url.clone()).unwrap_or_default();
+                let category = media::classify_download_category(&dest_path, &uri);
+                self.downloads.push(DownloadEntry {
+                    uri,
+                    path: dest_path,
+                    status: "downloading".to_string(),
+                    timestamp: now_ts,
+                    size_bytes: 0,
+                    category,
+                    error_msg: String::new(),
+                    page_url,
+                    private_tab: is_priv,
+                });
+                if self.downloads.len() > 100 {
+                    self.downloads.remove(0);
+                }
+                self.ai_status_text = message.clone();
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let js = format!(
+                        "if (window.__tpShowToast) window.__tpShowToast({});",
+                        JsonVal::Str(message).to_json()
+                    );
+                    let _ = tab.webview.evaluate_script(&js);
+                }
+                self.sync_all_ui();
+            }
+            AppCmd::MediaSaveFinished {
+                uri,
+                ok,
+                dest_path,
+                message,
+                needs_tool,
+                tab_id,
+            } => {
+                if let Some(item) = self
+                    .downloads
+                    .iter_mut()
+                    .rev()
+                    .find(|item| item.path == dest_path && item.uri == uri)
+                {
+                    item.status = if ok {
+                        "complete".to_string()
+                    } else {
+                        "failed".to_string()
+                    };
+                    if ok {
+                        item.size_bytes = fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+                        item.error_msg.clear();
+                    } else {
+                        item.error_msg = message.clone();
+                    }
+                }
+                self.save_downloads();
+                self.ai_status_text = message.clone();
+                let target_tab = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .or_else(|| self.tabs.get(self.active_idx));
+                if let Some(tab) = target_tab {
+                    let js = format!(
+                        "if (window.__tpShowToast) window.__tpShowToast({});",
+                        JsonVal::Str(message.clone()).to_json()
+                    );
+                    let _ = tab.webview.evaluate_script(&js);
+                }
+                if !ok && needs_tool.is_some() {
+                    self.media_tool_status_text = message;
+                    self.execute(AppCmd::OpenSettingsModal("privacy".to_string()));
+                }
+                self.sync_all_ui();
+            }
+            AppCmd::PickMediaToolPath { tool } => {
+                let proxy = self.proxy.clone();
+                let tool_clean = if tool.eq_ignore_ascii_case("ytdlp") {
+                    "ytdlp".to_string()
+                } else {
+                    "ffmpeg".to_string()
+                };
+                let label = if tool_clean == "ytdlp" { "yt-dlp" } else { "FFmpeg" };
+                std::thread::spawn(move || {
+                    if let Some(path) = media::pick_media_tool_dialog(label) {
+                        let p_str = path.to_string_lossy().to_string();
+                        let _ = proxy.send_event(AppCmd::MediaToolInstallFinished {
+                            tool: tool_clean,
+                            ok: true,
+                            path: Some(p_str),
+                            message: format!("Đã chọn đường dẫn {}", label),
+                        });
+                    }
+                });
+            }
+            AppCmd::InstallPortableMediaTool { tool } => {
+                if self.media_tool_busy {
+                    return;
+                }
+                let tool_clean = if tool.eq_ignore_ascii_case("ffmpeg") {
+                    "ffmpeg".to_string()
+                } else {
+                    "ytdlp".to_string()
+                };
+                self.media_tool_busy = true;
+                self.media_tool_status_text = format!(
+                    "Đang tải {} portable về thư mục tools\\...",
+                    if tool_clean == "ffmpeg" { "FFmpeg" } else { "yt-dlp" }
+                );
+                self.sync_settings_modal(None);
+                let exe_dir = self.exe_dir.clone();
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    match media::install_portable_tool(&tool_clean, &exe_dir) {
+                        Ok(path) => {
+                            let p_str = path.to_string_lossy().to_string();
+                            let _ = proxy.send_event(AppCmd::MediaToolInstallFinished {
+                                tool: tool_clean.clone(),
+                                ok: true,
+                                path: Some(p_str),
+                                message: format!("✅ Đã cài đặt {} portable sẵn sàng!", tool_clean),
+                            });
+                        }
+                        Err(err) => {
+                            let _ = proxy.send_event(AppCmd::MediaToolInstallFinished {
+                                tool: tool_clean,
+                                ok: false,
+                                path: None,
+                                message: err,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::MediaToolInstallFinished {
+                tool,
+                ok,
+                path,
+                message,
+            } => {
+                self.media_tool_busy = false;
+                self.media_tool_status_text = message;
+                if ok {
+                    if let Some(p) = path {
+                        if tool == "ytdlp" {
+                            self.media_ytdlp_path = p;
+                        } else {
+                            self.media_ffmpeg_path = p;
+                        }
+                        self.save_config();
+                    }
+                }
+                self.sync_settings_modal(None);
+            }
+            AppCmd::DismissDownload { uri, path } => {
+                if let Some(pos) = self
+                    .downloads
+                    .iter()
+                    .rposition(|d| d.path == path && d.uri == uri)
+                {
+                    self.downloads.remove(pos);
+                    self.save_downloads();
+                    self.sync_all_ui();
+                }
+            }
+            AppCmd::ClearDownloads => {
+                self.downloads.retain(|d| d.status == "downloading");
+                self.save_downloads();
+                self.sync_all_ui();
+            }
+            AppCmd::OpenDownloadsDrawer => {
+                self.execute(AppCmd::OpenLibraryTab("downloads".to_string()));
+            }
+            AppCmd::OpenLibraryTab(tab) => {
+                let target_tab = match tab.as_str() {
+                    "history" => "history",
+                    "bookmarks" => "bookmarks",
+                    _ => "downloads",
+                };
+                let was_open = self.downloads_drawer_open;
+                if self.command_bar_open {
+                    self.command_bar_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseCommandBar) window.__tpCloseCommandBar(true);",
+                    );
+                }
+                if self.floating_urlbar_open {
+                    self.floating_urlbar_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseFloatingUrlBar) window.__tpCloseFloatingUrlBar(true);",
+                    );
+                }
+                if self.mru_hud_open {
+                    self.mru_hud_open = false;
+                    self.mru_cycle_ids = None;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseMruSwitcher) window.__tpCloseMruSwitcher();",
+                    );
+                }
+                self.downloads_drawer_open = true;
+                self.downloads_drawer_tab = target_tab.to_string();
+                let _ = self.tab_shell.evaluate_script(&format!(
+                    "document.documentElement.style.setProperty('--sb-w', '{}px'); if (window.__tpOpenZenLibrary) window.__tpOpenZenLibrary(\"{}\"); else if (window.__tpOpenDownloadsDrawer) window.__tpOpenDownloadsDrawer();",
+                    self.sidebar_width.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH),
+                    target_tab
+                ));
+                if !was_open {
+                    self.relayout();
+                }
+                self.sync_all_ui();
+                let _ = self.tab_shell.focus();
+            }
+            AppCmd::CloseDownloadsDrawer => {
+                if self.downloads_drawer_open {
+                    self.downloads_drawer_open = false;
+                    let _ = self.tab_shell.evaluate_script(
+                        "if (window.__tpCloseDownloadsDrawer) window.__tpCloseDownloadsDrawer(true);",
+                    );
+                    self.relayout();
+                }
+            }
+            AppCmd::ToggleDownloadsDrawer => {
+                self.execute(AppCmd::ToggleLibraryTab("downloads".to_string()));
+            }
+            AppCmd::ToggleLibraryTab(tab) => {
+                let target_tab = match tab.as_str() {
+                    "history" => "history",
+                    "bookmarks" => "bookmarks",
+                    _ => "downloads",
+                };
+                if self.downloads_drawer_open && self.downloads_drawer_tab == target_tab {
+                    self.execute(AppCmd::CloseDownloadsDrawer);
+                } else {
+                    self.execute(AppCmd::OpenLibraryTab(target_tab.to_string()));
+                }
+            }
+            AppCmd::RetryDownload { uri, path, page_url } => {
+                let effective_path = if !path.trim().is_empty() && !path.contains("..") {
+                    PathBuf::from(&path)
+                } else {
+                    let name = media::sanitize_media_filename(&uri, "tp_download");
+                    let ext = media::extract_clean_ext(&uri);
+                    let file_name = if ext.is_empty() { name } else { format!("{}.{}", name, ext) };
+                    Self::downloads_dir().join(file_name)
+                };
+                let dest_str = effective_path.to_string_lossy().to_string();
+                if let Some(item) = self
+                    .downloads
+                    .iter_mut()
+                    .rev()
+                    .find(|d| d.uri == uri && (d.path == path || path.is_empty()))
+                {
+                    item.path = dest_str.clone();
+                    item.status = "downloading".to_string();
+                    item.error_msg.clear();
+                }
+                self.sync_all_ui();
+                let tools = media::discover_media_tools(
+                    &self.exe_dir,
+                    &self.media_ffmpeg_path,
+                    &self.media_ytdlp_path,
+                );
+                let jpg_quality = self.media_jpg_quality;
+                let tab_id = self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0);
+                let proxy = self.proxy.clone();
+                let label = effective_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+                    .to_string();
+                std::thread::spawn(move || {
+                    let res = media::retry_download_to_path(
+                        &uri,
+                        &page_url,
+                        &effective_path,
+                        jpg_quality,
+                        &tools,
+                    );
+                    match res {
+                        Ok(()) => {
+                            let _ = proxy.send_event(AppCmd::MediaSaveFinished {
+                                uri,
+                                ok: true,
+                                dest_path: dest_str,
+                                message: format!("✅ Đã tải lại {}", label),
+                                needs_tool: None,
+                                tab_id,
+                            });
+                        }
+                        Err(err) => {
+                            let needs_tool = if err.starts_with("NEEDS_YTDLP:") {
+                                Some("ytdlp".to_string())
+                            } else if err.starts_with("NEEDS_FFMPEG:") {
+                                Some("ffmpeg".to_string())
+                            } else {
+                                None
+                            };
+                            let clean_err = err
+                                .trim_start_matches("NEEDS_YTDLP:")
+                                .trim_start_matches("NEEDS_FFMPEG:")
+                                .to_string();
+                            let _ = proxy.send_event(AppCmd::MediaSaveFinished {
+                                uri,
+                                ok: false,
+                                dest_path: dest_str,
+                                message: clean_err,
+                                needs_tool,
+                                tab_id,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::DeleteDownloadedFile { uri, path } => {
+                let tracked = self.downloads.iter().any(|d| d.path == path && d.uri == uri);
+                if tracked && !path.contains("..") {
+                    let p = PathBuf::from(&path);
+                    if p.is_absolute() && p.is_file() {
+                        let _ = fs::remove_file(&p);
+                    }
+                }
+                if let Some(pos) = self
+                    .downloads
+                    .iter()
+                    .rposition(|d| d.path == path && d.uri == uri)
+                {
+                    self.downloads.remove(pos);
+                    self.save_downloads();
+                    self.sync_all_ui();
+                }
+            }
+            AppCmd::CopyDownloadSource { text } => {
+                if !text.trim().is_empty() {
+                    Self::copy_text_to_clipboard(&text);
+                    if let Some(tab) = self.tabs.get(self.active_idx) {
+                        let _ = tab.webview.evaluate_script(
+                            "if (window.__tpShowToast) window.__tpShowToast('Đã sao chép thông tin tải xuống');",
+                        );
+                    }
+                }
+            }
+            AppCmd::ToggleLittleZen
+            | AppCmd::CloseLittleZen
+            | AppCmd::LittleZenDrag
+            | AppCmd::LittleZenNavigate(_)
+            | AppCmd::LittleZenHome
+            | AppCmd::LittleZenNavAction(_)
+            | AppCmd::LittleZenTogglePin
+            | AppCmd::LittleZenMeta { .. }
+            | AppCmd::LittleZenAiResult { .. } => {}
+            AppCmd::LittleZenOpenInMain { url, ai_prompt } => {
+                self.wake_and_show_window();
+                if let Some(prompt) = ai_prompt.filter(|s| !s.trim().is_empty()) {
+                    if self.ai_mode == AiDisplayMode::BubbleMinimized {
+                        self.ai_mode = AiDisplayMode::FbPopup;
+                    }
+                    self.chat_channel = ChatChannel::Ai;
+                    self.relayout();
+                    self.sync_all_ui();
+                    self.execute(AppCmd::RunAiPrompt(prompt));
+                } else if let Some(u) = url.filter(|s| !s.trim().is_empty()) {
+                    self.execute(AppCmd::NewTab {
+                        url: u,
+                        isolated: false,
+                        container_id: None,
+                    });
+                }
+            }
+            AppCmd::LittleZenAskAi(prompt) => {
+                let provider = self.ai_provider.clone();
+                let base_url = self.ai_base_url.clone();
+                let api_key = self.ai_api_key.clone();
+                let model = self.ai_model.clone();
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let res = call_little_zen_ai(&provider, &base_url, &api_key, &model, &prompt);
+                    match res {
+                        Ok(reply) => proxy.send_event(AppCmd::LittleZenAiResult { ok: true, reply }),
+                        Err(err) => proxy.send_event(AppCmd::LittleZenAiResult { ok: false, reply: err }),
+                    }
+                });
+            }
+            AppCmd::PickWallpaper { scope, target_id } => {
+                let proxy = self.proxy.clone();
+                let exe_dir = self.exe_dir.clone();
+                let sc = if scope.eq_ignore_ascii_case("light") {
+                    "light".to_string()
+                } else if scope.eq_ignore_ascii_case("space") {
+                    "space".to_string()
+                } else if scope.eq_ignore_ascii_case("sidebar") {
+                    "sidebar".to_string()
+                } else if scope.eq_ignore_ascii_case("logo") {
+                    "logo".to_string()
+                } else {
+                    "dark".to_string()
+                };
+                std::thread::spawn(move || {
+                    if let Some(src_path) = media::pick_image_file_dialog() {
+                        match media::copy_wallpaper_to_store(&src_path, &exe_dir, &sc, &target_id) {
+                            Ok(filename) => {
+                                proxy.send_event(AppCmd::WallpaperPicked {
+                                    scope: sc,
+                                    target_id,
+                                    ok: true,
+                                    filename,
+                                    message: "Đã cập nhật hình ảnh mới.".to_string(),
+                                });
+                            }
+                            Err(err) => {
+                                proxy.send_event(AppCmd::WallpaperPicked {
+                                    scope: sc,
+                                    target_id,
+                                    ok: false,
+                                    filename: String::new(),
+                                    message: err,
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+            AppCmd::WallpaperPicked { scope, target_id, ok, filename, message } => {
+                if ok {
+                    let clean = normalize_wallpaper_spec(&filename);
+                    if !clean.is_empty() {
+                        self.wallpaper_cache.borrow_mut().remove(&clean);
+                        match scope.as_str() {
+                            "light" => self.wallpaper_light = clean,
+                            "sidebar" => self.sidebar_wallpaper = clean,
+                            "logo" => self.custom_logo = normalize_custom_logo_spec(&clean),
+                            "space" => {
+                                if let Some(ws) = self.workspaces.iter_mut().find(|w| w.id == target_id) {
+                                    ws.wallpaper = clean;
+                                }
+                            }
+                            _ => self.wallpaper_dark = clean,
+                        }
+                        self.save_config();
+                        self.sync_all_ui();
+                        self.sync_history_view();
+                        self.sync_settings_modal(None);
+                    }
+                } else if !message.trim().is_empty() {
+                    if let Some(tab) = self.tabs.get(self.active_idx) {
+                        let safe_msg = Self::escape_json(&message);
+                        let _ = tab.webview.evaluate_script(&format!(
+                            "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                            safe_msg
+                        ));
+                    }
+                }
+            }
+            AppCmd::ExportProfileBackup => {
+                let backup_json = self.build_clean_profile_backup_json();
+                let default_dir = Self::downloads_dir();
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(dest) = media::pick_json_backup_save_dialog(&default_dir, "tpbrowser-profile-backup.json") {
+                        match fs::write(&dest, backup_json.as_bytes()) {
+                            Ok(()) => proxy.send_event(AppCmd::ProfileBackupStatus {
+                                ok: true,
+                                message: format!("Đã xuất sao lưu sạch API Key tới: {}", dest.to_string_lossy()),
+                            }),
+                            Err(err) => proxy.send_event(AppCmd::ProfileBackupStatus {
+                                ok: false,
+                                message: format!("Lỗi ghi tệp sao lưu: {}", err),
+                            }),
+                        }
+                    }
+                });
+            }
+            AppCmd::ImportProfileBackup => {
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(src) = media::pick_json_backup_open_dialog() {
+                        match fs::metadata(&src) {
+                            Ok(m) if m.len() > 10 * 1024 * 1024 => {
+                                proxy.send_event(AppCmd::ProfileBackupStatus {
+                                    ok: false,
+                                    message: "Tệp sao lưu vượt quá giới hạn 10MB.".to_string(),
+                                });
+                            }
+                            Ok(_) => match fs::read_to_string(&src) {
+                                Ok(raw_json) => {
+                                    let filename = src
+                                        .file_name()
+                                        .and_then(|n| n.to_str())
+                                        .unwrap_or("backup.json")
+                                        .to_string();
+                                    proxy.send_event(AppCmd::ImportProfileBackupData { raw_json, filename });
+                                }
+                                Err(err) => proxy.send_event(AppCmd::ProfileBackupStatus {
+                                    ok: false,
+                                    message: format!("Không đọc được tệp UTF-8: {}", err),
+                                }),
+                            },
+                            Err(err) => proxy.send_event(AppCmd::ProfileBackupStatus {
+                                ok: false,
+                                message: format!("Không truy cập được tệp: {}", err),
+                            }),
+                        }
+                    }
+                });
+            }
+            AppCmd::ImportProfileBackupData { raw_json, filename } => {
+                match self.apply_clean_profile_backup_json(&raw_json) {
+                    Ok(summary) => {
+                        self.sync_window_titlebar_theme();
+                        self.sync_window_icon();
+                        self.warm_newtab = None;
+                        self.schedule_prewarm_newtab(220);
+                        self.save_config();
+                        self.relayout();
+                        self.sync_all_ui();
+                        self.sync_history_view();
+                        self.sync_settings_modal(None);
+                        self.broadcast_config_changed();
+                        let msg = format!("Nhập từ '{}': {}", filename, summary);
+                        self.execute(AppCmd::ProfileBackupStatus { ok: true, message: msg });
+                    }
+                    Err(err) => {
+                        self.execute(AppCmd::ProfileBackupStatus { ok: false, message: err });
+                    }
+                }
+            }
+            AppCmd::ProfileBackupStatus { ok, message } => {
+                let payload = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(ok)),
+                    ("message", JsonVal::Str(message.clone())),
+                ])
+                .to_json();
+                let _ = self.settings_shell.evaluate_script(&format!(
+                    "if (window.__tpOnBackupStatus) window.__tpOnBackupStatus({});",
+                    payload
+                ));
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let safe_msg = Self::escape_json(&message);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                        safe_msg
+                    ));
+                }
+            }
+            AppCmd::SetMultiSplit { mode, tab_ids } => {
+                let valid_ids: Vec<u64> = tab_ids
+                    .into_iter()
+                    .filter(|id| {
+                        self.tabs.iter().any(|t| {
+                            t.id == *id
+                                && t.worker_kind.is_none()
+                                && (t.essential || t.workspace_id == self.active_workspace_id)
+                        })
+                    })
+                    .take(4)
+                    .collect();
+                if mode == ContentViewMode::SingleTab || valid_ids.len() < 2 {
+                    self.view_mode = mode;
+                    if mode == ContentViewMode::SingleTab {
+                        self.split_paired_tab_id = None;
+                        self.split_extra_tab_ids.clear();
+                    }
+                } else {
+                    if let Some(first_idx) = self.tabs.iter().position(|t| t.id == valid_ids[0]) {
+                        self.active_idx = first_idx;
+                    }
+                    self.split_paired_tab_id = valid_ids.get(1).copied();
+                    self.split_extra_tab_ids = valid_ids.iter().skip(2).take(2).copied().collect();
+                    self.view_mode = if valid_ids.len() >= 3
+                        && matches!(mode, ContentViewMode::ColumnsBsp | ContentViewMode::RowsBsp)
+                    {
+                        ContentViewMode::Grid2x2
+                    } else {
+                        mode
+                    };
+                }
+                if self.view_mode != ContentViewMode::SingleTab {
+                    self.ensure_split_resizer_shell();
+                }
+                self.relayout();
+                self.sync_all_ui();
+                self.save_session();
+                self.save_config();
+                self.broadcast_config_changed();
+            }
+            AppCmd::AddTabToSplit(tab_id) => {
+                let eligible = self.tabs.iter().any(|t| {
+                    t.id == tab_id
+                        && t.worker_kind.is_none()
+                        && (t.essential || t.workspace_id == self.active_workspace_id)
+                });
+                let active_id = self.tabs.get(self.active_idx).map(|t| t.id);
+                if eligible && active_id != Some(tab_id) {
+                    if self.view_mode == ContentViewMode::SingleTab {
+                        self.view_mode = ContentViewMode::ColumnsBsp;
+                        self.split_paired_tab_id = Some(tab_id);
+                        self.split_extra_tab_ids.clear();
+                    } else if self.split_paired_tab_id.is_none() {
+                        self.split_paired_tab_id = Some(tab_id);
+                    } else if self.split_paired_tab_id != Some(tab_id)
+                        && !self.split_extra_tab_ids.contains(&tab_id)
+                        && self.split_extra_tab_ids.len() < 2
+                    {
+                        self.split_extra_tab_ids.push(tab_id);
+                        if !matches!(self.view_mode, ContentViewMode::SpiralBsp | ContentViewMode::Grid2x2) {
+                            self.view_mode = ContentViewMode::Grid2x2;
+                        }
+                    }
+                    self.relayout();
+                    self.sync_all_ui();
+                    self.save_session();
+                    self.save_config();
+                    self.broadcast_config_changed();
+                }
+            }
+            AppCmd::RotateSplitPanes => {
+                if self.view_mode != ContentViewMode::SingleTab {
+                    let mut ids: Vec<u64> = Vec::with_capacity(4);
+                    if let Some(act_id) = self.tabs.get(self.active_idx).map(|t| t.id) {
+                        ids.push(act_id);
+                    }
+                    if let Some(pid) = self.split_paired_tab_id {
+                        if !ids.contains(&pid) {
+                            ids.push(pid);
+                        }
+                    }
+                    for eid in &self.split_extra_tab_ids {
+                        if ids.len() < 4 && !ids.contains(eid) {
+                            ids.push(*eid);
+                        }
+                    }
+                    if ids.len() >= 2 {
+                        ids.rotate_left(1);
+                        if let Some(new_act_idx) = self.tabs.iter().position(|t| t.id == ids[0]) {
+                            self.active_idx = new_act_idx;
+                        }
+                        self.split_paired_tab_id = ids.get(1).copied();
+                        self.split_extra_tab_ids = ids.iter().skip(2).copied().collect();
+                        self.relayout();
+                        self.sync_all_ui();
+                        self.save_session();
+                    }
+                }
+            }
+            AppCmd::OpenFbSheetModal => {
+                self.sidebar_menu_open = false;
+                if self.command_bar_open {
+                    self.command_bar_open = false;
+                    let _ = self.tab_shell.evaluate_script("if (window.__tpCloseCommandBar) window.__tpCloseCommandBar(true);");
+                }
+                if self.floating_urlbar_open {
+                    self.floating_urlbar_open = false;
+                    let _ = self.tab_shell.evaluate_script("if (window.__tpCloseFloatingUrlBar) window.__tpCloseFloatingUrlBar(true);");
+                }
+                if self.downloads_drawer_open {
+                    self.downloads_drawer_open = false;
+                    let _ = self.tab_shell.evaluate_script("if (window.__tpCloseDownloadsDrawer) window.__tpCloseDownloadsDrawer(true);");
+                }
+                if self.mru_hud_open {
+                    self.mru_hud_open = false;
+                    self.mru_cycle_ids = None;
+                    let _ = self.tab_shell.evaluate_script("if (window.__tpCloseMruSwitcher) window.__tpCloseMruSwitcher();");
+                }
+                let was_ready = self.ai_shell.is_some();
+                self.ensure_optional_shells();
+                self.chat_channel = ChatChannel::Ai;
+                if self.ai_mode == AiDisplayMode::BubbleMinimized {
+                    self.ai_mode = AiDisplayMode::FbPopup;
+                }
+                self.pending_open_fb_sheet_in_cowork = !was_ready;
+                self.relayout();
+                self.sync_all_ui();
+                if was_ready {
+                    let init_payload = JsonVal::obj(vec![
+                        ("sheet_url", JsonVal::Str(self.fb_sheet_url.clone())),
+                        ("apps_script_url", JsonVal::Str(self.fb_apps_script_url.clone())),
+                        ("privacy", JsonVal::Str(self.fb_sheet_privacy.clone())),
+                        ("auto_watch", JsonVal::Bool(self.fb_sheet_auto_watch)),
+                        ("history", parse_json(&self.fb_sheet_history_json).unwrap_or_else(|_| JsonVal::obj(vec![]))),
+                    ])
+                    .to_json();
+                    let _ = self.ai_shell.evaluate_script(&format!(
+                        "if (window.__tpOpenFbSheetInCowork) window.__tpOpenFbSheetInCowork({});",
+                        init_payload
+                    ));
+                }
+                if let Some(wv) = &self.ai_shell {
+                    let _ = wv.focus();
+                }
+            }
+            AppCmd::CloseFbSheetModal => {
+                if self.ai_mode != AiDisplayMode::BubbleMinimized && self.chat_channel == ChatChannel::Ai {
+                    self.ai_mode = AiDisplayMode::BubbleMinimized;
+                    self.relayout();
+                    self.sync_all_ui();
+                }
+            }
+            AppCmd::SaveFbSheetConfig {
+                sheet_url,
+                apps_script_url,
+                privacy,
+                auto_watch,
+            } => {
+                self.fb_sheet_url = sheet_url.trim().to_string();
+                self.fb_apps_script_url = apps_script_url.trim().to_string();
+                if !privacy.trim().is_empty() {
+                    self.fb_sheet_privacy = privacy.trim().to_string();
+                }
+                if let Some(aw) = auto_watch {
+                    self.fb_sheet_auto_watch = aw;
+                    FB_SHEET_AUTO_WATCH.store(aw, Ordering::Relaxed);
+                }
+                self.skills_rev = self.skills_rev.saturating_add(1);
+                self.save_fb_sheet_state();
+                self.sync_all_ui();
+                self.sync_ai_config_to_panel(false);
+            }
+            AppCmd::SetFbSheetAutoWatch(enabled) => {
+                self.fb_sheet_auto_watch = enabled;
+                FB_SHEET_AUTO_WATCH.store(enabled, Ordering::Relaxed);
+                self.save_fb_sheet_state();
+                self.sync_ai_config_to_panel(false);
+                if enabled && !self.fb_sheet_url.trim().is_empty() && self.fb_sheet_active_run.is_none() {
+                    let _ = self.proxy.send_event(AppCmd::FbSheetAutoWatchTick);
+                }
+            }
+            AppCmd::FbSheetAutoWatchTick => {
+                if !self.fb_sheet_auto_watch
+                    || self.fb_sheet_url.trim().is_empty()
+                    || self.fb_sheet_active_run.is_some()
+                    || self.fb_sheet_pending_dispatch.is_some()
+                {
+                    return;
+                }
+                let proxy = self.proxy.clone();
+                let url_clone = self.fb_sheet_url.clone();
+                std::thread::spawn(move || {
+                    match fb_sheet::fetch_google_sheet_table(&url_clone) {
+                        Ok(tbl) => {
+                            let rows_arr = JsonVal::Arr(
+                                tbl.rows.iter().map(|r| r.to_json_val()).collect(),
+                            );
+                            let payload = JsonVal::obj(vec![
+                                ("sheet_id", JsonVal::Str(tbl.sheet_id)),
+                                ("gid", JsonVal::Str(tbl.gid)),
+                                ("csv_url", JsonVal::Str(tbl.csv_url)),
+                                ("rows", rows_arr),
+                            ])
+                            .to_json();
+                            let _ = proxy.send_event(AppCmd::FbSheetAutoWatchFetched {
+                                ok: true,
+                                payload_json: payload,
+                                error: String::new(),
+                            });
+                        }
+                        Err(err) => {
+                            let _ = proxy.send_event(AppCmd::FbSheetAutoWatchFetched {
+                                ok: false,
+                                payload_json: "{}".to_string(),
+                                error: err,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::FbSheetAutoWatchFetched {
+                ok,
+                payload_json,
+                error,
+            } => {
+                let ui_msg = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(ok)),
+                    (
+                        "data",
+                        parse_json(&payload_json).unwrap_or_else(|_| JsonVal::obj(vec![])),
+                    ),
+                    ("error", JsonVal::Str(error)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbSheetFetched) window.__tpOnFbSheetFetched({});",
+                    ui_msg
+                ));
+                if !ok
+                    || !self.fb_sheet_auto_watch
+                    || self.fb_sheet_active_run.is_some()
+                    || self.fb_sheet_pending_dispatch.is_some()
+                {
+                    return;
+                }
+                if let Ok(val) = parse_json(&payload_json) {
+                    let sheet_id = val.get("sheet_id").and_then(JsonVal::as_str).unwrap_or("");
+                    if let Some(rows) = val.get("rows").and_then(JsonVal::as_arr) {
+                        for row in rows {
+                            let approved = row.get("approved").and_then(JsonVal::as_bool) == Some(true);
+                            if !approved {
+                                continue;
+                            }
+                            let stt = row.get("stt").and_then(JsonVal::as_str).unwrap_or("");
+                            let row_index = row.get("row_index").and_then(JsonVal::as_u64).unwrap_or(0);
+                            let sig = row.get("content_sig").and_then(JsonVal::as_str).unwrap_or("");
+                            let row_key = format!("{}::{}", sheet_id, stt);
+                            if self.fb_sheet_row_already_processed(&row_key, sig) {
+                                continue;
+                            }
+                            let ts = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(0);
+                            let run_id = format!("fb_auto_{}_{}", ts, row_index);
+                            let privacy = self.fb_sheet_privacy.clone();
+                            let sheet_url = self.fb_sheet_url.clone();
+                            let script_url = self.fb_apps_script_url.clone();
+                            self.start_fb_sheet_post(
+                                run_id,
+                                row.to_json(),
+                                privacy,
+                                sheet_url,
+                                script_url,
+                                true,
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+            AppCmd::FetchFbSheet { sheet_url } => {
+                self.fb_sheet_url = sheet_url.trim().to_string();
+                self.skills_rev = self.skills_rev.saturating_add(1);
+                self.save_fb_sheet_state();
+                let proxy = self.proxy.clone();
+                let url_clone = self.fb_sheet_url.clone();
+                std::thread::spawn(move || {
+                    match fb_sheet::fetch_google_sheet_table(&url_clone) {
+                        Ok(tbl) => {
+                            let rows_arr = JsonVal::Arr(
+                                tbl.rows.iter().map(|r| r.to_json_val()).collect(),
+                            );
+                            let payload = JsonVal::obj(vec![
+                                ("sheet_id", JsonVal::Str(tbl.sheet_id)),
+                                ("gid", JsonVal::Str(tbl.gid)),
+                                ("csv_url", JsonVal::Str(tbl.csv_url)),
+                                ("rows", rows_arr),
+                            ])
+                            .to_json();
+                            let _ = proxy.send_event(AppCmd::FbSheetFetched {
+                                ok: true,
+                                payload_json: payload,
+                                error: String::new(),
+                            });
+                        }
+                        Err(err) => {
+                            let _ = proxy.send_event(AppCmd::FbSheetFetched {
+                                ok: false,
+                                payload_json: "{}".to_string(),
+                                error: err,
+                            });
+                        }
+                    }
+                });
+            }
+            AppCmd::FbSheetFetched {
+                ok,
+                payload_json,
+                error,
+            } => {
+                if ok && self.prune_fb_sheet_error_history() {
+                    self.sync_ai_config_to_panel(false);
+                }
+                let msg = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(ok)),
+                    (
+                        "data",
+                        parse_json(&payload_json).unwrap_or_else(|_| JsonVal::obj(vec![])),
+                    ),
+                    ("error", JsonVal::Str(error)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbSheetFetched) window.__tpOnFbSheetFetched({});",
+                    msg
+                ));
+            }
+            AppCmd::TestFbAppsScript { apps_script_url } => {
+                self.fb_apps_script_url = apps_script_url.trim().to_string();
+                self.save_fb_sheet_state();
+                let proxy = self.proxy.clone();
+                let u = self.fb_apps_script_url.clone();
+                std::thread::spawn(move || match fb_sheet::ping_apps_script(&u) {
+                    Ok(msg) => {
+                        let _ = proxy.send_event(AppCmd::FbAppsScriptTested {
+                            ok: true,
+                            message: msg,
+                        });
+                    }
+                    Err(err) => {
+                        let _ = proxy.send_event(AppCmd::FbAppsScriptTested {
+                            ok: false,
+                            message: err,
+                        });
+                    }
+                });
+            }
+            AppCmd::FbAppsScriptTested { ok, message } => {
+                let msg = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(ok)),
+                    ("message", JsonVal::Str(message)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbAppsScriptTested) window.__tpOnFbAppsScriptTested({});",
+                    msg
+                ));
+            }
+            AppCmd::CopyFbAppsScriptTemplate => {
+                let copied = Self::copy_text_to_clipboard(fb_sheet::apps_script_template());
+                let msg = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(copied)),
+                    (
+                        "message",
+                        JsonVal::Str(if copied {
+                            "Đã sao chép mã Google Apps Script vào Clipboard!".to_string()
+                        } else {
+                            "Không sao chép được vào Clipboard.".to_string()
+                        }),
+                    ),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbAppsScriptTested) window.__tpOnFbAppsScriptTested({});",
+                    msg
+                ));
+            }
+            AppCmd::RunFbSheetPost {
+                run_id,
+                row_json,
+                privacy,
+                sheet_url,
+                apps_script_url,
+            } => {
+                self.start_fb_sheet_post(run_id, row_json, privacy, sheet_url, apps_script_url, false);
+            }
+            AppCmd::DispatchFbPostToTab {
+                run_id,
+                tab_id,
+                needs_nav,
+                payload_json,
+                media_paths,
+                temp_paths,
+                sheet_id,
+                gid,
+                row_index,
+                stt,
+                content_sig,
+                apps_script_url,
+                status_target,
+                auto_triggered,
+            } => {
+                if let Some(old_run) = self.fb_sheet_active_run.take() {
+                    fb_sheet::cleanup_temp_media_files(&old_run.temp_media_files);
+                }
+                self.fb_sheet_active_run = Some(FbSheetActiveRun {
+                    run_id: run_id.clone(),
+                    tab_id,
+                    payload_json: payload_json.clone(),
+                    reopened_home: false,
+                    media_paths,
+                    temp_media_files: temp_paths,
+                    sheet_id,
+                    gid,
+                    row_index,
+                    stt,
+                    content_sig,
+                    apps_script_url,
+                    status_target,
+                    auto_triggered,
+                });
+                let tab_opt = self.tabs.iter().find(|t| t.id == tab_id);
+                let is_blocked_fb = tab_opt.is_some_and(|t| {
+                    let low = t.url.to_ascii_lowercase();
+                    low.contains("/login") || low.contains("/checkpoint")
+                });
+                let is_composer_fb = tab_opt.is_some_and(|t| Self::is_fb_composer_capable_url(&t.url));
+                let ready_fb = !needs_nav && is_composer_fb && !is_blocked_fb;
+                if ready_fb {
+                    if let Some(tab) = tab_opt {
+                        let js = format!(
+                            "var __b=(window.chrome&&window.chrome.webview)||window.ipc; if (window.__tpRunFbPostAutomation) window.__tpRunFbPostAutomation({}); else if (__b) __b.postMessage(JSON.stringify({{cmd:'fb_sheet_post_done',run_id:{:?},ok:false,error:'Content agent chưa sẵn sàng trên tab Facebook'}}));",
+                            payload_json, run_id
+                        );
+                        let _ = tab.webview.evaluate_script(&js);
+                    }
+                } else {
+                    let need_load_home = tab_opt.is_some_and(|t| {
+                        !is_blocked_fb && (needs_nav || !Self::is_fb_composer_capable_url(&t.url))
+                    });
+                    let target_load_url = if is_composer_fb {
+                        tab_opt.map(|t| t.url.clone()).unwrap_or_else(|| "https://www.facebook.com/".to_string())
+                    } else {
+                        "https://www.facebook.com/".to_string()
+                    };
+                    self.fb_sheet_pending_dispatch = Some((tab_id, payload_json));
+                    let proxy_to = self.proxy.clone();
+                    let rid_to = run_id.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(24));
+                        let _ = proxy_to.send_event(AppCmd::FbSheetDispatchTimeout { run_id: rid_to });
+                    });
+                    if need_load_home {
+                        if let Some(tab) = tab_opt {
+                            let _ = tab.webview.load_url(&target_load_url);
+                        }
+                    }
+                }
+            }
+            AppCmd::FbSheetInsertTextCdp { run_id, text } => {
+                let matched = self.fb_sheet_active_run.as_ref().filter(|r| {
+                    run_id.is_empty() || r.run_id == run_id
+                });
+                let Some(run) = matched else {
+                    return;
+                };
+                let tab_id = run.tab_id;
+                let rid = run.run_id.clone();
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let proxy = self.proxy.clone();
+                    cdp_bridge::cdp_type_target(&tab.webview, None, Some(text), None, false, move |res| {
+                        let (ok, error) = match res {
+                            Ok(_) => (true, String::new()),
+                            Err(e) => (false, e),
+                        };
+                        let _ = proxy.send_event(AppCmd::FbSheetTextInserted {
+                            tab_id,
+                            run_id: rid,
+                            ok,
+                            error,
+                        });
+                    });
+                } else {
+                    self.execute(AppCmd::FbSheetTextInserted {
+                        tab_id,
+                        run_id: rid,
+                        ok: false,
+                        error: "Không tìm thấy tab Facebook để nhập nội dung qua CDP.".to_string(),
+                    });
+                }
+            }
+            AppCmd::FbSheetTextInserted {
+                tab_id,
+                run_id,
+                ok,
+                error,
+            } => {
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let payload = JsonVal::obj(vec![
+                        ("run_id", JsonVal::Str(run_id)),
+                        ("ok", JsonVal::Bool(ok)),
+                        ("error", JsonVal::Str(error)),
+                    ])
+                    .to_json();
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpOnFbTextInserted) window.__tpOnFbTextInserted({});",
+                        payload
+                    ));
+                }
+            }
+            AppCmd::FbSheetClickCdp { run_id, selector } => {
+                let matched = self.fb_sheet_active_run.as_ref().filter(|r| {
+                    run_id.is_empty() || r.run_id == run_id
+                });
+                let Some(run) = matched else {
+                    return;
+                };
+                let tab_id = run.tab_id;
+                let rid = run.run_id.clone();
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let proxy = self.proxy.clone();
+                    cdp_bridge::cdp_click_target(&tab.webview, Some(selector), None, "left", 1, move |res| {
+                        let (ok, error) = match res {
+                            Ok(_) => (true, String::new()),
+                            Err(e) => (false, e),
+                        };
+                        let _ = proxy.send_event(AppCmd::FbSheetClickedCdp {
+                            tab_id,
+                            run_id: rid,
+                            ok,
+                            error,
+                        });
+                    });
+                } else {
+                    self.execute(AppCmd::FbSheetClickedCdp {
+                        tab_id,
+                        run_id: rid,
+                        ok: false,
+                        error: "Không tìm thấy tab Facebook để click nút qua CDP.".to_string(),
+                    });
+                }
+            }
+            AppCmd::FbSheetClickedCdp {
+                tab_id,
+                run_id,
+                ok,
+                error,
+            } => {
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let payload = JsonVal::obj(vec![
+                        ("run_id", JsonVal::Str(run_id)),
+                        ("ok", JsonVal::Bool(ok)),
+                        ("error", JsonVal::Str(error)),
+                    ])
+                    .to_json();
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpOnFbClickedCdp) window.__tpOnFbClickedCdp({});",
+                        payload
+                    ));
+                }
+            }
+            AppCmd::FbSheetPostProgress {
+                run_id,
+                step,
+                total,
+                label,
+            } => {
+                self.ai_status_text = format!("[{}/{}] {}", step, total.max(1), label);
+                self.sync_all_ui();
+                let payload = JsonVal::obj(vec![
+                    ("run_id", JsonVal::Str(run_id)),
+                    ("step", JsonVal::Num(step as f64)),
+                    ("total", JsonVal::Num(total.max(1) as f64)),
+                    ("label", JsonVal::Str(label)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbSheetProgress) window.__tpOnFbSheetProgress({});",
+                    payload
+                ));
+            }
+            AppCmd::FbSheetDispatchTimeout { run_id } => {
+                if self.fb_sheet_pending_dispatch.is_some()
+                    && self
+                        .fb_sheet_active_run
+                        .as_ref()
+                        .is_some_and(|r| r.run_id == run_id)
+                {
+                    self.fb_sheet_pending_dispatch = None;
+                    self.execute(AppCmd::FbSheetPostDomFinished {
+                        run_id,
+                        ok: false,
+                        status_label: String::new(),
+                        error: "Quá thời gian chờ trang Facebook tải xong (kiểm tra đăng nhập hoặc mạng).".to_string(),
+                    });
+                }
+            }
+            AppCmd::FbSheetReopenHome { run_id } => {
+                let (tab_id, rid, payload_json) = {
+                    let Some(run) = self.fb_sheet_active_run.as_mut().filter(|r| {
+                        (run_id.is_empty() || r.run_id == run_id) && !r.reopened_home
+                    }) else {
+                        return;
+                    };
+                    run.reopened_home = true;
+                    let patched_payload = match parse_json(&run.payload_json) {
+                        Ok(JsonVal::Obj(mut fields)) => {
+                            fields.retain(|(k, _)| k != "reloaded_home");
+                            fields.push(("reloaded_home".to_string(), JsonVal::Bool(true)));
+                            JsonVal::Obj(fields).to_json()
+                        }
+                        _ => run.payload_json.clone(),
+                    };
+                    run.payload_json = patched_payload.clone();
+                    (run.tab_id, run.run_id.clone(), patched_payload)
+                };
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    self.fb_sheet_pending_dispatch = Some((tab_id, payload_json));
+                    let proxy_to = self.proxy.clone();
+                    let rid_to = rid;
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(24));
+                        let _ = proxy_to.send_event(AppCmd::FbSheetDispatchTimeout { run_id: rid_to });
+                    });
+                    let _ = tab.webview.load_url("https://www.facebook.com/");
+                }
+            }
+            AppCmd::FbSheetAttachMediaCdp { run_id, selector } => {
+                let matched = self.fb_sheet_active_run.as_ref().filter(|r| {
+                    run_id.is_empty() || r.run_id == run_id
+                });
+                let Some(run) = matched else {
+                    return;
+                };
+                let tab_id = run.tab_id;
+                let files = run.media_paths.clone();
+                let rid = run.run_id.clone();
+                if files.is_empty() {
+                    self.execute(AppCmd::FbSheetMediaAttached {
+                        tab_id,
+                        run_id: rid,
+                        ok: true,
+                        error: String::new(),
+                    });
+                    return;
+                }
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let proxy = self.proxy.clone();
+                    cdp_bridge::cdp_set_file_input_files(&tab.webview, &selector, files, move |res| {
+                        let (ok, error) = match res {
+                            Ok(_) => (true, String::new()),
+                            Err(e) => (false, e),
+                        };
+                        let _ = proxy.send_event(AppCmd::FbSheetMediaAttached {
+                            tab_id,
+                            run_id: rid,
+                            ok,
+                            error,
+                        });
+                    });
+                } else {
+                    self.execute(AppCmd::FbSheetMediaAttached {
+                        tab_id,
+                        run_id: rid,
+                        ok: false,
+                        error: "Không tìm thấy tab Facebook để đính kèm media qua CDP.".to_string(),
+                    });
+                }
+            }
+            AppCmd::FbSheetMediaAttached {
+                tab_id,
+                run_id,
+                ok,
+                error,
+            } => {
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let payload = JsonVal::obj(vec![
+                        ("run_id", JsonVal::Str(run_id)),
+                        ("ok", JsonVal::Bool(ok)),
+                        ("error", JsonVal::Str(error)),
+                    ])
+                    .to_json();
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpOnFbMediaAttached) window.__tpOnFbMediaAttached({});",
+                        payload
+                    ));
+                }
+            }
+            AppCmd::FbSheetPostPrepareFailed { run_id, error } => {
+                let auto_triggered = if let Some((rk, sig, is_auto)) = self.fb_sheet_last_auto_key.take() {
+                    let err_label = format!("Lỗi: {}", error);
+                    self.record_fb_sheet_local_status(&rk, &err_label, false, &sig);
+                    is_auto
+                } else {
+                    false
+                };
+                self.finish_fb_sheet_ui_restore(auto_triggered, false);
+                let msg = JsonVal::obj(vec![
+                    ("run_id", JsonVal::Str(run_id)),
+                    ("ok", JsonVal::Bool(false)),
+                    ("sheet_updated", JsonVal::Bool(false)),
+                    ("message", JsonVal::Str(error)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbSheetPostResult) window.__tpOnFbSheetPostResult({});",
+                    msg
+                ));
+            }
+            AppCmd::FbSheetPostDomFinished {
+                run_id,
+                ok,
+                status_label,
+                error,
+            } => {
+                let active_run = self.fb_sheet_active_run.take();
+                let Some(run) = active_run else {
+                    return;
+                };
+                fb_sheet::cleanup_temp_media_files(&run.temp_media_files);
+                if !run_id.is_empty() && run.run_id != run_id {
+                    return;
+                }
+                let row_key = format!("{}::{}", run.sheet_id, run.stt);
+                let content_sig = run.content_sig.clone();
+                let auto_triggered = run.auto_triggered;
+                if !ok {
+                    let err_status = format!("Lỗi: {}", error);
+                    let proxy = self.proxy.clone();
+                    let r_id = run.run_id.clone();
+                    let s_id = run.sheet_id.clone();
+                    let gid = run.gid.clone();
+                    let r_idx = run.row_index;
+                    let stt = run.stt.clone();
+                    let script_u = run.apps_script_url.clone();
+                    std::thread::spawn(move || {
+                        let sheet_updated = if !script_u.trim().is_empty() {
+                            fb_sheet::writeback_sheet_status(&script_u, &s_id, &gid, r_idx, &stt, &err_status, "").is_ok()
+                        } else {
+                            false
+                        };
+                        let _ = proxy.send_event(AppCmd::FbSheetWritebackFinished {
+                            run_id: r_id,
+                            row_key,
+                            content_sig,
+                            status_label: err_status.clone(),
+                            sheet_updated,
+                            message: error,
+                            auto_triggered,
+                        });
+                    });
+                    return;
+                }
+
+                let final_status = if status_label.trim().is_empty() {
+                    run.status_target.clone()
+                } else {
+                    status_label
+                };
+                let proxy = self.proxy.clone();
+                let r_id = run.run_id.clone();
+                let s_id = run.sheet_id.clone();
+                let gid = run.gid.clone();
+                let r_idx = run.row_index;
+                let stt = run.stt.clone();
+                let script_u = run.apps_script_url.clone();
+                let posted_at = fb_sheet::format_now_local_vi();
+                std::thread::spawn(move || {
+                    let (sheet_updated, wb_msg) = if !script_u.trim().is_empty() {
+                        match fb_sheet::writeback_sheet_status(
+                            &script_u,
+                            &s_id,
+                            &gid,
+                            r_idx,
+                            &stt,
+                            &final_status,
+                            &posted_at,
+                        ) {
+                            Ok(m) => (true, m),
+                            Err(e) => (false, format!("Đã đăng Facebook nhưng chưa ghi được lên Sheet: {}", e)),
+                        }
+                    } else {
+                        (
+                            false,
+                            "Đã đăng Facebook thành công (chưa dán URL Apps Script để ghi ngược lên Sheet).".to_string(),
+                        )
+                    };
+                    let _ = proxy.send_event(AppCmd::FbSheetWritebackFinished {
+                        run_id: r_id,
+                        row_key,
+                        content_sig,
+                        status_label: final_status,
+                        sheet_updated,
+                        message: wb_msg,
+                        auto_triggered,
+                    });
+                });
+            }
+            AppCmd::FbSheetWritebackFinished {
+                run_id,
+                row_key,
+                content_sig,
+                status_label,
+                sheet_updated,
+                message,
+                auto_triggered,
+            } => {
+                self.fb_sheet_last_auto_key = None;
+                let ok = !status_label.starts_with("Lỗi:");
+                self.record_fb_sheet_local_status(&row_key, &status_label, sheet_updated, &content_sig);
+                self.finish_fb_sheet_ui_restore(auto_triggered, ok);
+                let msg = JsonVal::obj(vec![
+                    ("run_id", JsonVal::Str(run_id)),
+                    ("ok", JsonVal::Bool(ok)),
+                    ("row_key", JsonVal::Str(row_key)),
+                    ("status_label", JsonVal::Str(status_label)),
+                    ("sheet_updated", JsonVal::Bool(sheet_updated)),
+                    ("message", JsonVal::Str(message)),
+                    ("auto_triggered", JsonVal::Bool(auto_triggered)),
+                ])
+                .to_json();
+                let _ = self.ai_shell.evaluate_script(&format!(
+                    "if (window.__tpOnFbSheetPostResult) window.__tpOnFbSheetPostResult({});",
+                    msg
+                ));
+            }
+            AppCmd::ImportBookmarksHtml => {
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(src) = media::pick_bookmarks_html_open_dialog() {
+                        match fs::metadata(&src) {
+                            Ok(m) if m.len() > 15 * 1024 * 1024 => {
+                                let _ = proxy.send_event(AppCmd::BookmarksTransferStatus {
+                                    ok: false,
+                                    message: "Tệp bookmarks.html vượt quá giới hạn 15MB.".to_string(),
+                                });
+                            }
+                            Ok(_) => match fs::read(&src) {
+                                Ok(bytes) => {
+                                    let raw_html = String::from_utf8_lossy(&bytes).into_owned();
+                                    let filename = src
+                                        .file_name()
+                                        .and_then(|n| n.to_str())
+                                        .unwrap_or("bookmarks.html")
+                                        .to_string();
+                                    let _ = proxy.send_event(AppCmd::ImportBookmarksHtmlData {
+                                        raw_html,
+                                        filename,
+                                    });
+                                }
+                                Err(err) => {
+                                    let _ = proxy.send_event(AppCmd::BookmarksTransferStatus {
+                                        ok: false,
+                                        message: format!("Không đọc được tệp HTML: {}", err),
+                                    });
+                                }
+                            },
+                            Err(err) => {
+                                let _ = proxy.send_event(AppCmd::BookmarksTransferStatus {
+                                    ok: false,
+                                    message: format!("Không truy cập được tệp: {}", err),
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+            AppCmd::ImportBookmarksHtmlData { raw_html, filename } => {
+                let parsed = bookmarks::parse_netscape_bookmarks_html(&raw_html);
+                if parsed.is_empty() {
+                    self.execute(AppCmd::BookmarksTransferStatus {
+                        ok: false,
+                        message: format!("Không tìm thấy dấu trang hợp lệ trong '{}'.", filename),
+                    });
+                    return;
+                }
+                let (merged_raw, added, skipped) =
+                    bookmarks::merge_bookmarks_json(&self.bookmarks_json, &parsed);
+                if let Some(norm) = Self::normalize_bookmarks_json(&merged_raw) {
+                    self.bookmarks_json = norm;
+                    self.bookmarks_rev = self.bookmarks_rev.wrapping_add(1);
+                    self.save_config();
+                    self.sync_all_ui();
+                    self.broadcast_config_changed();
+                    self.execute(AppCmd::BookmarksTransferStatus {
+                        ok: true,
+                        message: format!(
+                            "Đã nhập {} dấu trang mới từ '{}' (bỏ qua {} trùng URL).",
+                            added, filename, skipped
+                        ),
+                    });
+                } else {
+                    self.execute(AppCmd::BookmarksTransferStatus {
+                        ok: false,
+                        message: "Lỗi chuẩn hóa danh sách dấu trang sau khi nhập.".to_string(),
+                    });
+                }
+            }
+            AppCmd::ExportBookmarksHtml => {
+                let html = bookmarks::export_netscape_bookmarks_html(&self.bookmarks_json);
+                let default_dir = Self::downloads_dir();
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    if let Some(dest) =
+                        media::pick_bookmarks_html_save_dialog(&default_dir, "tpbrowser-bookmarks.html")
+                    {
+                        match fs::write(&dest, html.as_bytes()) {
+                            Ok(_) => {
+                                let _ = proxy.send_event(AppCmd::BookmarksTransferStatus {
+                                    ok: true,
+                                    message: format!("Đã xuất dấu trang ra '{}'.", dest.display()),
+                                });
+                            }
+                            Err(err) => {
+                                let _ = proxy.send_event(AppCmd::BookmarksTransferStatus {
+                                    ok: false,
+                                    message: format!("Lỗi ghi tệp HTML: {}", err),
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+            AppCmd::BookmarksTransferStatus { ok, message } => {
+                let payload = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(ok)),
+                    ("message", JsonVal::Str(message)),
+                ])
+                .to_json();
+                let js = format!(
+                    "if (window.__tpOnBookmarksTransferStatus) window.__tpOnBookmarksTransferStatus({});",
+                    payload
+                );
+                let _ = self.tab_shell.evaluate_script(&js);
+                if let Some(settings) = &self.settings_shell {
+                    let _ = settings.evaluate_script(&js);
+                }
+            }
+            AppCmd::SaveContainerNetwork {
+                container_id,
+                proxy_url,
+                user_agent,
+            } => {
+                let cid = Self::normalize_container_id(&container_id);
+                if cid.starts_with("private_") {
+                    return;
+                }
+                let canonical_proxy = match parse_wry_proxy_config(&proxy_url) {
+                    Ok((canon, _)) => canon,
+                    Err(err) => {
+                        let payload = JsonVal::obj(vec![
+                            ("ok", JsonVal::Bool(false)),
+                            ("message", JsonVal::Str(err.clone())),
+                        ])
+                        .to_json();
+                        let _ = self.tab_shell.evaluate_script(&format!(
+                            "if (window.__tpOnContainerNetworkStatus) window.__tpOnContainerNetworkStatus({});",
+                            payload
+                        ));
+                        if let Some(tab) = self.tabs.get(self.active_idx) {
+                            let safe = Self::escape_json(&err);
+                            let _ = tab.webview.evaluate_script(&format!(
+                                "if (window.__tpShowToast) window.__tpShowToast(\"⚠ {}\");",
+                                safe
+                            ));
+                        }
+                        return;
+                    }
+                };
+                let clean_ua = sanitize_container_user_agent(&user_agent);
+                if canonical_proxy.is_empty() && clean_ua.is_empty() {
+                    self.container_network_profiles.remove(&cid);
+                } else {
+                    self.container_network_profiles.insert(
+                        cid.clone(),
+                        ContainerNetworkProfile {
+                            proxy_url: canonical_proxy.clone(),
+                            user_agent: clean_ua.clone(),
+                        },
+                    );
+                }
+                let profile_name = Self::container_profile_name(&cid);
+                self.glance_body_shells.remove(&profile_name);
+                if self.warm_newtab.as_ref().is_some_and(|w| w.container_id == cid) {
+                    self.warm_newtab = None;
+                }
+                let recreate_ids: Vec<u64> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| !t.private && t.worker_kind.is_none() && Self::normalize_container_id(&t.container_id) == cid)
+                    .map(|t| t.id)
+                    .collect();
+                for tid in recreate_ids {
+                    self.migrate_tab_container_impl(tid, &cid, None, None, true);
+                }
+                self.save_config();
+                self.relayout();
+                self.sync_all_ui();
+                self.save_session();
+                let msg = if canonical_proxy.is_empty() && clean_ua.is_empty() {
+                    format!("Đã đặt lại mạng & User-Agent mặc định cho Container '{}'.", cid)
+                } else {
+                    format!("Đã áp dụng cấu hình mạng/UA cho Container '{}'.", cid)
+                };
+                let payload = JsonVal::obj(vec![
+                    ("ok", JsonVal::Bool(true)),
+                    ("message", JsonVal::Str(msg.clone())),
+                ])
+                .to_json();
+                let _ = self.tab_shell.evaluate_script(&format!(
+                    "if (window.__tpOnContainerNetworkStatus) window.__tpOnContainerNetworkStatus({});",
+                    payload
+                ));
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let safe = Self::escape_json(&msg);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"🌐 {}\");",
+                        safe
+                    ));
+                }
+            }
+            AppCmd::ToggleForceDarkGlass => {
+                self.force_dark_glass = !self.force_dark_glass;
+                if self.force_dark_glass {
+                    self.ensure_wallpaper_backdrop_shell();
+                }
+                self.sync_tab_glass_backgrounds();
+                self.relayout();
+                self.save_config();
+                self.sync_settings_modal(None);
+                self.broadcast_config_changed();
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let msg = if self.force_dark_glass {
+                        format!(
+                            "🌌 Đã BẬT Kính Mờ Xuyên Nền ({}% · Blur {}px)",
+                            self.force_dark_glass_opacity, self.force_dark_glass_blur
+                        )
+                    } else {
+                        "☀ Đã TẮT Kính Mờ Xuyên Nền (nền web gốc)".to_string()
+                    };
+                    let safe = Self::escape_json(&msg);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                        safe
+                    ));
+                }
+            }
+            AppCmd::ToggleForceDarkDomain(raw_domain) => {
+                let target = if raw_domain.trim().is_empty() {
+                    self.tabs
+                        .get(self.active_idx)
+                        .map(|t| Self::normalize_boost_domain(&t.url))
+                        .unwrap_or_default()
+                } else {
+                    Self::normalize_boost_domain(&raw_domain)
+                };
+                if target.is_empty() {
+                    return;
+                }
+                let mut list: Vec<String> = Self::normalize_force_dark_domains(&self.force_dark_glass_excluded_domains)
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let added_exclude = if let Some(pos) = list.iter().position(|d| d == &target) {
+                    list.remove(pos);
+                    false
+                } else {
+                    list.push(target.clone());
+                    true
+                };
+                self.force_dark_glass_excluded_domains = list.join(", ");
+                self.sync_tab_glass_backgrounds();
+                self.save_config();
+                self.sync_settings_modal(None);
+                self.broadcast_config_changed();
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let msg = if added_exclude {
+                        format!("☀ Đã giữ màu gốc cho {}", target)
+                    } else {
+                        format!("🌌 Đã bật lại Kính Mờ Xuyên Nền cho {}", target)
+                    };
+                    let safe = Self::escape_json(&msg);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                        safe
+                    ));
+                }
+            }
+            AppCmd::SaveSitePermission {
+                domain,
+                perm_type,
+                policy,
+            } => {
+                let norm_domain = Self::normalize_site_permission_domain(&domain);
+                let norm_type = perm_type.trim().to_ascii_lowercase();
+                if norm_domain.is_empty() {
+                    return;
+                }
+                let mut rule = self
+                    .site_permissions
+                    .get(&norm_domain)
+                    .cloned()
+                    .unwrap_or_default();
+                if !rule.set_policy(&norm_type, &policy) {
+                    return;
+                }
+                if rule.is_all_default() {
+                    self.site_permissions.remove(&norm_domain);
+                } else {
+                    self.site_permissions.insert(norm_domain, rule);
+                }
+                self.sync_site_permission_overrides();
+                self.save_config();
+                self.sync_all_ui();
+                self.sync_settings_modal(None);
+                self.broadcast_config_changed();
+            }
+            AppCmd::DeleteSitePermission(domain) => {
+                let norm_domain = Self::normalize_site_permission_domain(&domain);
+                if norm_domain.is_empty() {
+                    return;
+                }
+                if self.site_permissions.remove(&norm_domain).is_some() {
+                    self.sync_site_permission_overrides();
+                    self.save_config();
+                    self.sync_all_ui();
+                    self.sync_settings_modal(None);
+                    self.broadcast_config_changed();
+                }
+            }
+            AppCmd::CreateTabFolder { name, color, icon } => {
+                let fid = self.next_tab_group_id;
+                self.next_tab_group_id = self.next_tab_group_id.saturating_add(1);
+                let clean_name = name.trim();
+                let final_name = if clean_name.is_empty() {
+                    let existing_cnt = self
+                        .tab_folders
+                        .iter()
+                        .filter(|f| f.workspace_id == self.active_workspace_id)
+                        .count()
+                        + 1;
+                    format!("Thư mục {}", existing_cnt)
+                } else {
+                    clean_name.chars().take(64).collect()
+                };
+                self.tab_folders.insert(
+                    0,
+                    TabFolder {
+                        id: fid,
+                        name: final_name,
+                        workspace_id: self.active_workspace_id.clone(),
+                        collapsed: false,
+                        color: TabFolder::normalize_color(&color),
+                        icon: TabFolder::normalize_icon(&icon),
+                        allow_empty: true,
+                    },
+                );
+                self.sync_all_ui();
+                self.save_session();
+            }
+            AppCmd::UpdateTabFolderStyle {
+                folder_id,
+                color,
+                icon,
+            } => {
+                if let Some(folder) = self.tab_folders.iter_mut().find(|f| f.id == folder_id) {
+                    folder.color = TabFolder::normalize_color(&color);
+                    folder.icon = TabFolder::normalize_icon(&icon);
+                    self.sync_all_ui();
+                    self.save_session();
+                }
+            }
+            AppCmd::NewTabInFolder(folder_id) => {
+                let Some(folder_ws) = self
+                    .tab_folders
+                    .iter()
+                    .find(|f| f.id == folder_id)
+                    .map(|f| f.workspace_id.clone())
+                else {
+                    return;
+                };
+                let container_id = self
+                    .workspaces
+                    .iter()
+                    .find(|w| w.id == folder_ws)
+                    .map(|w| Self::normalize_container_id(&w.container_id))
+                    .unwrap_or_else(|| "default".to_string());
+                self.add_tab_internal(
+                    "tp://newtab",
+                    false,
+                    true,
+                    None,
+                    None,
+                    false,
+                    Some(container_id),
+                );
+                if let Some(new_tab) = self.tabs.get_mut(self.active_idx) {
+                    new_tab.workspace_id = folder_ws;
+                    new_tab.tab_group_id = Some(folder_id);
+                }
+                if let Some(folder) = self.tab_folders.iter_mut().find(|f| f.id == folder_id) {
+                    folder.collapsed = false;
+                }
+                self.sync_tab_folders();
+                self.sync_all_ui();
+                self.save_session();
+            }
+            AppCmd::SleepFolderTabs(folder_id) => {
+                let active_id = self.tabs.get(self.active_idx).map(|t| t.id);
+                let target_ids: Vec<u64> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| {
+                        t.tab_group_id == Some(folder_id)
+                            && t.worker_kind.is_none()
+                            && Some(t.id) != active_id
+                            && t.is_loaded
+                            && !t.url.starts_with("tp://")
+                    })
+                    .map(|t| t.id)
+                    .collect();
+                let count = target_ids.len();
+                for tid in target_ids {
+                    self.unload_tab_by_id(tid);
+                }
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let msg = if count > 0 {
+                        format!("💤 Đã đưa {} tab nền trong thư mục vào ngủ đông", count)
+                    } else {
+                        "Không có tab nền nào đang mở để ngủ đông".to_string()
+                    };
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                        Self::escape_json(&msg)
+                    ));
+                }
+            }
+            AppCmd::SplitScreenFolderTabs(folder_id) => {
+                let ids: Vec<u64> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| t.tab_group_id == Some(folder_id) && t.worker_kind.is_none())
+                    .map(|t| t.id)
+                    .take(4)
+                    .collect();
+                if ids.len() >= 2 {
+                    self.execute(AppCmd::SetMultiSplit {
+                        mode: ContentViewMode::ColumnsBsp,
+                        tab_ids: ids,
+                    });
+                } else if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let _ = tab.webview.evaluate_script(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"Cần ít nhất 2 tab trong thư mục để chia lưới\");",
+                    );
+                }
+            }
+            AppCmd::CloseTabFolder(folder_id) => {
+                let target_ids: Vec<u64> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| t.tab_group_id == Some(folder_id) && t.worker_kind.is_none())
+                    .map(|t| t.id)
+                    .collect();
+                for tab in &mut self.tabs {
+                    if tab.tab_group_id == Some(folder_id) {
+                        tab.tab_group_id = None;
+                    }
+                }
+                self.tab_folders.retain(|f| f.id != folder_id);
+                for tid in target_ids {
+                    self.execute(AppCmd::CloseTabById(tid));
+                }
+                self.sync_tab_folders();
+                self.sync_all_ui();
+                self.save_session();
+            }
+            AppCmd::StartSplitResize => {
+                if self.view_mode == ContentViewMode::SingleTab {
+                    return;
+                }
+                self.ensure_split_resizer_shell();
+                let (_, scale, shell) = self.current_shell_layout();
+                let area = shell.content_area;
+                let horizontal_drag = !matches!(self.view_mode, ContentViewMode::RowsBsp)
+                    && !(self.view_mode == ContentViewMode::Grid2x2
+                        && (2 + self.split_extra_tab_ids.len()) >= 3);
+                #[cfg(target_os = "windows")]
+                {
+                    let hwnd = self.window.hwnd();
+                    let proxy = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        let mut last_ratio = -1.0f32;
+                        loop {
+                            unsafe {
+                                let down = (GetAsyncKeyState(0x01) & (0x8000u16 as i16)) != 0;
+                                if !down || IsWindow(hwnd) == 0 {
+                                    break;
+                                }
+                                let mut pt = WinPoint { x: 0, y: 0 };
+                                let mut origin = WinPoint { x: 0, y: 0 };
+                                if GetCursorPos(&mut pt) != 0 && ClientToScreen(hwnd, &mut origin) != 0 {
+                                    let dpi = GetDpiForWindow(hwnd);
+                                    let s = if dpi == 0 { scale } else { dpi as f64 / 96.0 };
+                                    let ratio = if horizontal_drag {
+                                        let cur_x = ((pt.x - origin.x) as f64 / s) as f32;
+                                        (cur_x - area.x as f32) / (area.width.max(80) as f32)
+                                    } else {
+                                        let cur_y = ((pt.y - origin.y) as f64 / s) as f32;
+                                        (cur_y - area.y as f32) / (area.height.max(80) as f32)
+                                    }
+                                    .clamp(0.25, 0.75);
+                                    if (ratio - last_ratio).abs() >= 0.004 {
+                                        last_ratio = ratio;
+                                        let _ = proxy.send_event(AppCmd::SetSplitRatio(ratio));
+                                    }
+                                }
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(16));
+                        }
+                        let _ = proxy.send_event(AppCmd::FinishSplitResize);
+                    });
+                }
+            }
+            AppCmd::SetSplitRatio(ratio) => {
+                if self.view_mode != ContentViewMode::SingleTab {
+                    self.master_ratio = ratio.clamp(0.25, 0.75);
+                    self.relayout();
+                }
+            }
+            AppCmd::FinishSplitResize => {
+                let _ = self.split_resizer_shell.evaluate_script(
+                    "if (window.__tpSyncSplitResizer) window.__tpSyncSplitResizer({dragging:false});",
+                );
+                self.save_session();
+            }
+            AppCmd::InspectCookies => {
+                let Some(tab) = self.tabs.get(self.active_idx) else {
+                    return;
+                };
+                let container_id = tab.container_id.clone();
+                let active_domain = Self::normalize_site_permission_domain(&tab.url);
+                let cookies = tab.webview.cookies().unwrap_or_default();
+                let total = cookies.len();
+                let summary = Self::summarize_cookie_domains(
+                    cookies.iter().map(|c| {
+                        (
+                            c.domain().unwrap_or(""),
+                            c.http_only().unwrap_or(false),
+                        )
+                    }),
+                );
+                let dom_items: Vec<JsonVal> = summary
+                    .into_iter()
+                    .take(200)
+                    .map(|(dom, cnt, ho)| {
+                        JsonVal::Obj(vec![
+                            ("domain".to_string(), JsonVal::Str(dom)),
+                            ("count".to_string(), JsonVal::Num(cnt as f64)),
+                            ("http_only".to_string(), JsonVal::Num(ho as f64)),
+                        ])
+                    })
+                    .collect();
+                let payload = JsonVal::Obj(vec![
+                    ("ok".to_string(), JsonVal::Bool(true)),
+                    ("container_id".to_string(), JsonVal::Str(container_id)),
+                    ("active_domain".to_string(), JsonVal::Str(active_domain)),
+                    ("total".to_string(), JsonVal::Num(total as f64)),
+                    ("domains".to_string(), JsonVal::Arr(dom_items)),
+                ])
+                .to_json();
+                let _ = self.settings_shell.evaluate_script(&format!(
+                    "if (window.__tpOnCookieDomains) window.__tpOnCookieDomains({});",
+                    payload
+                ));
+            }
+            AppCmd::ClearDomainCookies(raw_domain) => {
+                let target = if raw_domain.trim().is_empty() {
+                    self.tabs
+                        .get(self.active_idx)
+                        .map(|t| Self::normalize_site_permission_domain(&t.url))
+                        .unwrap_or_default()
+                } else {
+                    Self::normalize_site_permission_domain(&raw_domain)
+                };
+                if target.is_empty() {
+                    return;
+                }
+                let mut removed = 0usize;
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    if let Ok(cookies) = tab.webview.cookies() {
+                        for c in &cookies {
+                            let cdom = c.domain().unwrap_or("");
+                            if Self::cookie_domain_matches(cdom, &target) && tab.webview.delete_cookie(c).is_ok() {
+                                removed += 1;
+                            }
+                        }
+                    }
+                    let msg = format!("🍪 Đã xóa {} cookie của {}", removed, target);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"{}\");",
+                        Self::escape_json(&msg)
+                    ));
+                }
+                self.execute(AppCmd::InspectCookies);
+            }
+        }
+    }
+
+    fn is_fb_composer_capable_url(raw_url: &str) -> bool {
+        let low = raw_url.trim().to_ascii_lowercase();
+        let after_scheme = if let Some(rest) = low.strip_prefix("https://www.facebook.com") {
+            rest
+        } else if let Some(rest) = low.strip_prefix("https://web.facebook.com") {
+            rest
+        } else {
+            return false;
+        };
+        if !after_scheme.is_empty()
+            && !after_scheme.starts_with('/')
+            && !after_scheme.starts_with('?')
+            && !after_scheme.starts_with('#')
+        {
+            return false;
+        }
+        let path = after_scheme
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .trim_matches('/');
+        if path.is_empty() || path == "home.php" || path == "profile.php" {
+            return true;
+        }
+        if let Some(group_rest) = path.strip_prefix("groups/") {
+            return !group_rest.is_empty()
+                && !group_rest.contains('/')
+                && !matches!(group_rest, "feed" | "discover" | "joins" | "categories");
+        }
+        if path.contains('/') {
+            return false;
+        }
+        !matches!(
+            path,
+            "login"
+                | "checkpoint"
+                | "watch"
+                | "reel"
+                | "reels"
+                | "photo"
+                | "photos"
+                | "messages"
+                | "notifications"
+                | "stories"
+                | "settings"
+                | "privacy"
+                | "help"
+                | "friends"
+                | "events"
+                | "marketplace"
+                | "saved"
+                | "memories"
+                | "gaming"
+                | "professional_dashboard"
+                | "content_calendar"
+                | "scheduled_posts"
+                | "composer"
+                | "ads"
+                | "adsmanager"
+                | "business"
+                | "bookmarks"
+        )
+    }
+
+    fn ensure_fb_poster_worker_tab(&mut self) -> Option<(u64, bool)> {
+        if let Some(idx) = self
+            .tabs
+            .iter()
+            .position(|t| t.worker_kind.as_deref() == Some("fb_poster"))
+        {
+            let t = &mut self.tabs[idx];
+            let was_sleeping = !t.is_loaded;
+            t.is_loaded = true;
+            t.worker_status = "Đang chạy...".to_string();
+            let tid = t.id;
+            self.relayout();
+            self.sync_all_ui();
+            return Some((tid, was_sleeping));
+        }
+
+        let fb_container_id = self
+            .tabs
+            .iter()
+            .find(|t| t.worker_kind.is_none() && t.url.to_ascii_lowercase().contains("facebook.com"))
+            .map(|t| Self::normalize_container_id(&t.container_id))
+            .unwrap_or_else(|| {
+                self.workspaces
+                    .iter()
+                    .find(|w| w.id == self.active_workspace_id)
+                    .map(|w| Self::normalize_container_id(&w.container_id))
+                    .unwrap_or_else(|| "default".to_string())
+            });
+        let tid = self.add_tab_internal(
+            "https://www.facebook.com/",
+            false,
+            false,
+            Some("fb_poster".to_string()),
+            Some("🤖 Tự động đăng FB".to_string()),
+            false,
+            Some(fb_container_id),
+        )?;
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tid) {
+            t.worker_status = "Đang chạy...".to_string();
+        }
+        self.relayout();
+        self.sync_all_ui();
+        Some((tid, true))
+    }
+
+    fn start_fb_sheet_post(
+        &mut self,
+        run_id: String,
+        row_json: String,
+        privacy: String,
+        sheet_url: String,
+        apps_script_url: String,
+        auto_triggered: bool,
+    ) {
+        if !sheet_url.trim().is_empty() {
+            self.fb_sheet_url = sheet_url.trim().to_string();
+        }
+        self.fb_apps_script_url = apps_script_url.trim().to_string();
+        if !privacy.trim().is_empty() {
+            self.fb_sheet_privacy = privacy.trim().to_string();
+        }
+        self.save_fb_sheet_state();
+
+        // Chạy hoàn toàn trên Worker Tab riêng (`fb_poster`), không cướp tab hay thu gọn UI của anh.
+        self.fb_sheet_return_tab_id = None;
+        self.fb_sheet_restore_ai_mode = None;
+        self.ai_working = true;
+        self.ai_status_text = if auto_triggered {
+            "🔄 [1/5] Tự canh (tab riêng): Chuẩn bị & tải media...".to_string()
+        } else {
+            "[1/5] Tab riêng: Chuẩn bị & tải media...".to_string()
+        };
+        self.relayout();
+        self.sync_all_ui();
+        let _ = self.proxy.send_event(AppCmd::FbSheetPostProgress {
+            run_id: run_id.clone(),
+            step: 1,
+            total: 5,
+            label: "Chuẩn bị nội dung & tải ảnh/video trên tab riêng...".to_string(),
+        });
+
+        if let Ok(row_val) = parse_json(&row_json) {
+            let stt_pre = row_val.get("stt").and_then(JsonVal::as_str).unwrap_or("");
+            let sig_pre = row_val.get("content_sig").and_then(JsonVal::as_str).unwrap_or("");
+            let (sid_pre, _, _) = fb_sheet::parse_google_sheet_url(&self.fb_sheet_url)
+                .unwrap_or_else(|_| (String::new(), "0".to_string(), String::new()));
+            self.fb_sheet_last_auto_key = Some((
+                format!("{}::{}", sid_pre, stt_pre),
+                sig_pre.to_string(),
+                auto_triggered,
+            ));
+        }
+
+        let Some((target_tab_id, needs_nav)) = self.ensure_fb_poster_worker_tab() else {
+            self.execute(AppCmd::FbSheetPostPrepareFailed {
+                run_id,
+                error: "Không mở được tab chạy ngầm Tự động đăng FB (đã đạt giới hạn số tab).".to_string(),
+            });
+            return;
+        };
+
+        let proxy = self.proxy.clone();
+        let sheet_u = self.fb_sheet_url.clone();
+        let script_u = self.fb_apps_script_url.clone();
+        let priv_clone = self.fb_sheet_privacy.clone();
+        let tmp_media_dir = self.exe_dir.join("user_data").join("tmp_fb_media");
+        std::thread::spawn(move || {
+            let row_val = match parse_json(&row_json) {
+                Ok(v) => v,
+                Err(_) => {
+                    let _ = proxy.send_event(AppCmd::FbSheetPostPrepareFailed {
+                        run_id,
+                        error: "Dữ liệu dòng Sheet không hợp lệ.".to_string(),
+                    });
+                    return;
+                }
+            };
+            let row_index = row_val.get("row_index").and_then(JsonVal::as_u64).unwrap_or(0) as usize;
+            let stt = row_val.get("stt").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let text = row_val.get("text").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let image_raw = row_val.get("image").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let video_raw = row_val.get("video").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let publish_raw = row_val.get("publish_at").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let content_sig = row_val.get("content_sig").and_then(JsonVal::as_str).unwrap_or("").to_string();
+            let (sheet_id, gid, _) = fb_sheet::parse_google_sheet_url(&sheet_u)
+                .unwrap_or_else(|_| (String::new(), "0".to_string(), String::new()));
+
+            let sched = fb_sheet::parse_schedule_time(&publish_raw);
+            if let fb_sheet::FbScheduleSpec::Invalid(err) = &sched {
+                let _ = proxy.send_event(AppCmd::FbSheetPostPrepareFailed {
+                    run_id,
+                    error: err.clone(),
+                });
+                return;
+            }
+            let status_target = match &sched {
+                fb_sheet::FbScheduleSpec::Schedule { .. } => "Đã lên lịch".to_string(),
+                _ => "Đã đăng".to_string(),
+            };
+
+            let resolved_media = match fb_sheet::resolve_media_local_files(&image_raw, &video_raw, &tmp_media_dir) {
+                Ok(m) => m,
+                Err(err) => {
+                    let _ = proxy.send_event(AppCmd::FbSheetPostPrepareFailed {
+                        run_id,
+                        error: err,
+                    });
+                    return;
+                }
+            };
+
+            if text.trim().is_empty() && resolved_media.media_paths.is_empty() {
+                fb_sheet::cleanup_temp_media_files(&resolved_media.temp_paths);
+                let _ = proxy.send_event(AppCmd::FbSheetPostPrepareFailed {
+                    run_id,
+                    error: "Dòng này trống cả Text, Ảnh và Video.".to_string(),
+                });
+                return;
+            }
+
+            let payload_json = JsonVal::obj(vec![
+                ("run_id", JsonVal::Str(run_id.clone())),
+                ("text", JsonVal::Str(text)),
+                ("privacy", JsonVal::Str(priv_clone)),
+                ("schedule", sched.to_json_val()),
+                ("use_cdp_media", JsonVal::Bool(!resolved_media.media_paths.is_empty())),
+                ("media_count", JsonVal::Num(resolved_media.media_paths.len() as f64)),
+                ("has_video", JsonVal::Bool(!video_raw.trim().is_empty())),
+            ])
+            .to_json();
+
+            let _ = proxy.send_event(AppCmd::DispatchFbPostToTab {
+                run_id,
+                tab_id: target_tab_id,
+                needs_nav,
+                payload_json,
+                media_paths: resolved_media.media_paths,
+                temp_paths: resolved_media.temp_paths,
+                sheet_id,
+                gid,
+                row_index,
+                stt,
+                content_sig,
+                apps_script_url: script_u,
+                status_target,
+                auto_triggered,
+            });
+        });
+    }
+
+    fn finish_fb_sheet_ui_restore(&mut self, auto_triggered: bool, ok: bool) {
+        self.ai_working = false;
+        self.ai_status_text.clear();
+        self.fb_sheet_return_tab_id = None;
+        self.fb_sheet_restore_ai_mode = None;
+        for tab in &mut self.tabs {
+            if tab.worker_kind.as_deref() == Some("fb_poster") {
+                tab.worker_status = if ok { "Sẵn sàng".to_string() } else { "Lỗi gần nhất".to_string() };
+            }
+        }
+        self.relayout();
+        self.sync_all_ui();
+        if auto_triggered && ok && self.fb_sheet_auto_watch {
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let _ = proxy.send_event(AppCmd::FbSheetAutoWatchTick);
+            });
         }
     }
 
@@ -13848,6 +23844,205 @@ impl TpBrowserApp {
             let _ = (wv, format);
             callback(Err("CapturePreview is only supported on Windows".to_string()));
         }
+    }
+
+    fn start_webchat_page_capture(&mut self, prompt: String, auto_submit: bool, auto_mode: bool) {
+        self.ensure_optional_shells();
+        self.custom_popup_id = "gemini_web".to_string();
+        self.custom_popup_title = "Gemini Web".to_string();
+        self.ensure_custom_popup_shell(DEFAULT_GEMINI_WEB_URL);
+        self.chat_channel = ChatChannel::Custom;
+        if self.ai_mode == AiDisplayMode::BubbleMinimized {
+            self.ai_mode = AiDisplayMode::FbPopup;
+        }
+        let Some(tab) = self.tabs.get(self.active_idx) else {
+            self.webchat_status_text = "⚠️ Không có Tab nào đang mở".to_string();
+            self.webchat_auto_mode = false;
+            self.relayout();
+            self.sync_all_ui();
+            return;
+        };
+        self.webchat_generation = self.webchat_generation.saturating_add(1);
+        let gen = self.webchat_generation;
+        if auto_mode {
+            self.webchat_auto_mode = true;
+            if !prompt.trim().is_empty() {
+                self.webchat_auto_goal = prompt.trim().to_string();
+            }
+            self.webchat_auto_step = self.webchat_auto_step.saturating_add(1);
+            self.webchat_status_text = format!("🤖 Bước {}/8: Đang chụp PNG & quét DOM...", self.webchat_auto_step);
+        } else {
+            self.webchat_status_text = "📸 Đang chụp PNG & quét DOM tab...".to_string();
+        }
+        self.webchat_busy = true;
+        self.webchat_confirm_action_json = None;
+        self.webchat_confirm_reason.clear();
+
+        let tab_id = tab.id;
+        let tab_title = tab.title.clone();
+        let tab_url = tab.url.clone();
+        self.pending_webchat_capture = Some(PendingWebChatCapture {
+            gen,
+            tab_id,
+            prompt,
+            auto_submit,
+            title: tab_title,
+            url: tab_url,
+            visible_text: String::new(),
+            elements_json: "[]".to_string(),
+            dom_done: false,
+            png_b64: String::new(),
+            png_done: false,
+        });
+
+        let dom_js = format!(
+            "if (window.__tpCollectDomForWebChat) {{ window.__tpCollectDomForWebChat({}); }} else if (window.ipc) {{ window.ipc.postMessage(JSON.stringify({{ cmd: 'webchat_dom_part', gen: {}, title: document.title || '', url: location.href || '', visible_text: (document.body && document.body.innerText ? document.body.innerText.slice(0, 3200) : ''), elements_json: '[]' }})); }}",
+            gen, gen
+        );
+        let _ = tab.webview.evaluate_script(&dom_js);
+
+        let proxy_timeout = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            let _ = proxy_timeout.send_event(AppCmd::WebChatDomTimeout { gen });
+        });
+
+        let proxy_img = self.proxy.clone();
+        Self::capture_webview_preview(&tab.webview, "png", move |res| {
+            let png_b64 = match res {
+                Ok(bytes) if !bytes.is_empty() && bytes.len() <= 6 * 1024 * 1024 => {
+                    screenshot::encode_base64(&bytes)
+                }
+                _ => String::new(),
+            };
+            let _ = proxy_img.send_event(AppCmd::WebChatScreenshotPart {
+                gen,
+                tab_id,
+                png_b64,
+            });
+        });
+
+        self.relayout();
+        self.sync_all_ui();
+    }
+
+    fn maybe_dispatch_pending_webchat(&mut self, gen: u64) {
+        let ready = self
+            .pending_webchat_capture
+            .as_ref()
+            .map(|c| c.gen == gen && c.dom_done && c.png_done)
+            .unwrap_or(false);
+        if !ready {
+            return;
+        }
+        let Some(cap) = self.pending_webchat_capture.take() else {
+            return;
+        };
+        let prompt = build_webchat_bridge_prompt(
+            &cap.prompt,
+            self.webchat_auto_step,
+            self.webchat_auto_mode,
+            &cap.title,
+            &cap.url,
+            &cap.visible_text,
+            &cap.elements_json,
+        );
+        let payload = format!(
+            "{{\"prompt\":\"{}\",\"png_b64\":\"{}\",\"auto_submit\":{},\"title\":\"{}\",\"url\":\"{}\"}}",
+            Self::escape_json(&prompt),
+            Self::escape_json(&cap.png_b64),
+            cap.auto_submit,
+            Self::escape_json(&cap.title),
+            Self::escape_json(&cap.url)
+        );
+        if let Some(cs) = &self.custom_popup_shell {
+            let js = format!(
+                "if (window.__tpInjectWebChatContext) window.__tpInjectWebChatContext({});",
+                payload
+            );
+            let _ = cs.evaluate_script(&js);
+        }
+        self.webchat_status_text = if cap.png_b64.is_empty() {
+            "📤 Đang chèn DOM vào Gemini Web...".to_string()
+        } else {
+            "📤 Đang dán ảnh PNG + DOM vào Gemini Web...".to_string()
+        };
+        self.sync_all_ui();
+    }
+
+    fn execute_single_webchat_action(&mut self, act_json: &str) {
+        if let Ok(val) = parse_json(act_json) {
+            let act_type = val.get("type").and_then(JsonVal::as_str).unwrap_or("");
+            if act_type == "navigate" {
+                if let Some(url) = val.get("url").and_then(JsonVal::as_str) {
+                    self.execute(AppCmd::NavigateActive(url.to_string()));
+                    return;
+                }
+            } else if act_type == "new_tab" {
+                if let Some(url) = val.get("url").and_then(JsonVal::as_str) {
+                    let isolated = val.get("isolated").and_then(JsonVal::as_bool).unwrap_or(false);
+                    self.add_tab(url, isolated);
+                    return;
+                }
+            } else if act_type == "split_view" {
+                self.execute(AppCmd::CycleViewMode);
+                return;
+            }
+        }
+        if let Some(tab) = self.tabs.get(self.active_idx) {
+            let js = format!(
+                "if (window.__tpExecuteDomAction) window.__tpExecuteDomAction({});",
+                act_json
+            );
+            let _ = tab.webview.evaluate_script(&js);
+        }
+    }
+
+    fn enqueue_and_run_webchat_actions(&mut self, actions_json: &str) {
+        self.webchat_action_queue.clear();
+        if let Ok(JsonVal::Arr(arr)) = parse_json(actions_json) {
+            for item in arr {
+                self.webchat_action_queue.push_back(item.to_json());
+            }
+        }
+        self.drain_webchat_action_queue();
+    }
+
+    fn drain_webchat_action_queue(&mut self) {
+        let mut ran = 0usize;
+        while let Some(act_json) = self.webchat_action_queue.pop_front() {
+            if let Some(reason) = action_requires_user_confirmation(&act_json) {
+                self.webchat_confirm_action_json = Some(act_json);
+                self.webchat_confirm_reason = reason.clone();
+                self.webchat_busy = false;
+                self.webchat_status_text = format!("⚠️ Chờ xác nhận thao tác: {}", reason);
+                self.relayout();
+                self.sync_all_ui();
+                return;
+            }
+            self.execute_single_webchat_action(&act_json);
+            ran += 1;
+        }
+        self.webchat_pending_actions_json = "[]".to_string();
+        if self.webchat_auto_mode && !self.webchat_pending_done && self.webchat_auto_step < 8 {
+            let gen = self.webchat_generation;
+            self.webchat_busy = true;
+            self.webchat_status_text = format!("🤖 Đã chạy {} bước — chuẩn bị vòng kế...", ran);
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1600));
+                let _ = proxy.send_event(AppCmd::WebChatAutoNextStep { gen });
+            });
+        } else {
+            self.webchat_busy = false;
+            if self.webchat_auto_mode {
+                self.webchat_auto_mode = false;
+                self.webchat_status_text = "✅ Agent đã hoàn thành".to_string();
+            } else {
+                self.webchat_status_text = format!("⚡ Đã thực thi {} bước lên Tab", ran);
+            }
+        }
+        self.sync_all_ui();
     }
 
     fn sync_extension_ui_and_tabs(&self, ok: bool, message: &str) {
@@ -13988,6 +24183,133 @@ impl TpBrowserApp {
         #[cfg(not(target_os = "windows"))]
         {
             let _ = (target_ext_id, enabled);
+        }
+    }
+
+    fn apply_workspace_extension_policy(&self, workspace_id: &str) {
+        let Some(ws) = self.workspaces.iter().find(|w| w.id == workspace_id) else {
+            return;
+        };
+        let is_custom = ws.extension_mode == "custom";
+        let allowed_list = ws.enabled_extensions.clone();
+        let disabled_global = self.disabled_extension_ids.clone();
+        let uses_default_container = ws.allowed_containers.iter().any(|c| c == "default");
+
+        let mut ext_policy: HashMap<String, bool> = HashMap::new();
+        for meta in &self.loaded_extensions {
+            if meta.ext_id.is_empty() {
+                continue;
+            }
+            let key = meta.ext_id.to_ascii_lowercase();
+            let wanted = if is_custom {
+                allowed_list.iter().any(|x| {
+                    x.eq_ignore_ascii_case(&meta.ext_id)
+                        || (!meta.id.is_empty() && x.eq_ignore_ascii_case(&meta.id))
+                })
+            } else {
+                !disabled_global.iter().any(|d| {
+                    d.eq_ignore_ascii_case(&meta.ext_id)
+                        || (!meta.id.is_empty() && d.eq_ignore_ascii_case(&meta.id))
+                })
+            };
+            ext_policy.insert(key, wanted);
+        }
+
+        let mut seen_profiles = HashSet::new();
+        let mut target_webviews: Vec<(&WebView, bool)> = Vec::new();
+        // Keep "default" profile synced: custom if active Space uses "default", otherwise global shared state
+        if self.active_workspace_id == workspace_id {
+            seen_profiles.insert("default".to_string());
+            let default_uses_custom = is_custom && uses_default_container;
+            target_webviews.push((&self.tab_shell, default_uses_custom));
+        }
+        for tab in &self.tabs {
+            if tab.workspace_id != workspace_id || tab.worker_kind.is_some() {
+                continue;
+            }
+            if tab.container_id.starts_with("private_") && !self.allow_extensions_in_private {
+                continue;
+            }
+            if seen_profiles.insert(tab.profile_name.clone()) {
+                target_webviews.push((&tab.webview, is_custom));
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            for (wv, apply_custom) in target_webviews {
+                let core = wv.webview();
+                let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
+                    continue;
+                };
+                let Ok(profile) = (unsafe { wv13.Profile() }) else {
+                    continue;
+                };
+                let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
+                    continue;
+                };
+                let policy_map = ext_policy.clone();
+                let custom_flag = apply_custom;
+                let allowed_ids = allowed_list.clone();
+                let disabled_ids = disabled_global.clone();
+                let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |err, list| {
+                    if err.is_err() {
+                        return Ok(());
+                    }
+                    if let Some(list) = list {
+                        let mut count = 0u32;
+                        if unsafe { list.Count(&mut count) }.is_ok() {
+                            for i in 0..count {
+                                if let Ok(ext) = unsafe { list.GetValueAtIndex(i) } {
+                                    let mut id_ptr = PWSTR::null();
+                                    let id = if unsafe { ext.Id(&mut id_ptr) }.is_ok() {
+                                        take_pwstr(id_ptr)
+                                    } else {
+                                        String::new()
+                                    };
+                                    let mut name_ptr = PWSTR::null();
+                                    let com_name = if unsafe { ext.Name(&mut name_ptr) }.is_ok() {
+                                        take_pwstr(name_ptr)
+                                    } else {
+                                        String::new()
+                                    };
+                                    let lower_name = com_name.to_ascii_lowercase();
+                                    let is_builtin_wv2 = id == "dgiklkfkllikcanfonkcabmbdfmgleag"
+                                        || id == "mhjfbmdgcfjbbpaeojofohoefgiehjai"
+                                        || lower_name.starts_with("microsoft ");
+                                    if id.is_empty() || is_builtin_wv2 {
+                                        continue;
+                                    }
+                                    let id_lower = id.to_ascii_lowercase();
+                                    let wanted = if custom_flag {
+                                        if let Some(&mapped) = policy_map.get(&id_lower) {
+                                            mapped
+                                        } else {
+                                            allowed_ids.iter().any(|x| {
+                                                x.eq_ignore_ascii_case(&id)
+                                                    || (lower_name.contains("ublock") && x.eq_ignore_ascii_case("ublock"))
+                                            })
+                                        }
+                                    } else {
+                                        !disabled_ids.iter().any(|d| {
+                                            d.eq_ignore_ascii_case(&id)
+                                                || (lower_name.contains("ublock") && d.eq_ignore_ascii_case("ublock"))
+                                        })
+                                    };
+                                    let en_handler = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
+                                    let _ = unsafe { ext.Enable(wanted, &en_handler) };
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                }));
+                let _ = unsafe { profile7.GetBrowserExtensions(&handler) };
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (ext_policy, target_webviews, allowed_list, disabled_global);
         }
     }
 
@@ -14268,6 +24590,14 @@ impl TpBrowserApp {
             enabled: true,
         });
         self.loaded_extensions = next;
+        if self
+            .workspaces
+            .iter()
+            .any(|w| w.id == self.active_workspace_id && w.extension_mode == "custom")
+        {
+            let act_ws = self.active_workspace_id.clone();
+            self.apply_workspace_extension_policy(&act_ws);
+        }
     }
 
     fn json_str_array(items: &[String]) -> String {
@@ -14525,7 +24855,7 @@ impl TpBrowserApp {
         let req_id = self.next_mcp_req_id;
         self.next_mcp_req_id = self.next_mcp_req_id.wrapping_add(1).max(1);
         let wrapped = format!(
-            "(async function(){{ try {{ var __res = await (async function(){{ {} }})(); var __out = (__res === undefined) ? null : __res; window.ipc.postMessage(JSON.stringify({{ cmd: \"mcp_callback\", req_id: {}, ok: true, data: __out }})); }} catch (err) {{ window.ipc.postMessage(JSON.stringify({{ cmd: \"mcp_callback\", req_id: {}, ok: false, error: String(err && err.stack ? err.stack : err) }})); }} }})();",
+            "(async function(){{ var __bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') ? window.chrome.webview : window.ipc; try {{ var __res = await (async function(){{ {} }})(); var __out = (__res === undefined) ? null : __res; __bus.postMessage(JSON.stringify({{ cmd: \"mcp_callback\", req_id: {}, ok: true, data: __out }})); }} catch (err) {{ __bus.postMessage(JSON.stringify({{ cmd: \"mcp_callback\", req_id: {}, ok: false, error: String(err && err.stack ? err.stack : err) }})); }} }})();",
             js_body, req_id, req_id
         );
         self.mcp_pending.insert(req_id, reply.clone());
@@ -15056,6 +25386,130 @@ impl TpBrowserApp {
                             Self::capture_webview_full_page(wv, &format, on_captured);
                         } else {
                             Self::capture_webview_preview(wv, &format, on_captured);
+                        }
+                    }
+                    "tp_cdp_call" => {
+                        let target = args
+                            .get("target")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| args.get("target").and_then(|v| v.as_u64()).map(|n| n.to_string()))
+                            .unwrap_or_else(|| "active".to_string());
+                        let Some(method) = args.get("method").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) else {
+                            let _ = reply.send(Err("Missing required 'method' argument".to_string()));
+                            return;
+                        };
+                        let params_str = args
+                            .get("params_json")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string)
+                            .or_else(|| args.get("params").map(JsonVal::to_json))
+                            .unwrap_or_else(|| "{}".to_string());
+                        match self.resolve_mcp_webview(&target) {
+                            Ok(wv) => cdp_bridge::call_cdp_method(wv, method, &params_str, move |res| {
+                                let _ = reply.send(res);
+                            }),
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
+                        }
+                    }
+                    "tp_set_file_input_files" => {
+                        let target = args
+                            .get("target")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| args.get("target").and_then(|v| v.as_u64()).map(|n| n.to_string()))
+                            .unwrap_or_else(|| "active".to_string());
+                        let Some(selector) = args.get("selector").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) else {
+                            let _ = reply.send(Err("Missing required 'selector' argument".to_string()));
+                            return;
+                        };
+                        let files: Vec<String> = match args.get("files") {
+                            Some(JsonVal::Arr(arr)) => arr
+                                .iter()
+                                .filter_map(|v| v.as_str().map(ToString::to_string))
+                                .collect(),
+                            Some(JsonVal::Str(single)) if !single.trim().is_empty() => {
+                                vec![single.clone()]
+                            }
+                            _ => Vec::new(),
+                        };
+                        if files.is_empty() {
+                            let _ = reply.send(Err("Missing non-empty 'files' array".to_string()));
+                            return;
+                        }
+                        match self.resolve_mcp_webview(&target) {
+                            Ok(wv) => cdp_bridge::cdp_set_file_input_files(wv, selector, files, move |res| {
+                                let _ = reply.send(res);
+                            }),
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
+                        }
+                    }
+                    "tp_cdp_click" => {
+                        let target = args
+                            .get("target")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| args.get("target").and_then(|v| v.as_u64()).map(|n| n.to_string()))
+                            .unwrap_or_else(|| "active".to_string());
+                        let selector = args
+                            .get("selector")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string);
+                        let coords = match (args.get("x").and_then(JsonVal::as_f64), args.get("y").and_then(JsonVal::as_f64)) {
+                            (Some(x), Some(y)) => Some((x, y)),
+                            _ => None,
+                        };
+                        let button = args
+                            .get("button")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("left");
+                        let click_count = args
+                            .get("click_count")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(1) as u32;
+                        match self.resolve_mcp_webview(&target) {
+                            Ok(wv) => cdp_bridge::cdp_click_target(wv, selector, coords, button, click_count, move |res| {
+                                let _ = reply.send(res);
+                            }),
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
+                        }
+                    }
+                    "tp_cdp_type" => {
+                        let target = args
+                            .get("target")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| args.get("target").and_then(|v| v.as_u64()).map(|n| n.to_string()))
+                            .unwrap_or_else(|| "active".to_string());
+                        let selector = args
+                            .get("selector")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string);
+                        let text = args
+                            .get("text")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string);
+                        let key = args
+                            .get("key")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string);
+                        let submit_enter = args
+                            .get("submit_enter")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        match self.resolve_mcp_webview(&target) {
+                            Ok(wv) => cdp_bridge::cdp_type_target(wv, selector, text, key, submit_enter, move |res| {
+                                let _ = reply.send(res);
+                            }),
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
                         }
                     }
                     _ => {
@@ -15778,12 +26232,14 @@ impl WindowRegistry {
             app.ai_shell = None;
             app.dock_resizer_shell = None;
             app.sidebar_resizer_shell = None;
+            app.split_resizer_shell = None;
             app.settings_shell = None;
             app.fb_shell = None;
             app.zalo_shell = None;
             app.custom_popup_shell = None;
             app.glance_backdrop_shell = None;
             app.glance_header_shell = None;
+            app.glance_rail_shell = None;
             app.glance_body_shells.clear();
             true
         } else {
@@ -15841,7 +26297,10 @@ impl WindowRegistry {
         source.mru_cycle_ids = None;
         if source.split_paired_tab_id == Some(tab_id) {
             source.split_paired_tab_id = None;
+            source.split_extra_tab_ids.clear();
             source.view_mode = ContentViewMode::SingleTab;
+        } else {
+            source.split_extra_tab_ids.retain(|id| *id != tab_id);
         }
         if let Some(active_id) = previous_active_id.filter(|id| *id != tab_id) {
             source.active_idx = source.tabs.iter().position(|tab| tab.id == active_id).unwrap_or(0);
@@ -15895,6 +26354,506 @@ impl WindowRegistry {
         let moved = Self::move_live_tab(&mut source, primary, tab_id, false);
         self.secondary.insert(source_id, source);
         moved
+    }
+}
+
+fn little_zen_normalize_openai_base(base_url: &str) -> String {
+    let mut b = base_url.trim().trim_end_matches('/').to_string();
+    if b.is_empty() {
+        return "http://127.0.0.1:8045/v1".to_string();
+    }
+    if let Some(stripped) = b.strip_suffix("/chat/completions") {
+        b = stripped.to_string();
+    }
+    if !b.ends_with("/v1") && !b.ends_with("/v1beta") {
+        format!("{}/v1", b)
+    } else {
+        b
+    }
+}
+
+fn build_little_zen_ai_request_json(provider: &str, model: &str, prompt: &str) -> String {
+    let sys = "Bạn là trợ lý Little Zen gọn nhẹ trong trình duyệt TPbrowser. Trả lời tiếng Việt ngắn gọn, rõ ràng, đúng trọng tâm.";
+    if provider.eq_ignore_ascii_case("gemini") {
+        JsonVal::obj(vec![
+            (
+                "systemInstruction",
+                JsonVal::obj(vec![(
+                    "parts",
+                    JsonVal::Arr(vec![JsonVal::obj(vec![("text", JsonVal::Str(sys.to_string()))])]),
+                )]),
+            ),
+            (
+                "contents",
+                JsonVal::Arr(vec![JsonVal::obj(vec![
+                    ("role", JsonVal::Str("user".to_string())),
+                    (
+                        "parts",
+                        JsonVal::Arr(vec![JsonVal::obj(vec![("text", JsonVal::Str(prompt.to_string()))])]),
+                    ),
+                ])]),
+            ),
+            (
+                "generationConfig",
+                JsonVal::obj(vec![("temperature", JsonVal::Num(0.25))]),
+            ),
+        ])
+        .to_json()
+    } else {
+        let model_name = if model.trim().is_empty() {
+            "gemini-2.5-flash"
+        } else {
+            model.trim()
+        };
+        JsonVal::obj(vec![
+            ("model", JsonVal::Str(model_name.to_string())),
+            (
+                "messages",
+                JsonVal::Arr(vec![
+                    JsonVal::obj(vec![
+                        ("role", JsonVal::Str("system".to_string())),
+                        ("content", JsonVal::Str(sys.to_string())),
+                    ]),
+                    JsonVal::obj(vec![
+                        ("role", JsonVal::Str("user".to_string())),
+                        ("content", JsonVal::Str(prompt.to_string())),
+                    ]),
+                ]),
+            ),
+            ("temperature", JsonVal::Num(0.25)),
+        ])
+        .to_json()
+    }
+}
+
+fn extract_little_zen_ai_reply(provider: &str, raw_json: &str) -> Result<String, String> {
+    let val = parse_json(raw_json).map_err(|_| {
+        let preview = raw_json.trim().chars().take(180).collect::<String>();
+        if preview.is_empty() {
+            "Không kết nối được tới endpoint AI.".to_string()
+        } else {
+            format!("Phản hồi AI không hợp lệ: {}", preview)
+        }
+    })?;
+    if let Some(err_msg) = val
+        .get("error")
+        .and_then(|e| e.get("message").or(Some(e)))
+        .and_then(JsonVal::as_str)
+    {
+        return Err(format!("Lỗi từ AI: {}", err_msg));
+    }
+    if provider.eq_ignore_ascii_case("gemini") {
+        let txt = val
+            .get("candidates")
+            .and_then(JsonVal::as_arr)
+            .and_then(|arr| arr.first())
+            .and_then(|c| c.get("content"))
+            .and_then(|c| c.get("parts"))
+            .and_then(JsonVal::as_arr)
+            .and_then(|arr| arr.first())
+            .and_then(|p| p.get("text"))
+            .and_then(JsonVal::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if txt.is_empty() {
+            Err("Gemini không trả về nội dung.".to_string())
+        } else {
+            Ok(txt)
+        }
+    } else {
+        let txt = val
+            .get("choices")
+            .and_then(JsonVal::as_arr)
+            .and_then(|arr| arr.first())
+            .and_then(|c| c.get("message"))
+            .and_then(|m| m.get("content"))
+            .and_then(JsonVal::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if txt.is_empty() {
+            Err("Endpoint AI không trả về nội dung.".to_string())
+        } else {
+            Ok(txt)
+        }
+    }
+}
+
+fn call_little_zen_ai(
+    provider: &str,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    prompt: &str,
+) -> Result<String, String> {
+    let endpoint = if provider.eq_ignore_ascii_case("gemini") {
+        if api_key.trim().is_empty() {
+            return Err("Chưa nhập Gemini API Key trong Cài đặt AI.".to_string());
+        }
+        let m = if model.trim().is_empty() { "gemini-2.5-flash" } else { model.trim() };
+        format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            m,
+            api_key.trim()
+        )
+    } else {
+        format!("{}/chat/completions", little_zen_normalize_openai_base(base_url))
+    };
+
+    let body_json = build_little_zen_ai_request_json(provider, model, prompt);
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let req_path = std::env::temp_dir().join(format!("tp_lz_ai_{}.json", nonce));
+    fs::write(&req_path, body_json.as_bytes()).map_err(|e| format!("Lỗi tạo payload tạm: {}", e))?;
+
+    let mut args = vec![
+        "-sS".to_string(),
+        "-m".to_string(),
+        "25".to_string(),
+        "-X".to_string(),
+        "POST".to_string(),
+        "-H".to_string(),
+        "Content-Type: application/json".to_string(),
+    ];
+    if !provider.eq_ignore_ascii_case("gemini") && !api_key.trim().is_empty() {
+        args.push("-H".to_string());
+        args.push(format!("Authorization: Bearer {}", api_key.trim()));
+    }
+    args.push("-d".to_string());
+    args.push(format!("@{}", req_path.to_string_lossy()));
+    args.push(endpoint);
+
+    let mut cmd = std::process::Command::new("curl.exe");
+    cmd.args(&args);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output();
+    let _ = fs::remove_file(&req_path);
+
+    let out = out.map_err(|e| format!("Không gọi được curl.exe: {}", e))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    if stdout.trim().is_empty() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            "Không kết nối được tới dịch vụ AI.".to_string()
+        } else {
+            format!("Lỗi kết nối AI: {}", stderr)
+        });
+    }
+    extract_little_zen_ai_reply(provider, &stdout)
+}
+
+const LITTLE_ZEN_BODY_INIT_JS: &str = r##"(function(){
+  if (window.__tpLittleZenBodyInit) return;
+  window.__tpLittleZenBodyInit = true;
+  if (window !== window.top) return;
+  function postBus(obj) {
+    try {
+      var bus = (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function")
+        ? window.chrome.webview
+        : window.ipc;
+      if (bus && bus.postMessage) bus.postMessage(JSON.stringify(obj));
+    } catch (_) {}
+  }
+  function postMeta() {
+    postBus({
+      cmd: "little_zen_meta",
+      url: String(window.location.href || ""),
+      title: String(document.title || "")
+    });
+  }
+  window.addEventListener("DOMContentLoaded", postMeta, { once: true });
+  window.addEventListener("popstate", postMeta);
+  window.addEventListener("hashchange", postMeta);
+  try {
+    var origPush = history.pushState;
+    if (origPush) {
+      history.pushState = function() {
+        var r = origPush.apply(this, arguments);
+        setTimeout(postMeta, 40);
+        return r;
+      };
+    }
+  } catch (_) {}
+  try {
+    var tObs = new MutationObserver(postMeta);
+    var startObs = function() {
+      var target = document.querySelector("title") || document.head || document.documentElement;
+      if (target) tObs.observe(target, { childList: true, subtree: true, characterData: true });
+    };
+    if (document.head || document.documentElement) startObs();
+    else window.addEventListener("DOMContentLoaded", startObs, { once: true });
+  } catch (_) {}
+  window.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && !e.defaultPrevented) {
+      postBus({ cmd: "close_little_zen" });
+    } else if (e.ctrlKey && e.altKey && (e.code === "Space" || e.key === " ")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      postBus({ cmd: "toggle_little_zen" });
+    }
+  }, true);
+})();"##;
+
+struct LittleZenRuntime {
+    window: Window,
+    header_wv: WebView,
+    body_wv: WebView,
+    visible: bool,
+    pinned: bool,
+    web_mode: bool,
+    current_url: String,
+    current_title: String,
+}
+
+impl LittleZenRuntime {
+    fn create(
+        target: &EventLoopWindowTarget<AppEvent>,
+        web_context: &mut WebContext,
+        tab_shell: &WebView,
+        proxy: WindowProxy,
+        theme: &str,
+        font_preset: &str,
+        font_size: &str,
+        exe_dir: &Path,
+    ) -> wry::Result<Self> {
+        let shared_env = tab_shell.environment();
+        let width_log = 780u32;
+        let height_log = 540u32;
+        let mut builder = WindowBuilder::new()
+            .with_title("TPbrowser — Little Zen")
+            .with_decorations(false)
+            .with_visible(false)
+            .with_always_on_top(true)
+            .with_window_icon(TpBrowserApp::build_window_icon("ribbon", theme))
+            .with_inner_size(LogicalSize::new(width_log, height_log))
+            .with_min_inner_size(LogicalSize::new(480, 320));
+        #[cfg(target_os = "windows")]
+        {
+            builder = builder.with_undecorated_shadow(true);
+        }
+        let window = builder
+            .build(target)
+            .map_err(|e| wry::Error::Io(std::io::Error::other(e.to_string())))?;
+        let _ = window.set_skip_taskbar(true);
+
+        let scale = window.scale_factor();
+        let sz = window.inner_size().to_logical::<u32>(scale);
+        let w = sz.width.max(width_log);
+        let h = sz.height.max(height_log);
+
+        let proxy_hdr = proxy.clone();
+        let header_html = inject_ui_html_with_font(LITTLE_ZEN_HTML, theme, font_preset, font_size);
+        let header_wv = WebViewBuilder::new_with_web_context(web_context)
+            .with_environment(shared_env.clone())
+            .with_profile_name("default".to_string())
+            .with_transparent(true)
+            .with_theme(Theme::Light)
+            .with_html(header_html)
+            .with_ipc_handler(move |req| {
+                TpBrowserApp::handle_ipc(&proxy_hdr, req.body(), None);
+            })
+            .with_bounds(Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(w, h).into(),
+            })
+            .build_as_child(&window)?;
+
+        let proxy_body = proxy.clone();
+        let proxy_load = proxy.clone();
+        let proxy_popup = proxy;
+        let body_wv = WebViewBuilder::new_with_web_context(web_context)
+            .with_environment(shared_env)
+            .with_browser_extensions_enabled(true)
+            .with_extensions_path(exe_dir.join("extensions"))
+            .with_profile_name("default".to_string())
+            .with_user_agent(CHROME_USER_AGENT)
+            .with_autoplay(true)
+            .with_clipboard(true)
+            .with_theme(Theme::Light)
+            .with_visible(false)
+            .with_initialization_script(LITTLE_ZEN_BODY_INIT_JS)
+            .with_url("about:blank")
+            .with_on_page_load_handler(move |ev, loaded_url| {
+                if matches!(ev, PageLoadEvent::Finished) && !loaded_url.eq_ignore_ascii_case("about:blank") {
+                    proxy_load.send_event(AppCmd::LittleZenMeta {
+                        url: loaded_url,
+                        title: String::new(),
+                    });
+                }
+            })
+            .with_new_window_req_handler(move |target_url, _| {
+                if target_url.starts_with("http") {
+                    proxy_popup.send_event(AppCmd::LittleZenNavigate(target_url));
+                }
+                wry::NewWindowResponse::Deny
+            })
+            .with_bounds(Rect {
+                position: LogicalPosition::new(0, LITTLE_ZEN_HEADER_HEIGHT as i32).into(),
+                size: LogicalSize::new(w, h.saturating_sub(LITTLE_ZEN_HEADER_HEIGHT).max(160)).into(),
+            })
+            .build_as_child(&window)?;
+        #[cfg(target_os = "windows")]
+        install_stealth_ipc_handler(&body_wv, proxy_body, None);
+
+        let rt = Self {
+            window,
+            header_wv,
+            body_wv,
+            visible: false,
+            pinned: true,
+            web_mode: false,
+            current_url: String::new(),
+            current_title: String::new(),
+        };
+        rt.relayout();
+        rt.sync_meta(theme);
+        Ok(rt)
+    }
+
+    fn window_id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    fn relayout(&self) {
+        let scale = self.window.scale_factor();
+        let sz = self.window.inner_size().to_logical::<u32>(scale);
+        let w = sz.width.max(460);
+        let h = sz.height.max(300);
+        if self.web_mode {
+            let _ = self.header_wv.set_bounds(Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(w, LITTLE_ZEN_HEADER_HEIGHT).into(),
+            });
+            let _ = self.body_wv.set_bounds(Rect {
+                position: LogicalPosition::new(0, LITTLE_ZEN_HEADER_HEIGHT as i32).into(),
+                size: LogicalSize::new(w, h.saturating_sub(LITTLE_ZEN_HEADER_HEIGHT).max(120)).into(),
+            });
+            let _ = self.body_wv.set_visible(true);
+        } else {
+            let _ = self.body_wv.set_visible(false);
+            let _ = self.header_wv.set_bounds(Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(w, h).into(),
+            });
+        }
+    }
+
+    fn sync_meta(&self, theme: &str) {
+        let payload = JsonVal::obj(vec![
+            ("ui_theme", JsonVal::Str(theme.to_string())),
+            ("pinned", JsonVal::Bool(self.pinned)),
+            ("web_mode", JsonVal::Bool(self.web_mode)),
+            ("url", JsonVal::Str(self.current_url.clone())),
+            ("title", JsonVal::Str(self.current_title.clone())),
+            (
+                "hotkey_label",
+                JsonVal::Str(TpBrowserApp::little_zen_hotkey_label().to_string()),
+            ),
+        ])
+        .to_json();
+        let js = format!("if (window.__tpLittleZenSync) window.__tpLittleZenSync({});", payload);
+        let _ = self.header_wv.evaluate_script(&js);
+    }
+
+    #[cfg(target_os = "windows")]
+    fn center_on_cursor_monitor(&self) {
+        const MONITOR_DEFAULTTONEAREST: u32 = 2;
+        unsafe {
+            let mut pt = WinPoint { x: 0, y: 0 };
+            GetCursorPos(&mut pt);
+            let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            let mut info = MonitorInfo {
+                cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                monitor: WinRect { left: 0, top: 0, right: 0, bottom: 0 },
+                work: WinRect { left: 0, top: 0, right: 0, bottom: 0 },
+                flags: 0,
+            };
+            if mon != 0 && GetMonitorInfoW(mon, &mut info) != 0 {
+                let sz = self.window.outer_size();
+                let w = sz.width as i32;
+                let h = sz.height as i32;
+                let mw = (info.work.right - info.work.left).max(w);
+                let mh = (info.work.bottom - info.work.top).max(h);
+                let x = info.work.left + (mw - w) / 2;
+                let y = info.work.top + ((mh - h) as f32 * 0.28) as i32;
+                self.window.set_outer_position(PhysicalPosition::new(x, y));
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn center_on_cursor_monitor(&self) {}
+
+    fn show_and_focus(&mut self, theme: &str, select_input: bool) {
+        if !self.visible {
+            self.center_on_cursor_monitor();
+        }
+        self.visible = true;
+        self.window.set_visible(true);
+        self.window.set_always_on_top(self.pinned);
+        #[cfg(target_os = "windows")]
+        {
+            let hwnd = self.window.hwnd() as isize;
+            unsafe {
+                ShowWindow(hwnd, 5); // SW_SHOW
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+            }
+        }
+        self.window.set_focus();
+        self.relayout();
+        self.sync_meta(theme);
+        let _ = self.header_wv.focus();
+        let _ = self.header_wv.evaluate_script(&format!(
+            "if (window.__tpFocusLittleZenInput) window.__tpFocusLittleZenInput({});",
+            select_input
+        ));
+    }
+
+    fn hide(&mut self) {
+        self.visible = false;
+        self.window.set_visible(false);
+    }
+
+    fn toggle(&mut self, theme: &str) {
+        #[cfg(target_os = "windows")]
+        let is_fg = self.visible && unsafe { GetForegroundWindow() == self.window.hwnd() as isize };
+        #[cfg(not(target_os = "windows"))]
+        let is_fg = self.visible;
+
+        if !self.visible || !is_fg {
+            self.show_and_focus(theme, true);
+        } else {
+            self.hide();
+        }
+    }
+
+    fn navigate(&mut self, url: &str, theme: &str) {
+        self.web_mode = true;
+        self.current_url = url.to_string();
+        if self.current_title.is_empty() {
+            self.current_title = TpBrowserApp::title_from_url(url);
+        }
+        let _ = self.body_wv.load_url(url);
+        self.relayout();
+        self.sync_meta(theme);
+        if self.visible {
+            let _ = self.body_wv.focus();
+        }
+    }
+
+    fn show_home(&mut self, theme: &str) {
+        self.web_mode = false;
+        self.relayout();
+        self.sync_meta(theme);
+        let _ = self.header_wv.focus();
     }
 }
 
@@ -16029,6 +26988,7 @@ fn main() -> wry::Result<()> {
     }
     let _ = clamp_live_window_to_monitor(&app.window);
     let mut windows = WindowRegistry::new(primary_window_id, pending_recovery, crash_detected);
+    let mut little_zen: Option<LittleZenRuntime> = None;
     windows.persist_recovery_snapshot(&mut app, false);
     if has_crashed_secondary && !is_silent {
         let _ = app.proxy.send_event(AppCmd::RecoverWindows);
@@ -16067,6 +27027,31 @@ fn main() -> wry::Result<()> {
                 }
             }
             Event::WindowEvent { window_id, event, .. } if window_id != windows.primary_window_id => {
+                if little_zen.as_ref().is_some_and(|lz| lz.window_id() == window_id) {
+                    if let Some(lz) = little_zen.as_mut() {
+                        match event {
+                            WindowEvent::CloseRequested => lz.hide(),
+                            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                                lz.relayout();
+                            }
+                            WindowEvent::KeyboardInput {
+                                event: KeyEvent { physical_key, state: ElementState::Pressed, .. },
+                                ..
+                            } => {
+                                if physical_key == KeyCode::Escape {
+                                    lz.hide();
+                                } else if physical_key == KeyCode::Space && modifiers.control_key() && modifiers.alt_key() {
+                                    lz.toggle(&app.ui_theme);
+                                }
+                            }
+                            WindowEvent::ModifiersChanged(new_mods) => {
+                                modifiers = new_mods;
+                            }
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
                 let mut close_secondary = false;
                 let mut moved_or_resized = false;
                 if let Some(secondary) = windows.secondary.get_mut(&window_id) {
@@ -16100,6 +27085,7 @@ fn main() -> wry::Result<()> {
                 WindowEvent::CloseRequested => {
                     app.execute(AppCmd::WinClose);
                     if app.should_exit {
+                        TpBrowserApp::shutdown_local_tts_daemon();
                         windows.persist_recovery_snapshot(&mut app, true);
                         *control_flow = ControlFlow::Exit;
                     } else {
@@ -16184,6 +27170,16 @@ fn main() -> wry::Result<()> {
                         app.execute(AppCmd::CloseGlance);
                     } else if physical_key == KeyCode::Escape && app.command_bar_open {
                         app.execute(AppCmd::CloseCommandBar);
+                    } else if physical_key == KeyCode::Escape && app.floating_urlbar_open {
+                        app.execute(AppCmd::CloseFloatingUrlBar);
+                    } else if physical_key == KeyCode::Escape && app.sidebar_menu_open {
+                        app.sidebar_menu_open = false;
+                        let _ = app.tab_shell.evaluate_script(
+                            "if (window.__tpCloseAllSidebarMenus) window.__tpCloseAllSidebarMenus(true);",
+                        );
+                        app.relayout();
+                    } else if physical_key == KeyCode::Escape && app.downloads_drawer_open {
+                        app.execute(AppCmd::CloseDownloadsDrawer);
                     } else if modifiers.control_key() && !modifiers.alt_key() {
                         match physical_key {
                             KeyCode::KeyT if modifiers.shift_key() => {
@@ -16250,7 +27246,17 @@ fn main() -> wry::Result<()> {
                                 app.execute(AppCmd::ToggleFindBar)
                             }
                             KeyCode::KeyH if !modifiers.shift_key() => {
-                                app.execute(AppCmd::OpenHistory)
+                                if app.tab_orientation == TabOrientation::VerticalLeft {
+                                    app.execute(AppCmd::ToggleLibraryTab("history".to_string()))
+                                } else {
+                                    app.execute(AppCmd::OpenHistory)
+                                }
+                            }
+                            KeyCode::KeyJ if !modifiers.shift_key() => {
+                                app.execute(AppCmd::ToggleDownloadsDrawer)
+                            }
+                            KeyCode::KeyO if modifiers.shift_key() => {
+                                app.execute(AppCmd::ToggleLibraryTab("bookmarks".to_string()))
                             }
                             KeyCode::KeyP if !modifiers.shift_key() => {
                                 app.execute(AppCmd::PrintActive)
@@ -16298,6 +27304,9 @@ fn main() -> wry::Result<()> {
                             KeyCode::KeyC => app.execute(AppCmd::ToggleCompactMode),
                             KeyCode::ArrowLeft => app.execute(AppCmd::PrevWorkspace),
                             KeyCode::ArrowRight => app.execute(AppCmd::NextWorkspace),
+                            KeyCode::Space => {
+                                let _ = app.proxy.send_event(AppCmd::ToggleLittleZen);
+                            }
                             _ => {}
                         }
                     } else if modifiers.alt_key() && !modifiers.control_key() && !modifiers.shift_key()
@@ -16326,6 +27335,7 @@ fn main() -> wry::Result<()> {
                                 isolated: true,
                                 container_id: None,
                             }),
+                            KeyCode::KeyR => app.execute(AppCmd::ToggleReaderMode),
                             KeyCode::KeyW => {},
                             _ => {}
                         }
@@ -16333,6 +27343,112 @@ fn main() -> wry::Result<()> {
                 }
                 _ => {}
             },
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::ToggleLittleZen, .. }) => {
+                if little_zen.is_none() {
+                    if let Ok(rt) = LittleZenRuntime::create(
+                        target,
+                        &mut app.web_context,
+                        &app.tab_shell,
+                        app.proxy.clone(),
+                        &app.ui_theme,
+                        &app.ui_font_preset,
+                        &app.ui_font_size,
+                        &exe_dir,
+                    ) {
+                        little_zen = Some(rt);
+                    }
+                }
+                if let Some(lz) = little_zen.as_mut() {
+                    lz.toggle(&app.ui_theme);
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::CloseLittleZen, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    lz.hide();
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenDrag, .. }) => {
+                if let Some(lz) = little_zen.as_ref() {
+                    let _ = lz.window.drag_window();
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenNavigate(query), .. }) => {
+                let norm = TpBrowserApp::normalize_url_with_engine(&query, &app.default_search_engine);
+                if little_zen.is_none() {
+                    if let Ok(rt) = LittleZenRuntime::create(
+                        target,
+                        &mut app.web_context,
+                        &app.tab_shell,
+                        app.proxy.clone(),
+                        &app.ui_theme,
+                        &app.ui_font_preset,
+                        &app.ui_font_size,
+                        &exe_dir,
+                    ) {
+                        little_zen = Some(rt);
+                    }
+                }
+                if let Some(lz) = little_zen.as_mut() {
+                    if !lz.visible {
+                        lz.show_and_focus(&app.ui_theme, false);
+                    }
+                    lz.navigate(&norm, &app.ui_theme);
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenHome, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    lz.show_home(&app.ui_theme);
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenNavAction(action), .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    if lz.web_mode {
+                        match action.as_str() {
+                            "back" => { let _ = lz.body_wv.evaluate_script("try{history.back();}catch(_){}"); }
+                            "forward" => { let _ = lz.body_wv.evaluate_script("try{history.forward();}catch(_){}"); }
+                            _ => { let _ = lz.body_wv.evaluate_script("try{location.reload();}catch(_){}"); }
+                        }
+                    }
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenTogglePin, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    lz.pinned = !lz.pinned;
+                    lz.window.set_always_on_top(lz.pinned);
+                    lz.sync_meta(&app.ui_theme);
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenMeta { url, title }, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    if !url.trim().is_empty() && !url.eq_ignore_ascii_case("about:blank") {
+                        lz.current_url = url;
+                    }
+                    if !title.trim().is_empty() {
+                        lz.current_title = title;
+                    }
+                    lz.sync_meta(&app.ui_theme);
+                }
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenOpenInMain { url, ai_prompt }, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    lz.hide();
+                }
+                app.execute(AppCmd::LittleZenOpenInMain { url, ai_prompt });
+            }
+            Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenAiResult { ok, reply }, .. }) => {
+                if let Some(lz) = little_zen.as_mut() {
+                    if lz.web_mode {
+                        lz.show_home(&app.ui_theme);
+                    }
+                    let payload = JsonVal::obj(vec![
+                        ("ok", JsonVal::Bool(ok)),
+                        ("reply", JsonVal::Str(reply)),
+                    ])
+                    .to_json();
+                    let js = format!("if (window.__tpOnLittleZenAiResult) window.__tpOnLittleZenAiResult({});", payload);
+                    let _ = lz.header_wv.evaluate_script(&js);
+                }
+            }
             Event::UserEvent(AppEvent::WindowCommand { window_id, command: AppCmd::NewWindow, .. }) => {
                 let size = if window_id == windows.primary_window_id {
                     let size = app.window.inner_size();
@@ -16460,6 +27576,7 @@ fn main() -> wry::Result<()> {
                 // `origin_tab_id`, so route *all* of its commands by current stable
                 // ownership (not only lifecycle/meta/media variants). Window-shell
                 // commands have no origin and retain their original routing.
+                let prev_theme = app.ui_theme.clone();
                 if let Some(tab_id) = origin_tab_id {
                     if app.tabs.iter().any(|tab| tab.id == tab_id) {
                         app.execute(cmd);
@@ -16473,6 +27590,11 @@ fn main() -> wry::Result<()> {
                 } else if let Some(secondary) = windows.secondary.get_mut(&window_id) {
                     secondary.execute(cmd);
                 }
+                if prev_theme != app.ui_theme {
+                    if let Some(lz) = little_zen.as_ref() {
+                        lz.sync_meta(&app.ui_theme);
+                    }
+                }
                 if !is_quiet_bg {
                     windows.mark_recovery_dirty();
                 }
@@ -16481,6 +27603,7 @@ fn main() -> wry::Result<()> {
                     TpBrowserApp::log_perf(&format!("CMD: {}", cmd_desc), dur);
                 }
                 if app.should_exit {
+                    little_zen = None;
                     windows.persist_recovery_snapshot(&mut app, true);
                     *control_flow = ControlFlow::Exit;
                 }
@@ -16803,9 +27926,39 @@ mod tests {
         assert!(GLANCE_HEADER_HTML.contains("glance_open_in_tab"));
         assert!(GLANCE_HEADER_HTML.contains("close_glance"));
         assert!(GLANCE_HEADER_HTML.contains("Escape"));
+        assert!(GLANCE_HEADER_HTML.contains("gl_host_badge"));
+        assert!(GLANCE_HEADER_HTML.contains("gl_fav_img"));
+        assert!(GLANCE_HEADER_HTML.contains("glance_navigate"));
+        assert!(!GLANCE_HEADER_HTML.contains("📌"));
+        assert!(GLANCE_RAIL_HTML.contains("close_glance"));
+        assert!(GLANCE_RAIL_HTML.contains("glance_open_in_tab"));
+        assert!(GLANCE_RAIL_HTML.contains("glance_open_in_split"));
+        assert!(GLANCE_RAIL_HTML.contains("toggle_glance_pin"));
+        assert!(GLANCE_RAIL_HTML.contains("toggle_glance_popup_size"));
+        assert!(GLANCE_RAIL_HTML.contains("glance_copy_url"));
+        assert!(!GLANCE_RAIL_HTML.contains("📌"));
         assert!(GLANCE_BACKDROP_HTML.contains("close_glance"));
+        assert!(GLANCE_BACKDROP_HTML.contains("glance_card_frame"));
+        assert!(!TpBrowserApp::is_legitimate_auth_or_call_popup(
+            "https://www.facebook.com/photo/?fbid=122212660688941201",
+            false
+        ));
+        assert!(TpBrowserApp::is_legitimate_auth_or_call_popup(
+            "https://www.facebook.com/v18.0/dialog/oauth",
+            false
+        ));
+        assert!(TpBrowserApp::is_legitimate_auth_or_call_popup(
+            "https://www.facebook.com/photo/?fbid=122212660688941201",
+            true
+        ));
         assert!(CONTENT_AGENT_JS.contains("open_glance"));
+        assert!(CONTENT_AGENT_JS.contains("pickGlanceLinkTitle"));
         assert!(CONTENT_AGENT_JS.contains("pointerdown"));
+        assert!(CONTENT_AGENT_JS.contains("startReadAloud"));
+        assert!(CONTENT_AGENT_JS.contains("🔊 Đọc văn bản"));
+        assert!(CONTENT_AGENT_JS.contains("extractSelectableUrl"));
+        assert!(CONTENT_AGENT_JS.contains("detectContextTargets(e, hasSelection)"));
+        assert_eq!(TpBrowserApp::url_encode_utf8("Xin chào!"), "Xin%20ch%C3%A0o%21");
         assert!(TAB_SHELL_HTML.contains("fallbackWebFavicon"));
         assert!(NEWTAB_HTML.contains("repeat(auto-fit, minmax(120px, 1fr))"));
     }
@@ -16869,6 +28022,18 @@ mod tests {
         }
         assert_eq!(TpBrowserApp::normalize_logo_style("arrow"), "arrow");
         assert_eq!(TpBrowserApp::normalize_logo_style("unknown"), "ribbon");
+        assert_eq!(TpBrowserApp::normalize_ui_font_preset("system"), "system");
+        assert_eq!(TpBrowserApp::normalize_ui_font_preset("unknown"), "silvermu");
+        assert_eq!(TpBrowserApp::normalize_ui_font_size("xlarge"), "xlarge");
+        assert_eq!(TpBrowserApp::normalize_ui_font_size("medium"), "medium");
+        assert_eq!(TpBrowserApp::normalize_ui_font_size("other"), "large");
+        let font_injected = inject_ui_fonts(TAB_SHELL_HTML);
+        assert!(font_injected.contains("EB Garamond TP"));
+        assert!(font_injected.contains("Cinzel TP"));
+        for tmpl in [TAB_SHELL_HTML, TITLEBAR_HTML, SETTINGS_MODAL_HTML, NEWTAB_HTML, HISTORY_HTML, AI_PANEL_HTML] {
+            let rendered = inject_ui_fonts(tmpl);
+            assert!(rendered.len() < 1_500_000, "Rendered shell HTML too large ({} bytes) for WebView2 2MB NavigateToString limit", rendered.len());
+        }
 
         for html in [TITLEBAR_HTML, SETTINGS_MODAL_HTML, NEWTAB_HTML, HISTORY_HTML, TAB_SHELL_HTML] {
             assert!(html.contains("/*__TP_BRAND_ASSETS_JS__*/"));
@@ -17058,6 +28223,11 @@ mod tests {
             icon: "✦".to_string(),
             accent: String::new(),
             container_id: "default".to_string(),
+            allowed_containers: vec!["default".to_string()],
+            auto_route_domains: "arxiv.org, *.scholar.google.com".to_string(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
         };
         assert!(valid_workspace_list(&[default.clone(), work.clone()]));
         assert!(!valid_workspace_list(&[work.clone()]));
@@ -17067,15 +28237,77 @@ mod tests {
             icon: "✦".to_string(),
             accent: String::new(),
             container_id: "default".to_string(),
+            allowed_containers: vec!["default".to_string()],
+            auto_route_domains: String::new(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
         }]));
-        assert!(!valid_workspace_list(&[default, Workspace {
+        assert!(!valid_workspace_list(&[default.clone(), Workspace {
             id: "bad/id".to_string(),
             name: "Invalid".to_string(),
             icon: "✦".to_string(),
             accent: String::new(),
             container_id: "default".to_string(),
+            allowed_containers: vec!["default".to_string()],
+            auto_route_domains: String::new(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
         }]));
         assert!(!valid_workspace_name("\n"));
+
+        assert_eq!(
+            super::normalize_auto_route_domains("https://www.Shopee.vn/portal, seller.shopee.vn, shopee.vn, bad host!"),
+            "shopee.vn, seller.shopee.vn"
+        );
+        let shop_ws = Workspace {
+            id: "shop".to_string(),
+            name: "Shop".to_string(),
+            icon: "🛒".to_string(),
+            accent: String::new(),
+            container_id: "shop".to_string(),
+            allowed_containers: vec!["shop".to_string(), "shop-vip".to_string()],
+            auto_route_domains: "shopee.vn, seller-vn.tiktok.com".to_string(),
+            wallpaper: String::new(),
+            extension_mode: "custom".to_string(),
+            enabled_extensions: vec!["ublock".to_string()],
+        };
+        let sub_ws = Workspace {
+            id: "shopee-seller".to_string(),
+            name: "Shopee Seller".to_string(),
+            icon: "📦".to_string(),
+            accent: String::new(),
+            container_id: "shopee-seller".to_string(),
+            allowed_containers: vec!["shopee-seller".to_string()],
+            auto_route_domains: "banhang.shopee.vn".to_string(),
+            wallpaper: "preset:gold-silk".to_string(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
+        };
+        let list = vec![default, shop_ws.clone(), sub_ws];
+        assert_eq!(
+            TpBrowserApp::find_auto_route_workspace_in(&list, "https://shopee.vn/item/1"),
+            Some("shop".to_string())
+        );
+        assert_eq!(
+            TpBrowserApp::find_auto_route_workspace_in(&list, "https://banhang.shopee.vn/portal/sale/order"),
+            Some("shopee-seller".to_string())
+        );
+        assert_eq!(
+            TpBrowserApp::find_auto_route_workspace_in(&list, "https://example.com"),
+            None
+        );
+
+        let rt = Workspace::from_json_val(&shop_ws.to_json_val(None)).expect("roundtrip workspace");
+        assert_eq!(rt.allowed_containers, vec!["shop", "shop-vip"]);
+        assert_eq!(rt.extension_mode, "custom");
+        assert_eq!(rt.enabled_extensions, vec!["ublock"]);
+        let normalized_conts = Workspace::normalize_allowed_containers(
+            "shop1",
+            vec!["private_99".to_string(), "shop-2".to_string(), "shop1".to_string()],
+        );
+        assert_eq!(normalized_conts, vec!["shop-2", "shop1"]);
     }
 
     #[test]
@@ -17085,6 +28317,42 @@ mod tests {
         assert!(TAB_SHELL_HTML.contains("create_workspace"));
         assert!(TAB_SHELL_HTML.contains("rename_workspace"));
         assert!(TAB_SHELL_HTML.contains("delete_workspace"));
+    }
+
+    #[test]
+    fn container_slug_generates_clean_unique_vietnamese_names() {
+        let mut list = vec![Workspace {
+            id: "default".to_string(),
+            name: "Default".to_string(),
+            icon: "✦".to_string(),
+            accent: String::new(),
+            container_id: "default".to_string(),
+            allowed_containers: vec!["default".to_string()],
+            auto_route_domains: String::new(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
+        }];
+        let s1 = TpBrowserApp::container_slug_from_workspace_name("Shop Mỹ Phẩm", &list);
+        assert_eq!(s1, "shop-my-pham");
+        list.push(Workspace {
+            id: "w2".to_string(),
+            name: "Shop Mỹ Phẩm".to_string(),
+            icon: "🛒".to_string(),
+            accent: String::new(),
+            container_id: s1.clone(),
+            allowed_containers: vec![s1.clone()],
+            auto_route_domains: String::new(),
+            wallpaper: String::new(),
+            extension_mode: "shared".to_string(),
+            enabled_extensions: Vec::new(),
+        });
+        let s2 = TpBrowserApp::container_slug_from_workspace_name("Shop Mỹ Phẩm", &list);
+        assert_eq!(s2, "shop-my-pham-2");
+        assert_eq!(
+            TpBrowserApp::container_slug_from_workspace_name("Default", &list),
+            "space"
+        );
     }
 
     #[test]
@@ -17294,6 +28562,13 @@ mod tests {
         let hist1 = cached_history_html("obsidian-gold");
         let hist2 = cached_history_html("obsidian-gold");
         assert!(std::ptr::eq(hist1.as_ptr(), hist2.as_ptr()));
+        assert!(dark1.contains("--tp-aurelia-bg: url(\"data:image/webp;base64,"));
+        assert!(light1.contains("--tp-aurelia-bg: url(\"data:image/webp;base64,"));
+        assert!(hist1.contains("--tp-aurelia-bg: url(\"data:image/webp;base64,"));
+        assert!(!NEWTAB_HTML.contains("svg-dark"));
+        assert!(!NEWTAB_HTML.contains("svg-light"));
+        assert!(!super::BG_AURELIA_DARK_WEBP.is_empty());
+        assert!(!super::BG_AURELIA_LIGHT_WEBP.is_empty());
     }
 
     #[test]
@@ -17336,4 +28611,364 @@ mod tests {
         assert_eq!(((0isize - 1).rem_euclid(4)) as usize, 3);
     }
 
+    #[test]
+    fn little_zen_hotkey_labels_and_ai_payload_extract_cleanly() {
+        use super::{
+            build_little_zen_ai_request_json, extract_little_zen_ai_reply,
+            little_zen_normalize_openai_base, TpBrowserApp,
+        };
+
+        assert_eq!(TpBrowserApp::little_zen_hotkey_label_for_mode(1), "Ctrl + Alt + Space");
+        assert_eq!(TpBrowserApp::little_zen_hotkey_label_for_mode(2), "Alt + Shift + Space");
+        assert_eq!(TpBrowserApp::little_zen_hotkey_label_for_mode(0), "Tắt");
+
+        assert_eq!(
+            little_zen_normalize_openai_base("http://127.0.0.1:8045/"),
+            "http://127.0.0.1:8045/v1"
+        );
+        assert_eq!(
+            little_zen_normalize_openai_base("http://127.0.0.1:8045/v1/chat/completions"),
+            "http://127.0.0.1:8045/v1"
+        );
+
+        let oai_req = build_little_zen_ai_request_json("openai", "gemini-3.8-flash", "Xin chào");
+        assert!(oai_req.contains("\"model\":\"gemini-3.8-flash\""));
+        assert!(oai_req.contains("Xin chào"));
+
+        let gem_req = build_little_zen_ai_request_json("gemini", "gemini-2.5-flash", "Tóm tắt");
+        assert!(gem_req.contains("systemInstruction"));
+        assert!(gem_req.contains("Tóm tắt"));
+
+        assert_eq!(
+            extract_little_zen_ai_reply(
+                "openai",
+                r#"{"choices":[{"message":{"content":"  Đây là câu trả lời gọn.  "}}]}"#
+            ),
+            Ok("Đây là câu trả lời gọn.".to_string())
+        );
+        assert_eq!(
+            extract_little_zen_ai_reply(
+                "gemini",
+                r#"{"candidates":[{"content":{"parts":[{"text":"Kết quả từ Gemini"}]}}]}"#
+            ),
+            Ok("Kết quả từ Gemini".to_string())
+        );
+        assert!(extract_little_zen_ai_reply("openai", r#"{"error":{"message":"Invalid key"}}"#)
+            .unwrap_err()
+            .contains("Invalid key"));
+    }
+
+    #[test]
+    fn wallpaper_normalization_presets_and_path_traversal_guard() {
+        use super::{
+            normalize_custom_logo_spec, normalize_sidebar_wallpaper_spec,
+            normalize_wallpaper_spec, wallpaper_preset_css,
+        };
+
+        assert_eq!(normalize_wallpaper_spec(""), "");
+        assert_eq!(normalize_wallpaper_spec("preset:gold-silk"), "preset:gold-silk");
+        assert!(wallpaper_preset_css("preset:midnight-indigo").is_some());
+        assert!(wallpaper_preset_css("preset:obsidian-slate").is_some());
+        assert!(wallpaper_preset_css("preset:bronze-velvet").is_some());
+        assert_eq!(normalize_wallpaper_spec("preset:unknown"), "");
+        assert_eq!(normalize_wallpaper_spec("wp_dark_1732.webp"), "wp_dark_1732.webp");
+        assert_eq!(normalize_wallpaper_spec("../secret.png"), "");
+        assert_eq!(normalize_wallpaper_spec("C:\\Windows\\win.png"), "");
+        assert_eq!(normalize_wallpaper_spec("bad_script.exe"), "");
+
+        assert_eq!(normalize_sidebar_wallpaper_spec("color:#1e293b"), "color:#1E293B");
+        assert_eq!(normalize_sidebar_wallpaper_spec("color:red"), "");
+        assert_eq!(normalize_sidebar_wallpaper_spec("color:#123456;url(x)"), "");
+        assert_eq!(normalize_sidebar_wallpaper_spec("preset:obsidian-slate"), "preset:obsidian-slate");
+        assert_eq!(normalize_custom_logo_spec("wp_logo_1732.png"), "wp_logo_1732.png");
+        assert_eq!(normalize_custom_logo_spec("preset:gold-silk"), "");
+        assert_eq!(normalize_custom_logo_spec("../evil.png"), "");
+    }
+
+    #[test]
+    fn clean_profile_backup_excludes_all_api_keys_and_validates_import() {
+        let backup_fn = include_str!("main.rs")
+            .split("fn build_clean_profile_backup_json")
+            .nth(1)
+            .and_then(|s| s.split("fn apply_clean_profile_backup_json").next())
+            .unwrap_or("");
+        assert!(!backup_fn.contains("self.ai_api_key"));
+        assert!(!backup_fn.contains("self.mcp_auth_token"));
+        assert!(!backup_fn.contains("self.pancake_api_key"));
+
+        assert!(TpBrowserApp::parse_and_validate_profile_backup("{\"ui_theme\":\"obsidian-gold\",\"format\":\"tpbrowser.profile.backup.v1\"}").is_ok());
+        assert!(TpBrowserApp::parse_and_validate_profile_backup("{\"format\":\"other.app.v1\",\"ui_theme\":\"dark\"}").is_err());
+        assert!(TpBrowserApp::parse_and_validate_profile_backup("{}").is_err());
+        assert!(TpBrowserApp::parse_and_validate_profile_backup("{broken").is_err());
+    }
+
+    #[test]
+    fn clipboard_url_detection_and_single_line_normalization() {
+        assert_eq!(
+            TpBrowserApp::normalize_clipboard_single_line("  https://youtube.com/watch?v=1 \r\n "),
+            "https://youtube.com/watch?v=1"
+        );
+        assert_eq!(
+            TpBrowserApp::normalize_clipboard_single_line("dòng 1\ndòng 2\tthử"),
+            "dòng 1 dòng 2 thử"
+        );
+        assert!(TpBrowserApp::clipboard_looks_like_url("https://youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(TpBrowserApp::clipboard_looks_like_url("localhost:8080/dashboard"));
+        assert!(TpBrowserApp::clipboard_looks_like_url("192.168.1.1"));
+        assert!(TpBrowserApp::clipboard_looks_like_url("github.com/rust-lang/rust"));
+        assert!(!TpBrowserApp::clipboard_looks_like_url("cách nấu phở bò"));
+        assert!(!TpBrowserApp::clipboard_looks_like_url("   "));
+        assert!(!TpBrowserApp::clipboard_looks_like_url(".hidden"));
+    }
+
+    #[test]
+    fn zen_urlbar_behavior_normalization_and_backup_roundtrip() {
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("float"), "float");
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("floating-on-type"), "floating-on-type");
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("on-type"), "floating-on-type");
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("default"), "default");
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("sidebar"), "default");
+        assert_eq!(TpBrowserApp::normalize_urlbar_behavior("unknown"), "float");
+    }
+
+    #[test]
+    fn webchat_bridge_helpers_safety_guard_and_prompt_builder() {
+        use super::{
+            action_requires_user_confirmation, build_webchat_bridge_prompt,
+            is_supported_webchat_bridge_url, webchat_bridge_header_height,
+            FB_CHAT_HEADER_HEIGHT, WEBCHAT_BRIDGE_JS,
+        };
+
+        assert!(is_supported_webchat_bridge_url("https://gemini.google.com/app"));
+        assert!(is_supported_webchat_bridge_url("https://copilot.microsoft.com/"));
+        assert!(is_supported_webchat_bridge_url("https://chatgpt.com/"));
+        assert!(!is_supported_webchat_bridge_url("https://chat.zalo.me/"));
+
+        assert_eq!(webchat_bridge_header_height("https://gemini.google.com/app", "gemini_web", false), 62);
+        assert_eq!(webchat_bridge_header_height("https://gemini.google.com/app", "gemini_web", true), 98);
+        assert_eq!(webchat_bridge_header_height("https://example.com", "my_orb", false), FB_CHAT_HEADER_HEIGHT);
+
+        assert!(action_requires_user_confirmation(r#"{"type":"click","label":"Thanh toán ngay"}"#).is_some());
+        assert!(action_requires_user_confirmation(r#"{"type":"click","label":"Delete item"}"#).is_some());
+        assert!(action_requires_user_confirmation(r#"{"type":"click","label":"Tìm kiếm"}"#).is_none());
+        assert!(action_requires_user_confirmation(r#"{"type":"fill","label":"Ô tìm kiếm","value":"iphone","submit":true}"#).is_none());
+
+        let prompt = build_webchat_bridge_prompt(
+            "Lọc sản phẩm dưới 500k",
+            2,
+            true,
+            "Shopee VN",
+            "https://shopee.vn",
+            "Danh sách sản phẩm thử nghiệm",
+            r#"[{"id":7,"tag":"button","label":"Giá tăng dần","selector":".sort-price"}]"#,
+        );
+        assert!(prompt.contains("BUOC 2/8"));
+        assert!(prompt.contains("Lọc sản phẩm dưới 500k"));
+        assert!(prompt.contains("[id:7]"));
+        assert!(!WEBCHAT_BRIDGE_JS.contains(".innerHTML"));
+        assert!(!WEBCHAT_BRIDGE_JS.contains(".outerHTML"));
+        assert!(!WEBCHAT_BRIDGE_JS.contains("insertAdjacentHTML"));
+    }
+
+    #[test]
+    fn fb_composer_capable_url_filters_non_composer_pages() {
+        assert!(TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/"));
+        assert!(TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/?sk=h_chr"));
+        assert!(TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/profile.php?id=10001"));
+        assert!(TpBrowserApp::is_fb_composer_capable_url("https://web.facebook.com/groups/mygroup"));
+        assert!(TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/MyBrandFanpage"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/login"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/checkpoint/123"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/post/create"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/professional_dashboard/content_calendar/?highlighted_story_id=123&view=WEEK_HOURS"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/scheduled_posts/"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/friends"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/watch/?v=999"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/reel/12345"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.facebook.com/photo/?fbid=123"));
+        assert!(!TpBrowserApp::is_fb_composer_capable_url("https://www.messenger.com/t/123"));
+
+        let hist_raw = r#"{"s1::1":{"status":"Đã đăng","sheet_updated":true},"s1::2":{"status":"Lỗi: timeout"},"s1::3":{"status":"Đã lên lịch","sheet_updated":false},"s1::4":{"status":"Lỗi"}}"#;
+        let (pruned, changed) = TpBrowserApp::strip_error_entries_from_fb_history_json(hist_raw);
+        assert!(changed);
+        assert!(pruned.contains("Đã đăng"));
+        assert!(pruned.contains("Đã lên lịch"));
+        assert!(!pruned.contains("Lỗi"));
+    }
+
+    #[test]
+    fn edge_tts_v2_token_and_voice_spec_match_reference() {
+        assert_eq!(
+            TpBrowserApp::edge_tts_sec_ms_gec_v2_for_unix(1_700_000_000),
+            "2CD23A2CA0B2595A-F3C846C370E05F9CC83ACC5F995C5F5D87A4D0F14CE8936A0F902E64099E38A2"
+        );
+        assert_eq!(
+            TpBrowserApp::format_utc_js_timestamp(1_700_000_000),
+            "Tue Nov 14 2023 22:13:20 GMT+0000 (Coordinated Universal Time)"
+        );
+        assert_eq!(
+            TpBrowserApp::escape_xml_text("A & B <c> \"d\" 'e'"),
+            "A &amp; B &lt;c&gt; &quot;d&quot; &apos;e&apos;"
+        );
+        let (voice_vi, lang1, lang2) = TpBrowserApp::edge_tts_voice_spec("hoaimy", "vi");
+        assert!(voice_vi.contains("vi-VN, HoaiMyNeural"));
+        assert_eq!((lang1, lang2), ("vi-VN", "en-US"));
+        let (voice_nam, _, _) = TpBrowserApp::edge_tts_voice_spec("namminh", "vi");
+        assert!(voice_nam.contains("vi-VN, NamMinhNeural"));
+        assert_eq!(TpBrowserApp::normalize_tts_voice_key("unknown"), "local_namminh");
+        assert_eq!(TpBrowserApp::normalize_tts_voice_key("local_namminh"), "local_namminh");
+        assert!(!TTS_HOST_JS.contains("st.audio.src = \"\""));
+        assert!(TTS_HOST_JS.contains("AudioContext"));
+        assert!(TTS_HOST_JS.contains("decodeAudioData"));
+        assert!(TTS_HOST_JS.contains("finish: function"));
+    }
+
+    #[test]
+    fn clipboard_dib_and_image_mime_helpers_work() {
+        assert!(TpBrowserApp::build_bmp_bytes_from_cf_dib(&[0u8; 10]).is_none());
+        let mut dib = vec![0u8; 44];
+        dib[0..4].copy_from_slice(&40u32.to_le_bytes()); // biSize = 40
+        dib[14..16].copy_from_slice(&24u16.to_le_bytes()); // 24-bit
+        let bmp = TpBrowserApp::build_bmp_bytes_from_cf_dib(&dib).expect("valid dib");
+        assert_eq!(&bmp[0..2], b"BM");
+        assert_eq!(u32::from_le_bytes([bmp[2], bmp[3], bmp[4], bmp[5]]), 58);
+        assert_eq!(u32::from_le_bytes([bmp[10], bmp[11], bmp[12], bmp[13]]), 54);
+        assert_eq!(
+            TpBrowserApp::detect_image_mime_and_ext(b"\x89PNG\r\n\x1a\n0000", ""),
+            ("image/png", "png")
+        );
+        assert_eq!(
+            TpBrowserApp::detect_image_mime_and_ext(b"\xFF\xD8\xFF\xE0", ""),
+            ("image/jpeg", "jpg")
+        );
+    }
+
+    #[test]
+    fn container_network_proxy_parser_and_normalizer_validate_inputs() {
+        assert_eq!(parse_wry_proxy_config("   ").unwrap().0, "");
+        assert!(parse_wry_proxy_config("   ").unwrap().1.is_none());
+
+        let (c1, p1) = parse_wry_proxy_config("127.0.0.1:8080").unwrap();
+        assert_eq!(c1, "http://127.0.0.1:8080");
+        assert!(matches!(p1, Some(ProxyConfig::Http(_))));
+
+        let (c2, p2) = parse_wry_proxy_config("socks5://10.0.0.2:1080").unwrap();
+        assert_eq!(c2, "socks5://10.0.0.2:1080");
+        assert!(matches!(p2, Some(ProxyConfig::Socks5(_))));
+
+        assert!(parse_wry_proxy_config("http://user:pass@127.0.0.1:8080").is_err());
+        assert!(parse_wry_proxy_config("ftp://127.0.0.1:21").is_err());
+        assert!(parse_wry_proxy_config("127.0.0.1:99999").is_err());
+        assert!(parse_wry_proxy_config("127.0.0.1").is_err());
+
+        let raw = parse_json(
+            r#"{
+                "shop-1": {"proxy_url": "socks5://127.0.0.1:9050", "user_agent": "Mozilla/5.0\nTest"},
+                "private_99": {"proxy_url": "http://127.0.0.1:8080", "user_agent": "Custom"},
+                "default": {"proxy_url": "", "user_agent": "  "}
+            }"#,
+        )
+        .unwrap();
+        let map = normalize_container_network_map(&raw);
+        assert_eq!(map.len(), 1);
+        let entry = map.get("shop-1").expect("normalized key");
+        assert_eq!(entry.proxy_url, "socks5://127.0.0.1:9050");
+        assert_eq!(entry.user_agent, "Mozilla/5.0Test");
+    }
+
+    #[test]
+    fn force_dark_glass_domain_exclusion_normalizes_and_matches_subdomains() {
+        let norm = TpBrowserApp::normalize_force_dark_domains(
+            "https://WWW.Docs.Google.com/spreadsheets, figma.com ; FIGMA.COM",
+        );
+        assert_eq!(norm, "docs.google.com, figma.com");
+        assert!(TpBrowserApp::domain_in_force_dark_list("https://docs.google.com/u/0", &norm));
+        assert!(TpBrowserApp::domain_in_force_dark_list("https://sub.figma.com/file/1", &norm));
+        assert!(!TpBrowserApp::domain_in_force_dark_list("https://www.google.com/search", &norm));
+        assert!(WALLPAPER_BACKDROP_HTML.contains("tp_wp_layer"));
+    }
+
+    #[test]
+    fn site_permission_overrides_resolve_per_domain_and_prune_defaults() {
+        assert_eq!(
+            TpBrowserApp::normalize_site_permission_domain("https://WWW.Meet.Google.com:443/abc"),
+            "meet.google.com"
+        );
+        assert_eq!(TpBrowserApp::normalize_site_permission_domain("tp://newtab"), "");
+        let raw = parse_json(
+            r#"{
+                "https://www.google.com": {"camera": "deny", "microphone": "default"},
+                "meet.google.com": {"camera": "allow", "microphone": "allow"},
+                "all-default.example": {"camera": "default", "clipboard": "default"},
+                "tp://newtab": {"camera": "allow"}
+            }"#,
+        )
+        .unwrap();
+        let map = TpBrowserApp::normalize_site_permissions_map(&raw);
+        assert_eq!(map.len(), 2);
+        assert_eq!(
+            TpBrowserApp::resolve_site_permission_policy(&map, "https://meet.google.com/xyz", "camera"),
+            Some("allow")
+        );
+        assert_eq!(
+            TpBrowserApp::resolve_site_permission_policy(&map, "docs.google.com", "camera"),
+            Some("deny")
+        );
+        assert_eq!(
+            TpBrowserApp::resolve_site_permission_policy(&map, "docs.google.com", "microphone"),
+            None
+        );
+        assert_eq!(
+            TpBrowserApp::resolve_site_permission_policy(&map, "example.org", "camera"),
+            None
+        );
+    }
+
+    #[test]
+    fn tab_folder_style_normalizer_validates_hex_and_icon() {
+        assert_eq!(TabFolder::normalize_color("#38BDF8"), "#38bdf8");
+        assert_eq!(TabFolder::normalize_color("not-a-color"), "#d4af37");
+        assert_eq!(TabFolder::normalize_icon("  🛒  "), "🛒");
+        assert_eq!(TabFolder::normalize_icon("   "), "📁");
+    }
+
+    #[test]
+    fn cookie_domain_matcher_and_summary_group_subdomains_safely() {
+        assert!(TpBrowserApp::cookie_domain_matches(".shopee.vn", "shopee.vn"));
+        assert!(TpBrowserApp::cookie_domain_matches("banhang.shopee.vn", "shopee.vn"));
+        assert!(!TpBrowserApp::cookie_domain_matches("evilshopee.vn", "shopee.vn"));
+        let rows = TpBrowserApp::summarize_cookie_domains([
+            (".google.com", true),
+            ("google.com", false),
+            ("shopee.vn", true),
+        ]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("google.com".to_string(), 2, 1));
+        assert_eq!(rows[1], ("shopee.vn".to_string(), 1, 1));
+    }
+
+    #[test]
+    fn auto_archive_guard_protects_active_pinned_private_and_whitelisted_tabs() {
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(true, false, false, false, false, false, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, true, false, false, false, false, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, true, false, false, false, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, true, false, false, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, true, false, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, true, false, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, true, "https://example.com", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "tp://newtab", ""));
+        assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "https://banhang.shopee.vn", "shopee.vn"));
+        assert!(TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "https://news.ycombinator.com", "shopee.vn"));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_winhttp_edge_neural_tts_returns_mp3_data_url() {
+        let hoaimy = TpBrowserApp::fetch_tts_mp3_data_url("hoaimy", "vi", "Xin chào anh, kiểm tra giọng Hoài My.");
+        assert!(hoaimy.as_deref().is_some_and(|s| s.starts_with("data:audio/mpeg;base64,") && s.len() > 2000), "hoaimy failed: {:?}", hoaimy.map(|s| s.len()));
+        let emma = TpBrowserApp::fetch_tts_mp3_data_url("emma", "vi", "Xin chào anh, kiểm tra giọng Emma.");
+        assert!(emma.as_deref().is_some_and(|s| s.starts_with("data:audio/mpeg;base64,") && s.len() > 2000), "emma failed: {:?}", emma.map(|s| s.len()));
+        let namminh = TpBrowserApp::fetch_tts_mp3_data_url("namminh", "vi", "Xin chào anh, kiểm tra giọng nam.");
+        assert!(namminh.as_deref().is_some_and(|s| s.starts_with("data:audio/mpeg;base64,") && s.len() > 2000), "namminh failed: {:?}", namminh.map(|s| s.len()));
+    }
 }

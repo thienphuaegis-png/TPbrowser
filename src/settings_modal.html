@@ -8,8 +8,8 @@
 /*__TP_FONT_FACE__*/
   :root, html[data-theme="obsidian-gold"] {
     color-scheme: dark;
-    --font-heading: "Cormorant Garamond Gnosis", "Cormorant Garamond", Georgia, serif;
-    --font-sans: "Segoe UI Variable", "Segoe UI", sans-serif;
+    --font-heading: var(--tp-font-display, "Cinzel TP", "EB Garamond TP", Georgia, serif);
+    --font-sans: var(--tp-font-body, "EB Garamond TP", "Segoe UI Variable", Georgia, serif);
     --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
     --backdrop-bg: rgba(7, 8, 12, 0.68);
     --bg-main: #0D0F14;
@@ -86,7 +86,7 @@
     color: var(--text-main);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    font-size: 12.5px;
+    font-size: var(--tp-fs-base, 14px);
   }
 
   /* Thanh cuộn siêu mảnh chuẩn Zen */
@@ -375,14 +375,14 @@
   }
   .setting-info > b {
     display: block;
-    font-size: 12.5px;
+    font-size: var(--tp-fs-md, 14.5px);
     font-weight: 600;
     color: var(--text-main);
     margin-bottom: 2px;
   }
   .setting-info span {
     display: block;
-    font-size: 11px;
+    font-size: var(--tp-fs-sm, 12.5px);
     color: var(--text-muted);
     line-height: 1.44;
   }
@@ -1008,12 +1008,24 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Phong cách Logo &amp; Biểu tượng TPbrowser</b>
-                  <span>Chuyển qua lại giữa Bộ 1 (Dải Lụa 3D mềm mại) và Bộ 2 (Mũi Tên sắc nét) trên toàn trình duyệt.</span>
+                  <b>Kiểu Font Giao Diện (Typography)</b>
+                  <span>Chọn bộ font SilverMU (EB Garamond tiếng Việt sắc nét + Cinzel cho tiêu đề) hoặc font hệ thống Segoe UI mặc định.</span>
                 </div>
                 <div class="pill-segmented">
-                  <button type="button" class="pill-seg-btn active" id="seg_logo_ribbon" onclick="applySetting('logo_style', 'ribbon')">Dải Lụa 3D</button>
-                  <button type="button" class="pill-seg-btn" id="seg_logo_arrow" onclick="applySetting('logo_style', 'arrow')">Mũi Tên</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_font_silvermu" onclick="applySetting('ui_font_preset', 'silvermu')">SilverMU (EB Garamond)</button>
+                  <button type="button" class="pill-seg-btn" id="seg_font_system" onclick="applySetting('ui_font_preset', 'system')">Hệ thống (Segoe UI)</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Cỡ Chữ Giao Diện</b>
+                  <span>Điều chỉnh độ lớn chữ trên Sidebar, Thanh trên, Trang Mới và Cài Đặt cho dễ nhìn hơn.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn" id="seg_fsize_medium" onclick="applySetting('ui_font_size', 'medium')">Vừa (12px)</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_fsize_large" onclick="applySetting('ui_font_size', 'large')">Lớn (14px)</button>
+                  <button type="button" class="pill-seg-btn" id="seg_fsize_xlarge" onclick="applySetting('ui_font_size', 'xlarge')">Rất lớn (15.5px)</button>
                 </div>
               </div>
 
@@ -1021,10 +1033,295 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Thanh địa chỉ nổi (Floating Omnibox)</b>
+                  <b>Phong cách Logo &amp; Biểu tượng TPbrowser</b>
+                  <span>Chuyển qua lại giữa Bộ 1 (Dải Lụa 3D mềm mại) và Bộ 2 (Mũi Tên sắc nét) hoặc tải ảnh Logo riêng cho nút góc trên Sidebar.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn active" id="seg_logo_ribbon" onclick="applySetting('logo_style', 'ribbon')">Dải Lụa 3D</button>
+                  <button type="button" class="pill-seg-btn" id="seg_logo_arrow" onclick="applySetting('logo_style', 'arrow')">Mũi Tên</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                  <div style="width:36px;height:36px;border-radius:9px;border:1px solid var(--gold-line);background:var(--bg-input);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">
+                    <img id="logo_custom_preview" alt="" style="width:26px;height:26px;object-fit:contain;display:none;" />
+                    <span id="logo_custom_fallback" style="font-family:var(--font-heading);font-weight:800;font-size:13px;color:var(--gold-bright);">TP</span>
+                  </div>
+                  <div class="setting-info">
+                    <b>Ảnh Logo Riêng (Tùy chọn)</b>
+                    <span id="lbl_custom_logo">Đang dùng biểu tượng chuẩn TPbrowser</span>
+                    <span style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:2px;">Hỗ trợ PNG, JPG, WebP, AVIF và GIF động (≤ 20 MB).</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" id="btn_pick_custom_logo" onclick="sendRust({cmd:'pick_wallpaper', scope:'logo', target_id:''})">📁 Tải logo...</button>
+                  <button type="button" class="pill-btn" id="btn_reset_custom_logo" onclick="applySetting('custom_logo', '')">↺ Mặc định</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Thanh địa chỉ nổi trên Trang Mới (Floating Omnibox)</b>
                   <span>Hiển thị thanh tìm kiếm và giao việc nhanh <code>@ai</code> nổi tại trung tâm Trang Bắt Đầu (<code>tp://newtab</code>).</span>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_floating_omnibox" onclick="toggleBoolSetting('floating_omnibox')" aria-label="Floating Omnibox"></button>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="group-eyebrow">Thanh URL Sidebar Kiểu Zen (zen.urlbar.*)</div>
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Kiểu bung thanh URL khi bấm / <code>Ctrl+L</code></b>
+                  <span>Đối chuẩn Zen Browser: chọn nổi giữa màn hình ngay khi bấm (<code>float</code>), chỉ nổi khi bắt đầu gõ, hoặc sửa gọn trong Sidebar.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn active" id="seg_ub_float" onclick="applySetting('urlbar_behavior', 'float')">Nổi giữa màn hình (Float)</button>
+                  <button type="button" class="pill-seg-btn" id="seg_ub_on_type" onclick="applySetting('urlbar_behavior', 'floating-on-type')">Nổi khi gõ / Ctrl+L</button>
+                  <button type="button" class="pill-seg-btn" id="seg_ub_default" onclick="applySetting('urlbar_behavior', 'default')">Gắn Sidebar</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Bấm <code>Ctrl+T</code> mở URL nổi thay Trang Mới</b>
+                  <span>Giống <code>replace-newtab</code> của Zen: nhấn mở tab mới sẽ bật URL Bar nổi để gõ/dán ngay; bấm <code>Esc</code> hủy mà không sinh tab trống.</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch" id="sw_ub_replace_newtab" onclick="toggleBoolSetting('urlbar_replace_newtab')" aria-label="Thay Trang Mới bằng URL nổi"></button>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Chỉ hiện tên miền gọn trên Sidebar</b>
+                  <span>Khi chưa bấm vào, ô URL chỉ hiện domain sạch (vd <code>youtube.com</code>); bấm vào sẽ bung đầy đủ đường dẫn.</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch checked" id="sw_ub_domain_only" onclick="toggleBoolSetting('urlbar_show_domain_only')" aria-label="Chỉ hiện tên miền"></button>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Nút Sao chép URL &amp; Chip % Zoom trên Sidebar</b>
+                  <span>Hiển thị nhanh nút chép đường dẫn (1-click) và tự hiện chip <code>% Zoom</code> khi trang đang thu phóng khác 100%.</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-secondary);">Copy
+                    <button type="button" role="switch" class="pill-switch checked" id="sw_ub_copy_btn" onclick="toggleBoolSetting('urlbar_show_copy_btn')" aria-label="Hiện nút Copy URL"></button>
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-secondary);">Zoom
+                    <button type="button" role="switch" class="pill-switch checked" id="sw_ub_zoom_badge" onclick="toggleBoolSetting('urlbar_show_zoom_badge')" aria-label="Hiện chip Zoom"></button>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Giữ nội dung đang gõ dở (<code>wait-to-clear</code>)</b>
+                  <span>Nếu lỡ bấm ra ngoài khi đang gõ URL/từ khóa, TPbrowser tạm nhớ nháp theo tab trong khoảng thời gian chọn.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn" id="seg_ub_wtc_0" onclick="applySetting('urlbar_wait_to_clear_sec', 0)">Tắt</button>
+                  <button type="button" class="pill-seg-btn" id="seg_ub_wtc_15" onclick="applySetting('urlbar_wait_to_clear_sec', 15)">15s</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_ub_wtc_45" onclick="applySetting('urlbar_wait_to_clear_sec', 45)">45s (Zen)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="group-eyebrow">Hình Nền AURELIA &amp; Tùy Biến Riêng (Wallpaper)</div>
+              <div class="setting-row">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                  <div id="wp_preview_dark" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#101116;background-size:cover;background-position:center;flex-shrink:0;"></div>
+                  <div class="setting-info">
+                    <b>Hình Nền Giao Diện Tối (Obsidian Gold)</b>
+                    <span id="lbl_wp_dark">Mặc định AURELIA 2K (Đen &amp; Vàng Đồng)</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" onclick="sendRust({cmd:'pick_wallpaper', scope:'dark', target_id:''})">📁 Chọn ảnh...</button>
+                  <button type="button" class="pill-btn" onclick="applySetting('wallpaper_dark', '')">↺ Gốc 2K</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                  <div id="wp_preview_light" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#F6EFE4;background-size:cover;background-position:center;flex-shrink:0;"></div>
+                  <div class="setting-info">
+                    <b>Hình Nền Giao Diện Sáng (Carrara Light)</b>
+                    <span id="lbl_wp_light">Mặc định AURELIA 2K (Ngọc Trắng)</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" onclick="sendRust({cmd:'pick_wallpaper', scope:'light', target_id:''})">📁 Chọn ảnh...</button>
+                  <button type="button" class="pill-btn" onclick="applySetting('wallpaper_light', '')">↺ Gốc 2K</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Preset Nền Nhanh (Áp dụng cho Theme đang dùng)</b>
+                  <span>Hoặc tùy chỉnh hình nền riêng cho từng Space trong Space Picker (góc dưới Sidebar → 🎨).</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_default" onclick="applyWallpaperPreset('')">✦ AURELIA 2K Gốc</button>
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_gold" onclick="applyWallpaperPreset('preset:gold-silk')">🌅 Vàng Đêm Lụa</button>
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_midnight" onclick="applyWallpaperPreset('preset:midnight-indigo')">🌌 Midnight Xanh</button>
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_carrara" onclick="applyWallpaperPreset('preset:warm-carrara')">🏛 Ngọc Carrara Ấm</button>
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_jade" onclick="applyWallpaperPreset('preset:emerald-jade')">🌿 Lục Bảo Đêm</button>
+                  <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_amber" onclick="applyWallpaperPreset('preset:crimson-ember')">🔥 Hổ Phách Trầm</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Độ Rõ &amp; Làm Mờ Dịu Hình Nền</b>
+                  <span>Giảm độ chói hoặc làm mờ nhẹ khi dùng ảnh cá nhân để Đồng hồ &amp; chữ luôn rõ nét.</span>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <div class="pill-segmented">
+                    <button type="button" class="pill-seg-btn" id="seg_wp_op_60" onclick="applySetting('wallpaper_opacity', 60)">60%</button>
+                    <button type="button" class="pill-seg-btn" id="seg_wp_op_85" onclick="applySetting('wallpaper_opacity', 85)">85%</button>
+                    <button type="button" class="pill-seg-btn active" id="seg_wp_op_100" onclick="applySetting('wallpaper_opacity', 100)">100%</button>
+                  </div>
+                  <div class="pill-segmented">
+                    <button type="button" class="pill-seg-btn active" id="seg_wp_blur_0" onclick="applySetting('wallpaper_blur', 0)">Nét 0px</button>
+                    <button type="button" class="pill-seg-btn" id="seg_wp_blur_6" onclick="applySetting('wallpaper_blur', 6)">Mờ 6px</button>
+                    <button type="button" class="pill-seg-btn" id="seg_wp_blur_12" onclick="applySetting('wallpaper_blur', 12)">Mờ 12px</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group" id="grp_sidebar_background">
+              <div class="group-eyebrow">Nền Thanh Sidebar (Sidebar Background)</div>
+              <div class="setting-row">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                  <div id="sb_wp_preview" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#14171F;background-size:cover;background-position:center;flex-shrink:0;"></div>
+                  <div class="setting-info">
+                    <b>Nền Riêng Cho Thanh Sidebar</b>
+                    <span id="lbl_sb_wallpaper">Theo hình nền chung / Space hiện tại</span>
+                    <span id="lbl_sb_ai_hint" style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:3px;">Gợi ý tạo ảnh AI (chuẩn dễ tạo nhất): Tỷ lệ dọc <b>9:16</b> (<b>768×1344 px</b> hoặc <b>576×1024 px</b>), đặt chủ thể ở giữa. Hỗ trợ PNG, JPG, WebP, AVIF, GIF (≤ 20 MB).</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" id="btn_pick_sb_wp" onclick="sendRust({cmd:'pick_wallpaper', scope:'sidebar', target_id:''})">📁 Chọn ảnh...</button>
+                  <button type="button" class="pill-btn" id="btn_reset_sb_wp" onclick="applySetting('sidebar_wallpaper', '')">↺ Theo nền chung</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Preset Nền &amp; Màu Đơn Sắc Cho Sidebar</b>
+                  <span>Chọn màu hoặc chất liệu riêng cho thanh Sidebar mà không ảnh hưởng Trang Mới.</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_inherit" onclick="applySetting('sidebar_wallpaper', '')">✦ Theo nền chung</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_slate" onclick="applySetting('sidebar_wallpaper', 'preset:obsidian-slate')">🌑 Đá Đen</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_bronze" onclick="applySetting('sidebar_wallpaper', 'preset:bronze-velvet')">🏺 Đồng Nhung</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_gold" onclick="applySetting('sidebar_wallpaper', 'preset:gold-silk')">🌅 Vàng Đêm</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_midnight" onclick="applySetting('sidebar_wallpaper', 'preset:midnight-indigo')">🌌 Midnight</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_carrara" onclick="applySetting('sidebar_wallpaper', 'preset:warm-carrara')">🏛 Ngọc Trắng</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_jade" onclick="applySetting('sidebar_wallpaper', 'preset:emerald-jade')">🌿 Lục Bảo</button>
+                  <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_amber" onclick="applySetting('sidebar_wallpaper', 'preset:crimson-ember')">🔥 Hổ Phách</button>
+                  <label class="pill-btn" style="padding:4px 9px;gap:6px;cursor:pointer;" title="Chọn màu đơn sắc tùy ý cho Sidebar">
+                    <input id="inp_sb_color" type="color" value="#1E2430" onchange="applySetting('sidebar_wallpaper', 'color:' + this.value)" style="width:18px;height:18px;border:0;padding:0;background:transparent;cursor:pointer;" />
+                    <span>Màu riêng</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Độ Rõ Nền Sidebar (<span id="lbl_sb_opacity">44%</span>)</b>
+                  <span>Điều chỉnh độ đậm của ảnh/màu nền trên thanh Sidebar (0% = kính trong suốt thuần, 100% = hiện rõ tối đa).</span>
+                </div>
+                <div class="range-wrap">
+                  <input id="rng_sb_opacity" type="range" min="0" max="100" step="2" value="44" oninput="onSidebarOpacityInput(this.value)" onchange="commitSidebarOpacity(this.value)" />
+                  <button type="button" class="pill-btn" onclick="commitSidebarOpacity(44)">Mặc định (44%)</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Độ Mờ Kính Sidebar (<span id="lbl_sb_blur">26 px</span>)</b>
+                  <span>Làm mờ ảnh nền phía sau thanh Sidebar để chữ tab và URL luôn dễ đọc.</span>
+                </div>
+                <div class="range-wrap">
+                  <input id="rng_sb_blur" type="range" min="0" max="40" step="2" value="26" oninput="onSidebarBlurInput(this.value)" onchange="commitSidebarBlur(this.value)" />
+                  <button type="button" class="pill-btn" onclick="commitSidebarBlur(26)">Mặc định (26px)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group" id="grp_force_dark_glass">
+              <div class="group-eyebrow">Nền Web Kính Mờ Xuyên Hình Nền (Force Dark Glass)</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Ép Nền Tối &amp; Xuyên Thấy Hình Nền Space Trên Mọi Trang Web</b>
+                  <span>Biến nền các trang web thành lớp kính tối bán trong suốt để lộ hình nền AURELIA / Space phía sau (giữ nguyên độ nét ảnh &amp; video).</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch checked" id="sw_force_dark_glass" onclick="toggleBoolSetting('force_dark_glass')" aria-label="Bật Force Dark Glass"></button>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Độ Xuyên Thấy Hình Nền (<span id="lbl_fd_opacity">15%</span>)</b>
+                  <span>Tỷ lệ hình nền lọt qua lớp kính tối của trang web (khuyên dùng 15%–25% để chữ vẫn sắc nét).</span>
+                </div>
+                <div class="range-wrap">
+                  <input id="rng_fd_opacity" type="range" min="5" max="45" step="1" value="15" oninput="onForceDarkOpacityInput(this.value)" onchange="commitForceDarkOpacity(this.value)" />
+                  <button type="button" class="pill-btn" onclick="commitForceDarkOpacity(15)">Mặc định (15%)</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Độ Mờ (Blur) Hình Nền Phía Sau Web (<span id="lbl_fd_blur">24 px</span>)</b>
+                  <span>Làm dịu chi tiết ảnh nền phía sau nội dung web (mặc định 24px).</span>
+                </div>
+                <div class="range-wrap">
+                  <input id="rng_fd_blur" type="range" min="0" max="40" step="2" value="24" oninput="onForceDarkBlurInput(this.value)" onchange="commitForceDarkBlur(this.value)" />
+                  <button type="button" class="pill-btn" onclick="commitForceDarkBlur(24)">Mặc định (24px)</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Trang Web Giữ Màu Gốc (Loại Trừ Force Dark Glass)</b>
+                  <span>Nhập các domain phân tách bằng dấu phẩy (cũng có thể chuột phải trên web chọn Giữ màu gốc trang này).</span>
+                </div>
+                <div style="display:flex;gap:8px;width:100%;align-items:center;">
+                  <input id="inp_fd_excluded" class="zs-input" type="text" placeholder="docs.google.com, figma.com, canva.com" style="flex:1;" />
+                  <button type="button" class="pill-btn cta" onclick="saveForceDarkExcluded()">Lưu</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1121,6 +1418,22 @@
                   <button type="button" class="pill-seg-btn" id="seg_unload_15" onclick="applySetting('tab_unload_minutes', 15)">15p</button>
                   <button type="button" class="pill-seg-btn active" id="seg_unload_30" onclick="applySetting('tab_unload_minutes', 30)">30p</button>
                   <button type="button" class="pill-seg-btn" id="seg_unload_60" onclick="applySetting('tab_unload_minutes', 60)">60p</button>
+                </div>
+              </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Tự động lưu trữ Tab lâu không dùng (Auto-Archive)</b>
+                  <span>Tự đóng &amp; lưu vào danh sách Tab vừa đóng (`Ctrl+Shift+T`) nếu tab thường không đụng tới quá lâu.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn active" id="seg_archive_0" onclick="applySetting('tab_archive_hours', 0)">Tắt</button>
+                  <button type="button" class="pill-seg-btn" id="seg_archive_12" onclick="applySetting('tab_archive_hours', 12)">12h</button>
+                  <button type="button" class="pill-seg-btn" id="seg_archive_24" onclick="applySetting('tab_archive_hours', 24)">24h</button>
+                  <button type="button" class="pill-seg-btn" id="seg_archive_72" onclick="applySetting('tab_archive_hours', 72)">3 ngày</button>
+                  <button type="button" class="pill-seg-btn" id="seg_archive_168" onclick="applySetting('tab_archive_hours', 168)">7 ngày</button>
                 </div>
               </div>
 
@@ -1224,6 +1537,31 @@
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_auto_pip" onclick="toggleBoolSetting('auto_pip_on_switch')" aria-label="Tự Động PiP"></button>
               </div>
+
+              <div class="setting-divider"></div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Tự Động Định Tuyến Space Theo Domain (Auto-Route)</b>
+                  <span>Tự động chuyển sang Space &amp; Container tương ứng khi mở domain đã gán rule trong Space Picker.</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch checked" id="sw_auto_route" onclick="toggleBoolSetting('auto_route_enabled')" aria-label="Tự Động Định Tuyến Space"></button>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>Luật Auto-Route Đang Cấu Hình</b>
+                  <span id="lbl_auto_route_summary">Chưa có Space nào gán domain tự động (mở Space Picker → 🎨 để thêm).</span>
+                </div>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Bật Little Zen Toàn Cục (<span id="lbl_little_zen_hotkey">Ctrl + Alt + Space</span>)</b>
+                  <span>Phím tắt toàn cục Windows bật cửa sổ mini tra web nhanh &amp; hỏi <code>@ai</code> từ mọi ứng dụng.</span>
+                </div>
+                <button type="button" role="switch" class="pill-switch checked" id="sw_little_zen" onclick="toggleBoolSetting('little_zen_enabled')" aria-label="Bật Little Zen toàn cục"></button>
+              </div>
             </div>
 
             <div class="setting-group">
@@ -1288,8 +1626,10 @@
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_view_single" onclick="applySetting('view_mode', 'single')">1 Tab Đơn</button>
-                  <button type="button" class="pill-seg-btn" id="seg_view_spiral" onclick="applySetting('view_mode', 'spiral')">Xoắn Ốc BSP</button>
                   <button type="button" class="pill-seg-btn" id="seg_view_columns" onclick="applySetting('view_mode', 'columns')">Chia Cột</button>
+                  <button type="button" class="pill-seg-btn" id="seg_view_rows" onclick="applySetting('view_mode', 'rows')">Chia Hàng</button>
+                  <button type="button" class="pill-seg-btn" id="seg_view_spiral" onclick="applySetting('view_mode', 'spiral')">Xoắn Ốc</button>
+                  <button type="button" class="pill-seg-btn" id="seg_view_grid" onclick="applySetting('view_mode', 'grid')">Lưới 2×2</button>
                 </div>
               </div>
 
@@ -1370,14 +1710,12 @@
                 <div class="setting-info">
                   <b>Tên Model AI Sử Dụng</b>
                 </div>
-                <div class="pill-input-row">
-                  <input id="inp_ai_model" class="pill-input" type="text" placeholder="gemini-3.8-flash-high" onkeydown="if(event.key==='Enter')saveAiSettingsFromModal()" />
+                <div class="pill-input-row" style="gap:7px;">
+                  <input id="inp_ai_model" class="pill-input" type="text" placeholder="Tự nhận diện từ API Key..." onkeydown="if(event.key==='Enter')saveAiSettingsFromModal()" />
+                  <button type="button" class="pill-btn" id="btn_detect_models" onclick="detectAndTestAiModelsInModal(false)">Dò Model</button>
                 </div>
-                <div class="preset-chips">
-                  <button type="button" class="preset-chip" onclick="pickModelPreset('gemini-3.8-flash-high')">gemini-3.8-flash-high</button>
-                  <button type="button" class="preset-chip" onclick="pickModelPreset('gemini-3.8-flash')">gemini-3.8-flash</button>
-                  <button type="button" class="preset-chip" onclick="pickModelPreset('gemini-2.5-flash')">gemini-2.5-flash</button>
-                  <button type="button" class="preset-chip" onclick="pickModelPreset('gpt-4o-mini')">gpt-4o-mini</button>
+                <div class="preset-chips" id="ai_model_chips">
+                  <span style="font-size:11px; color:var(--text-muted);">Bấm "Dò Model" hoặc "Test Key" để tự lấy danh sách model thật từ key của bạn.</span>
                 </div>
               </div>
 
@@ -1386,7 +1724,7 @@
               <div class="setting-row">
                 <span class="status-banner" id="ai_test_status">Sẵn sàng lưu hoặc kiểm tra kết nối AI</span>
                 <div style="display:flex; gap:7px;">
-                  <button type="button" class="pill-btn" onclick="testAiConnectionInModal()">Test Key</button>
+                  <button type="button" class="pill-btn" onclick="detectAndTestAiModelsInModal(true)">Test Key</button>
                   <button type="button" class="pill-btn cta" onclick="saveAiSettingsFromModal()">Lưu Cấu Hình AI</button>
                 </div>
               </div>
@@ -1515,9 +1853,76 @@
               <div class="setting-divider"></div>
               <div class="setting-row"><div class="setting-info"><b>Clipboard</b><span>Đọc dữ liệu trong clipboard</span></div><select id="sel_perm_clipboard" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('clipboard', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
             </div>
-            <div class="setting-group">
-              <div class="group-eyebrow">Dữ Liệu Website</div>
-              <div class="setting-row"><div class="setting-info"><b>Xóa dữ liệu website hiện tại</b><span>Xóa cookie, cache, localStorage và dữ liệu duyệt của tab đang mở.</span></div><button type="button" class="pill-btn" onclick="sendRust({cmd:'clear_site_data'})">Xóa dữ liệu</button></div>
+            <div class="setting-group" id="grp_per_site_permissions">
+              <div class="group-eyebrow">Ngoại Lệ Quyền Theo Từng Website (Per-Site Permissions)</div>
+              <div class="setting-info" style="margin-bottom:10px;"><span>Quyền theo domain được ưu tiên trước chính sách mặc định ở trên (hỗ trợ khớp theo domain cha, ví dụ <b>google.com</b> áp dụng cho cả <b>meet.google.com</b> nếu domain con chưa có quy tắc riêng).</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+                <input id="inp_site_perm_domain" class="zs-input" type="text" placeholder="vd: meet.google.com, shopee.vn" style="flex:1;min-width:170px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addSitePermissionFromInput();}" />
+                <select id="sel_site_perm_type" class="zs-input" style="max-width:130px;">
+                  <option value="camera">Camera</option>
+                  <option value="microphone">Microphone</option>
+                  <option value="notifications">Notifications</option>
+                  <option value="clipboard">Clipboard</option>
+                </select>
+                <select id="sel_site_perm_policy" class="zs-input" style="max-width:125px;">
+                  <option value="allow">Cho phép</option>
+                  <option value="deny">Chặn</option>
+                  <option value="default">Theo mặc định</option>
+                </select>
+                <button type="button" class="pill-btn" onclick="fillActiveDomainForSitePerm()" title="Điền nhanh domain của tab đang mở">+ Trang hiện tại</button>
+                <button type="button" class="pill-btn cta" onclick="addSitePermissionFromInput()">+ Lưu ngoại lệ</button>
+              </div>
+              <div id="site_perms_list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+            <div class="setting-group" id="grp_media_saver">
+              <div class="group-eyebrow">Lưu &amp; Chuyển Đổi Ảnh / Video (Media Saver)</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Chất lượng nén JPG / WebP mặc định</b>
+                  <span>Áp dụng khi lưu ảnh chuyển đổi sang định dạng <code>.jpg</code> hoặc <code>.webp</code> từ menu chuột phải.</span>
+                </div>
+                <div class="pill-segmented">
+                  <button type="button" class="pill-seg-btn" id="seg_mq_75" onclick="applySetting('media_jpg_quality', 75)">75%</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_mq_90" onclick="applySetting('media_jpg_quality', 90)">90%</button>
+                  <button type="button" class="pill-seg-btn" id="seg_mq_100" onclick="applySetting('media_jpg_quality', 100)">100%</button>
+                </div>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>FFmpeg (Chuyển đổi Video MP4/WebM/GIF, tách MP3/M4A &amp; ICO)</b>
+                  <span id="lbl_ffmpeg_status">Đang kiểm tra ffmpeg.exe trên máy...</span>
+                </div>
+                <div class="pill-input-row">
+                  <input id="inp_media_ffmpeg" class="pill-input" type="text" placeholder="Tự động dò hoặc chọn đường dẫn ffmpeg.exe" onkeydown="if(event.key==='Enter')applySetting('media_ffmpeg_path', this.value.trim())" />
+                  <button type="button" class="pill-btn" onclick="sendRust({cmd:'pick_media_tool_path', tool:'ffmpeg'})">Chọn file...</button>
+                  <button type="button" class="pill-btn cta" id="btn_install_ffmpeg" onclick="sendRust({cmd:'install_portable_media_tool', tool:'ffmpeg'})">⬇ Cài Portable</button>
+                </div>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row col-stack">
+                <div class="setting-info">
+                  <b>yt-dlp (Tải video stream blob: / YouTube / TikTok / Facebook)</b>
+                  <span id="lbl_ytdlp_status">Đang kiểm tra yt-dlp.exe trên máy...</span>
+                </div>
+                <div class="pill-input-row">
+                  <input id="inp_media_ytdlp" class="pill-input" type="text" placeholder="Tự động dò hoặc chọn đường dẫn yt-dlp.exe" onkeydown="if(event.key==='Enter')applySetting('media_ytdlp_path', this.value.trim())" />
+                  <button type="button" class="pill-btn" onclick="sendRust({cmd:'pick_media_tool_path', tool:'ytdlp'})">Chọn file...</button>
+                  <button type="button" class="pill-btn cta" id="btn_install_ytdlp" onclick="sendRust({cmd:'install_portable_media_tool', tool:'ytdlp'})">⬇ Cài yt-dlp Portable</button>
+                </div>
+              </div>
+              <div id="media_tool_status_bar" class="ext-status-bar"></div>
+            </div>
+            <div class="setting-group" id="grp_site_cookies_inspector">
+              <div class="group-eyebrow">Dữ Liệu Website &amp; Soi Cookie Theo Domain</div>
+              <div class="setting-row"><div class="setting-info"><b>Xóa toàn bộ dữ liệu website hiện tại</b><span>Xóa sạch cookie, cache, localStorage của Container đang mở.</span></div><button type="button" class="pill-btn" onclick="sendRust({cmd:'clear_site_data'})">Xóa tất cả</button></div>
+              <div class="setting-divider"></div>
+              <div class="setting-info" style="margin-bottom:8px;"><b>Soi &amp; Xóa Cookie từng Domain (không làm mất đăng nhập các web khác)</b><span id="lbl_cookie_summary">Bấm Quét để liệt kê các domain đang lưu cookie trong Container của tab hiện tại.</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+                <input id="inp_cookie_domain_filter" class="zs-input" type="text" placeholder="Lọc domain (vd: shopee.vn, google.com...)" style="flex:1;min-width:180px;" oninput="renderCookieDomainsList()" />
+                <button type="button" class="pill-btn cta" onclick="sendRust({cmd:'inspect_cookies'})">🔍 Quét Cookie</button>
+              </div>
+              <div id="cookie_domains_list" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
             </div>
           </div>
 
@@ -1616,6 +2021,10 @@
               <div class="setting-row"><div class="setting-info"><b>Thu gọn / Mở rộng Thanh Tab Dọc</b><span>Sidebar Collapse kiểu Zen Browser</span></div><span class="kbd-badge">Alt + S</span></div>
               <div class="setting-divider"></div>
               <div class="setting-row"><div class="setting-info"><b>Mở khay Bookmarks / Tab Profile độc lập</b><span>Truy cập nhanh dấu trang hoặc tách cookie riêng</span></div><span class="kbd-badge">Alt + B / Alt + P</span></div>
+              <div class="setting-divider"></div>
+              <div class="setting-row"><div class="setting-info"><b>Chế Độ Đọc Tập Trung (Zen Reader v2)</b><span>Bóc tách bài viết sạch, 3 nền đọc Tối/Kem/Sáng &amp; chỉnh cỡ chữ</span></div><span class="kbd-badge">Alt + R</span></div>
+              <div class="setting-divider"></div>
+              <div class="setting-row"><div class="setting-info"><b>Little Zen — Tra Nhanh Toàn Cục</b><span>Bật cửa sổ mini tra web &amp; hỏi @ai từ mọi ứng dụng Windows</span></div><span class="kbd-badge">Ctrl + Alt + Space</span></div>
             </div>
           </div>
 
@@ -1654,6 +2063,34 @@
               </div>
               <div id="about_update_log_box" class="update-log-box">
                 <div id="about_update_log_text" style="color:var(--text-main);"></div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <div class="group-eyebrow">Sao Lưu &amp; Khôi Phục Cấu Hình (Profile Backup)</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Xuất / Nhập Cấu Hình JSON (An Toàn, Không Chứa API Key)</b>
+                  <span id="lbl_backup_summary">Bao gồm Spaces, Auto-Route, Hình nền, Bookmarks, Zen Boosts &amp; Phím tắt. Tự động loại bỏ toàn bộ API Key &amp; Token bảo mật.</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" id="btn_export_backup" onclick="sendRust({cmd:'export_profile_backup'})">⬇ Xuất Sao Lưu (.json)</button>
+                  <button type="button" class="pill-btn" id="btn_import_backup" onclick="sendRust({cmd:'import_profile_backup'})">⬆ Nhập Từ Tệp</button>
+                </div>
+              </div>
+              <div id="backup_status_box" class="update-log-box">
+                <div id="backup_status_text" style="color:var(--text-main);"></div>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Nhập / Xuất Dấu trang (.html chuẩn Chrome, Edge, Zen)</b>
+                  <span>Hỗ trợ giữ nguyên cây thư mục lồng nhau, <code>@keyword</code>, <code>#tag</code> và tự lọc trùng URL.</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
+                  <button type="button" class="pill-btn cta" id="btn_import_bookmarks_html" onclick="sendRust({cmd:'import_bookmarks_html'})">📥 Nhập HTML</button>
+                  <button type="button" class="pill-btn" id="btn_export_bookmarks_html" onclick="sendRust({cmd:'export_bookmarks_html'})">📤 Xuất HTML</button>
+                </div>
               </div>
             </div>
 
@@ -1726,8 +2163,18 @@
 
     var modalState = {
       ui_theme: "obsidian-gold",
+      ui_font_preset: "silvermu",
+      ui_font_size: "large",
       logo_style: "ribbon",
+      custom_logo: "",
+      custom_logo_data_url: "",
       floating_omnibox: true,
+      urlbar_behavior: "float",
+      urlbar_replace_newtab: false,
+      urlbar_show_domain_only: true,
+      urlbar_show_copy_btn: true,
+      urlbar_show_zoom_badge: true,
+      urlbar_wait_to_clear_sec: 45,
       startup_mode: "restore",
       background_mode: true,
       startup_boost: false,
@@ -1742,6 +2189,20 @@
       glance_external_from_pinned: true,
       default_search_engine: "google",
       auto_pip_on_switch: true,
+      auto_route_enabled: true,
+      little_zen_enabled: true,
+      little_zen_hotkey_label: "Ctrl + Alt + Space",
+      wallpaper_dark: "",
+      wallpaper_light: "",
+      wallpaper_dark_css: "",
+      wallpaper_light_css: "",
+      wallpaper_opacity: 100,
+      wallpaper_blur: 0,
+      sidebar_wallpaper: "",
+      sidebar_wallpaper_css: "",
+      sidebar_wallpaper_opacity: 44,
+      sidebar_wallpaper_blur: 26,
+      workspaces: [],
       view_mode: "single",
       ai_provider: "openai",
       ai_api_key: "",
@@ -1802,6 +2263,9 @@
       }
       document.getElementById("zs_title").textContent = TAB_META[tabId].title;
       document.getElementById("zs_desc").textContent = TAB_META[tabId].desc;
+      if (tabId === "privacy") {
+        sendRust({ cmd: "inspect_cookies" });
+      }
       if (fromUser !== false) {
         sendRust({ cmd: "set_settings_section", section: tabId });
       }
@@ -1829,6 +2293,130 @@
       var allowed = {camera:1, microphone:1, notifications:1, clipboard:1};
       if (!allowed[kind]) return;
       sendRust({ cmd: "save_setting", key: "permission_" + kind, value: value === "allow" || value === "deny" ? value : "default" });
+    }
+
+    function normalizeSitePermDomain(raw) {
+      var s = String(raw || "").trim().toLowerCase();
+      if (!s || /^(tp:\/\/|about:|data:|javascript:|file:|chrome:|edge:)/.test(s)) return "";
+      s = s.replace(/^https?:\/\//, "").split(/[/?#]/)[0].split(":")[0].replace(/^www\./, "").replace(/\.+$/, "");
+      return (s && !/\s/.test(s)) ? s : "";
+    }
+
+    function saveSitePermissionOverride(domain, permType, policy) {
+      var d = normalizeSitePermDomain(domain);
+      var allowed = {camera:1, microphone:1, notifications:1, clipboard:1};
+      if (!d || !allowed[permType]) return;
+      var pol = (policy === "allow" || policy === "deny") ? policy : "default";
+      sendRust({ cmd: "save_site_permission", domain: d, perm_type: permType, policy: pol });
+    }
+
+    function deleteSitePermissionOverride(domain) {
+      var d = normalizeSitePermDomain(domain);
+      if (!d) return;
+      sendRust({ cmd: "delete_site_permission", domain: d });
+    }
+
+    function fillActiveDomainForSitePerm() {
+      var inp = document.getElementById("inp_site_perm_domain");
+      if (!inp) return;
+      var activeDom = normalizeSitePermDomain((modalState && modalState.active_site_domain) || "");
+      if (activeDom) {
+        inp.value = activeDom;
+        inp.focus();
+      }
+    }
+
+    function addSitePermissionFromInput() {
+      var inp = document.getElementById("inp_site_perm_domain");
+      var typeSel = document.getElementById("sel_site_perm_type");
+      var polSel = document.getElementById("sel_site_perm_policy");
+      if (!inp || !typeSel || !polSel) return;
+      var d = normalizeSitePermDomain(inp.value);
+      if (!d) { inp.focus(); return; }
+      saveSitePermissionOverride(d, typeSel.value, polSel.value);
+      inp.value = "";
+    }
+
+    function renderSitePermissionsList() {
+      var listEl = document.getElementById("site_perms_list");
+      if (!listEl) return;
+      var map = (modalState && modalState.site_permissions && typeof modalState.site_permissions === "object")
+        ? modalState.site_permissions
+        : {};
+      var domains = Object.keys(map).sort();
+      listEl.replaceChildren();
+      if (!domains.length) {
+        var empty = document.createElement("div");
+        empty.className = "setting-info";
+        var sp = document.createElement("span");
+        sp.textContent = "Chưa có ngoại lệ nào theo từng website. Thêm domain ở trên hoặc chỉnh nhanh từ biểu tượng ổ khóa trên thanh URL.";
+        empty.appendChild(sp);
+        listEl.appendChild(empty);
+        return;
+      }
+      var permDefs = [
+        ["camera", "Camera"],
+        ["microphone", "Mic"],
+        ["notifications", "Thông báo"],
+        ["clipboard", "Clipboard"]
+      ];
+      for (var i = 0; i < domains.length; i++) {
+        (function(domain) {
+          var rule = map[domain] || {};
+          var card = document.createElement("div");
+          card.style.cssText = "border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:7px;background:rgba(255,255,255,0.02);";
+          var top = document.createElement("div");
+          top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+          var domLbl = document.createElement("b");
+          domLbl.style.cssText = "font-size:12.5px;color:var(--text-primary);word-break:break-all;";
+          domLbl.textContent = domain;
+          var delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "pill-btn";
+          delBtn.style.cssText = "padding:3px 9px;font-size:11px;";
+          delBtn.textContent = "× Xóa";
+          delBtn.onclick = function() { deleteSitePermissionOverride(domain); };
+          top.appendChild(domLbl);
+          top.appendChild(delBtn);
+          card.appendChild(top);
+
+          var grid = document.createElement("div");
+          grid.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;";
+          for (var j = 0; j < permDefs.length; j++) {
+            (function(pKey, pLabel) {
+              var cell = document.createElement("div");
+              cell.style.cssText = "display:flex;flex-direction:column;gap:3px;";
+              var cap = document.createElement("span");
+              cap.style.cssText = "font-size:10.5px;color:var(--text-muted);";
+              cap.textContent = pLabel;
+              var sel = document.createElement("select");
+              sel.className = "zs-input";
+              sel.style.cssText = "padding:4px 6px;font-size:11px;";
+              var opts = [["default", "Mặc định"], ["allow", "Cho phép"], ["deny", "Chặn"]];
+              for (var k = 0; k < opts.length; k++) {
+                var op = document.createElement("option");
+                op.value = opts[k][0];
+                op.textContent = opts[k][1];
+                sel.appendChild(op);
+              }
+              var curVal = rule[pKey];
+              sel.value = (curVal === "allow" || curVal === "deny") ? curVal : "default";
+              sel.onchange = function() { saveSitePermissionOverride(domain, pKey, sel.value); };
+              cell.appendChild(cap);
+              cell.appendChild(sel);
+              grid.appendChild(cell);
+            })(permDefs[j][0], permDefs[j][1]);
+          }
+          card.appendChild(grid);
+          listEl.appendChild(card);
+        })(domains[i]);
+      }
+    }
+
+    function applyWallpaperPreset(spec) {
+      var isLight = modalState.ui_theme === "carrara-light" || modalState.ui_theme === "warm-paper" || modalState.ui_theme === "light";
+      var key = isLight ? "wallpaper_light" : "wallpaper_dark";
+      applySetting(key, spec || "");
     }
 
     function currentContextPrefs() {
@@ -1952,10 +2540,22 @@
     function renderModalControls() {
       var isLight = modalState.ui_theme === "carrara-light";
       document.documentElement.setAttribute("data-theme", isLight ? "carrara-light" : "obsidian-gold");
+      var fPreset = modalState.ui_font_preset === "system" ? "system" : "silvermu";
+      var fSize = (modalState.ui_font_size === "medium" || modalState.ui_font_size === "xlarge") ? modalState.ui_font_size : "large";
+      document.documentElement.setAttribute("data-ui-font", fPreset);
+      document.documentElement.setAttribute("data-ui-font-size", fSize);
       renderShortcutControls();
 
       document.getElementById("seg_theme_dark").classList.toggle("active", !isLight);
       document.getElementById("seg_theme_light").classList.toggle("active", isLight);
+      var segFontSm = document.getElementById("seg_font_silvermu");
+      var segFontSys = document.getElementById("seg_font_system");
+      if (segFontSm) segFontSm.classList.toggle("active", fPreset === "silvermu");
+      if (segFontSys) segFontSys.classList.toggle("active", fPreset === "system");
+      ["medium", "large", "xlarge"].forEach(function (sz) {
+        var b = document.getElementById("seg_fsize_" + sz);
+        if (b) b.classList.toggle("active", fSize === sz);
+      });
 
       var logoStyle = modalState.logo_style === "arrow" ? "arrow" : "ribbon";
       var segRibbon = document.getElementById("seg_logo_ribbon");
@@ -1963,9 +2563,29 @@
       if (segRibbon) segRibbon.classList.toggle("active", logoStyle === "ribbon");
       if (segArrow) segArrow.classList.toggle("active", logoStyle === "arrow");
 
+      var customLogoSrc = String(modalState.custom_logo_data_url || "");
+      var resolvedAppLogo = customLogoSrc || (window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", logoStyle, modalState.ui_theme) : "");
+
+      var logoPrevImg = document.getElementById("logo_custom_preview");
+      var logoPrevFb = document.getElementById("logo_custom_fallback");
+      var lblCustomLogo = document.getElementById("lbl_custom_logo");
+      if (resolvedAppLogo && logoPrevImg) {
+        if (logoPrevImg.getAttribute("src") !== resolvedAppLogo) logoPrevImg.src = resolvedAppLogo;
+        logoPrevImg.style.display = "block";
+        if (logoPrevFb) logoPrevFb.style.display = "none";
+      } else {
+        if (logoPrevImg) logoPrevImg.style.display = "none";
+        if (logoPrevFb) logoPrevFb.style.display = "flex";
+      }
+      if (lblCustomLogo) {
+        lblCustomLogo.textContent = modalState.custom_logo
+          ? ("Ảnh riêng: " + modalState.custom_logo)
+          : ("Đang dùng mẫu chuẩn (" + (logoStyle === "arrow" ? "Mũi Tên" : "Dải Lụa 3D") + ")");
+      }
+
       var brandImg = document.getElementById("zs_brand_icon");
       var brandFb = document.getElementById("zs_brand_fallback");
-      var bSrc = window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", logoStyle, modalState.ui_theme) : null;
+      var bSrc = resolvedAppLogo;
       if (bSrc && brandImg) {
         if (brandImg.getAttribute("src") !== bSrc) brandImg.src = bSrc;
         brandImg.style.display = "block";
@@ -1977,7 +2597,7 @@
 
       var aboutImg = document.getElementById("about_brand_icon");
       var aboutFb = document.getElementById("about_brand_fallback");
-      var aSrc = window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", logoStyle, modalState.ui_theme) : null;
+      var aSrc = resolvedAppLogo;
       if (aSrc && aboutImg) {
         if (aboutImg.getAttribute("src") !== aSrc) aboutImg.src = aSrc;
         aboutImg.style.display = "block";
@@ -1996,6 +2616,126 @@
       }
 
       setSwitchState("sw_floating_omnibox", !!modalState.floating_omnibox);
+      var ubBeh = modalState.urlbar_behavior || "float";
+      var segUbFloat = document.getElementById("seg_ub_float");
+      var segUbType = document.getElementById("seg_ub_on_type");
+      var segUbDef = document.getElementById("seg_ub_default");
+      if (segUbFloat) segUbFloat.classList.toggle("active", ubBeh === "float");
+      if (segUbType) segUbType.classList.toggle("active", ubBeh === "floating-on-type");
+      if (segUbDef) segUbDef.classList.toggle("active", ubBeh === "default");
+      setSwitchState("sw_ub_replace_newtab", !!modalState.urlbar_replace_newtab);
+      setSwitchState("sw_ub_domain_only", modalState.urlbar_show_domain_only !== false);
+      setSwitchState("sw_ub_copy_btn", modalState.urlbar_show_copy_btn !== false);
+      setSwitchState("sw_ub_zoom_badge", modalState.urlbar_show_zoom_badge !== false);
+      var ubWtc = parseInt(modalState.urlbar_wait_to_clear_sec !== undefined ? modalState.urlbar_wait_to_clear_sec : 45, 10);
+      [0, 15, 45].forEach(function(sec) {
+        var b = document.getElementById("seg_ub_wtc_" + sec);
+        if (b) b.classList.toggle("active", ubWtc === sec);
+      });
+
+      // Wallpaper controls
+      var wpDarkLabel = document.getElementById("lbl_wp_dark");
+      var wpLightLabel = document.getElementById("lbl_wp_light");
+      var wpDarkPrev = document.getElementById("wp_preview_dark");
+      var wpLightPrev = document.getElementById("wp_preview_light");
+      function describeWpSpec(spec, defLabel) {
+        if (!spec) return defLabel;
+        if (spec.indexOf("preset:") === 0) return "Preset: " + spec.slice(7);
+        return "Ảnh riêng: " + spec;
+      }
+      if (wpDarkLabel) wpDarkLabel.textContent = describeWpSpec(modalState.wallpaper_dark || "", "Mặc định AURELIA 2K (Đen & Vàng Đồng)");
+      if (wpLightLabel) wpLightLabel.textContent = describeWpSpec(modalState.wallpaper_light || "", "Mặc định AURELIA 2K (Ngọc Trắng)");
+      if (wpDarkPrev) {
+        if (modalState.wallpaper_dark_css) wpDarkPrev.style.backgroundImage = modalState.wallpaper_dark_css;
+        else wpDarkPrev.style.backgroundImage = "linear-gradient(135deg, #0D0E12 0%, #3A2C12 100%)";
+      }
+      if (wpLightPrev) {
+        if (modalState.wallpaper_light_css) wpLightPrev.style.backgroundImage = modalState.wallpaper_light_css;
+        else wpLightPrev.style.backgroundImage = "linear-gradient(135deg, #FAF6EE 0%, #E7D2A3 100%)";
+      }
+      var curThemeKey = (modalState.ui_theme === "carrara-light" || modalState.ui_theme === "warm-paper" || modalState.ui_theme === "light") ? "wallpaper_light" : "wallpaper_dark";
+      var activeWpSpec = modalState[curThemeKey] || "";
+      var presetMap = {
+        "": "wp_pre_default",
+        "preset:gold-silk": "wp_pre_gold",
+        "preset:midnight-indigo": "wp_pre_midnight",
+        "preset:warm-carrara": "wp_pre_carrara",
+        "preset:emerald-jade": "wp_pre_jade",
+        "preset:crimson-ember": "wp_pre_amber"
+      };
+      Object.keys(presetMap).forEach(function(k) {
+        var b = document.getElementById(presetMap[k]);
+        if (b) b.classList.toggle("cta", activeWpSpec === k);
+      });
+      var wpOp = parseInt(modalState.wallpaper_opacity !== undefined ? modalState.wallpaper_opacity : 100, 10);
+      [60, 85, 100].forEach(function(v) {
+        var b = document.getElementById("seg_wp_op_" + v);
+        if (b) b.classList.toggle("active", wpOp === v);
+      });
+      var wpBl = parseInt(modalState.wallpaper_blur !== undefined ? modalState.wallpaper_blur : 0, 10);
+      [0, 6, 12].forEach(function(v) {
+        var b = document.getElementById("seg_wp_blur_" + v);
+        if (b) b.classList.toggle("active", wpBl === v);
+      });
+
+      // Sidebar Background controls
+      var sbSpec = String(modalState.sidebar_wallpaper || "");
+      var sbPrev = document.getElementById("sb_wp_preview");
+      var sbLbl = document.getElementById("lbl_sb_wallpaper");
+      if (sbLbl) {
+        if (!sbSpec) sbLbl.textContent = "Theo hình nền chung / Space hiện tại";
+        else if (sbSpec.indexOf("color:") === 0) sbLbl.textContent = "Màu đơn sắc: " + sbSpec.slice(6);
+        else if (sbSpec.indexOf("preset:") === 0) sbLbl.textContent = "Preset Sidebar: " + sbSpec.slice(7);
+        else sbLbl.textContent = "Ảnh riêng Sidebar: " + sbSpec;
+      }
+      if (sbPrev) {
+        if (modalState.sidebar_wallpaper_css) sbPrev.style.backgroundImage = modalState.sidebar_wallpaper_css;
+        else sbPrev.style.backgroundImage = "linear-gradient(135deg, #14171F 0%, #292015 100%)";
+      }
+      var sbPresetMap = {
+        "": "sb_pre_inherit",
+        "preset:obsidian-slate": "sb_pre_slate",
+        "preset:bronze-velvet": "sb_pre_bronze",
+        "preset:gold-silk": "sb_pre_gold",
+        "preset:midnight-indigo": "sb_pre_midnight",
+        "preset:warm-carrara": "sb_pre_carrara",
+        "preset:emerald-jade": "sb_pre_jade",
+        "preset:crimson-ember": "sb_pre_amber"
+      };
+      Object.keys(sbPresetMap).forEach(function(k) {
+        var b = document.getElementById(sbPresetMap[k]);
+        if (b) b.classList.toggle("cta", sbSpec === k);
+      });
+      var sbColorInp = document.getElementById("inp_sb_color");
+      if (sbColorInp && sbSpec.indexOf("color:#") === 0) {
+        sbColorInp.value = sbSpec.slice(6);
+      }
+      var sbOp = (typeof modalState.sidebar_wallpaper_opacity === "number") ? modalState.sidebar_wallpaper_opacity : 44;
+      var sbOpRng = document.getElementById("rng_sb_opacity");
+      var sbOpLbl = document.getElementById("lbl_sb_opacity");
+      if (sbOpRng) sbOpRng.value = String(sbOp);
+      if (sbOpLbl) sbOpLbl.textContent = sbOp + "%";
+      var sbBl = (typeof modalState.sidebar_wallpaper_blur === "number") ? modalState.sidebar_wallpaper_blur : 26;
+      var sbBlRng = document.getElementById("rng_sb_blur");
+      var sbBlLbl = document.getElementById("lbl_sb_blur");
+      if (sbBlRng) sbBlRng.value = String(sbBl);
+      if (sbBlLbl) sbBlLbl.textContent = sbBl + " px";
+
+      setSwitchState("sw_force_dark_glass", modalState.force_dark_glass !== false);
+      var fdOp = (typeof modalState.force_dark_glass_opacity === "number") ? modalState.force_dark_glass_opacity : 15;
+      var fdOpRng = document.getElementById("rng_fd_opacity");
+      var fdOpLbl = document.getElementById("lbl_fd_opacity");
+      if (fdOpRng) fdOpRng.value = String(fdOp);
+      if (fdOpLbl) fdOpLbl.textContent = fdOp + "%";
+      var fdBl = (typeof modalState.force_dark_glass_blur === "number") ? modalState.force_dark_glass_blur : 24;
+      var fdBlRng = document.getElementById("rng_fd_blur");
+      var fdBlLbl = document.getElementById("lbl_fd_blur");
+      if (fdBlRng) fdBlRng.value = String(fdBl);
+      if (fdBlLbl) fdBlLbl.textContent = fdBl + " px";
+      var fdEx = document.getElementById("inp_fd_excluded");
+      if (fdEx && document.activeElement !== fdEx) {
+        fdEx.value = modalState.force_dark_glass_excluded_domains || "";
+      }
 
       var sm = modalState.startup_mode === "newtab" ? "newtab" : "restore";
       var segRest = document.getElementById("seg_startup_restore");
@@ -2016,6 +2756,12 @@
       if (btnU15) btnU15.classList.toggle("active", um === 15);
       if (btnU30) btnU30.classList.toggle("active", um === 30);
       if (btnU60) btnU60.classList.toggle("active", um === 60);
+
+      var ah = parseInt(modalState.tab_archive_hours !== undefined ? modalState.tab_archive_hours : 0, 10) || 0;
+      [0, 12, 24, 72, 168].forEach(function (hVal) {
+        var b = document.getElementById("seg_archive_" + hVal);
+        if (b) b.classList.toggle("active", ah === hVal);
+      });
 
       var wlInp = document.getElementById("inp_unload_whitelist");
       if (wlInp && document.activeElement !== wlInp) {
@@ -2060,6 +2806,20 @@
       if (btnSEPerp) btnSEPerp.classList.toggle("active", dEngine === "perplexity");
 
       setSwitchState("sw_auto_pip", modalState.auto_pip_on_switch !== false);
+      setSwitchState("sw_auto_route", modalState.auto_route_enabled !== false);
+      setSwitchState("sw_little_zen", modalState.little_zen_enabled !== false);
+      var lblLzHk = document.getElementById("lbl_little_zen_hotkey");
+      if (lblLzHk && modalState.little_zen_hotkey_label) {
+        lblLzHk.textContent = modalState.little_zen_hotkey_label;
+      }
+      var lblBk = document.getElementById("lbl_backup_summary");
+      if (lblBk) {
+        var wsCnt = Array.isArray(modalState.workspaces) ? modalState.workspaces.length : 1;
+        var bCnt = modalState.boosts && typeof modalState.boosts === "object" ? Object.keys(modalState.boosts).length : 0;
+        var sCnt = modalState.custom_shortcuts && typeof modalState.custom_shortcuts === "object" ? Object.keys(modalState.custom_shortcuts).length : 0;
+        lblBk.textContent = "Đang có " + wsCnt + " Spaces • " + bCnt + " Zen Boosts • " + sCnt + " phím tắt tùy chỉnh. Tự động lọc bỏ 100% API Key & Token bảo mật khi xuất.";
+      }
+      renderAutoRouteSummary();
       renderBoostsManager();
 
       setSwitchState("sw_show_bookmarks_bar", modalState.show_bookmarks_bar !== false);
@@ -2113,9 +2873,16 @@
       }
 
       var vm = modalState.view_mode || "single";
-      document.getElementById("seg_view_single").classList.toggle("active", vm === "single");
-      document.getElementById("seg_view_spiral").classList.toggle("active", vm === "spiral");
-      document.getElementById("seg_view_columns").classList.toggle("active", vm === "columns");
+      var btnVS = document.getElementById("seg_view_single");
+      var btnVC = document.getElementById("seg_view_columns");
+      var btnVR = document.getElementById("seg_view_rows");
+      var btnVSp = document.getElementById("seg_view_spiral");
+      var btnVG = document.getElementById("seg_view_grid");
+      if (btnVS) btnVS.classList.toggle("active", vm === "single");
+      if (btnVC) btnVC.classList.toggle("active", vm === "columns");
+      if (btnVR) btnVR.classList.toggle("active", vm === "rows");
+      if (btnVSp) btnVSp.classList.toggle("active", vm === "spiral");
+      if (btnVG) btnVG.classList.toggle("active", vm === "grid");
 
       var gName = modalState.google_user || "";
       document.getElementById("g_avatar_preview").textContent = gName ? gName.charAt(0).toUpperCase() : "G";
@@ -2175,6 +2942,56 @@
           var pv = permPairs[pi][1];
           selEl.value = (pv === "allow" || pv === "deny") ? pv : "default";
         }
+      }
+      renderSitePermissionsList();
+      renderMediaToolsSettings();
+    }
+
+    function renderMediaToolsSettings() {
+      var q = parseInt(modalState.media_jpg_quality || 90, 10) || 90;
+      var s75 = document.getElementById("seg_mq_75");
+      var s90 = document.getElementById("seg_mq_90");
+      var s100 = document.getElementById("seg_mq_100");
+      if (s75) s75.classList.toggle("active", q <= 82);
+      if (s90) s90.classList.toggle("active", q > 82 && q < 96);
+      if (s100) s100.classList.toggle("active", q >= 96);
+
+      var ffResolved = String(modalState.media_ffmpeg_resolved || "").trim();
+      var ytResolved = String(modalState.media_ytdlp_resolved || "").trim();
+      var ffInp = document.getElementById("inp_media_ffmpeg");
+      var ytInp = document.getElementById("inp_media_ytdlp");
+      if (ffInp && document.activeElement !== ffInp) ffInp.value = modalState.media_ffmpeg_path || ffResolved || "";
+      if (ytInp && document.activeElement !== ytInp) ytInp.value = modalState.media_ytdlp_path || ytResolved || "";
+
+      var ffLbl = document.getElementById("lbl_ffmpeg_status");
+      if (ffLbl) {
+        ffLbl.textContent = ffResolved
+          ? ("Đã sẵn sàng: " + ffResolved)
+          : "Chưa tìm thấy ffmpeg.exe — bấm 'Cài Portable' hoặc chọn file có sẵn trên máy.";
+      }
+      var ytLbl = document.getElementById("lbl_ytdlp_status");
+      if (ytLbl) {
+        ytLbl.textContent = ytResolved
+          ? ("Đã sẵn sàng: " + ytResolved)
+          : "Chưa tìm thấy yt-dlp.exe — bấm 'Cài yt-dlp Portable' (~18MB) để tải video YouTube/TikTok/FB blob:.";
+      }
+
+      var busy = !!modalState.media_tool_busy;
+      var btnFf = document.getElementById("btn_install_ffmpeg");
+      var btnYt = document.getElementById("btn_install_ytdlp");
+      if (btnFf) {
+        btnFf.disabled = busy;
+        btnFf.textContent = busy ? "Đang tải..." : (ffResolved ? "Cập nhật Portable" : "⬇ Cài Portable");
+      }
+      if (btnYt) {
+        btnYt.disabled = busy;
+        btnYt.textContent = busy ? "Đang tải..." : (ytResolved ? "Cập nhật yt-dlp" : "⬇ Cài yt-dlp Portable");
+      }
+      var bar = document.getElementById("media_tool_status_bar");
+      if (bar) {
+        var st = String(modalState.media_tool_status_text || "").trim();
+        bar.textContent = st;
+        bar.classList.toggle("show", !!st);
       }
     }
 
@@ -2486,6 +3303,20 @@
       });
     })();
 
+    function renderAutoRouteSummary() {
+      var lbl = document.getElementById("lbl_auto_route_summary");
+      if (!lbl) return;
+      var ws = Array.isArray(modalState.workspaces) ? modalState.workspaces : [];
+      var lines = [];
+      for (var i = 0; i < ws.length; i++) {
+        var d = String((ws[i] && ws[i].auto_route_domains) || "").trim();
+        if (d) {
+          lines.push((ws[i].icon || "✦") + " " + (ws[i].name || ws[i].id) + ": " + d);
+        }
+      }
+      lbl.textContent = lines.length ? lines.join("  •  ") : "Chưa có Space nào gán domain tự động (mở Space Picker → 🎨 để thêm).";
+    }
+
     function renderBoostsManager() {
       var host = document.getElementById("boosts_manager_list");
       var lbl = document.getElementById("lbl_boosts_summary");
@@ -2721,44 +3552,207 @@
       }
     }
 
-    async function testAiConnectionInModal() {
+    function renderDetectedModelChips(models, workingModel, failedMap) {
+      var wrap = document.getElementById("ai_model_chips");
+      if (!wrap) return;
+      wrap.replaceChildren();
+      if (!Array.isArray(models) || !models.length) {
+        var empty = document.createElement("span");
+        empty.style.cssText = "font-size:11px; color:var(--text-muted);";
+        empty.textContent = "Chưa tìm thấy model nào — hãy kiểm tra API Key hoặc Endpoint.";
+        wrap.appendChild(empty);
+        return;
+      }
+      models.slice(0, 12).forEach(function(m) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "preset-chip";
+        if (m === workingModel) {
+          btn.style.borderColor = "var(--accent)";
+          btn.style.color = "var(--accent)";
+          btn.textContent = "✓ " + m;
+        } else if (failedMap && failedMap[m]) {
+          btn.style.opacity = "0.55";
+          btn.textContent = "✕ " + m;
+        } else {
+          btn.textContent = m;
+        }
+        btn.onclick = function() { pickModelPreset(m); };
+        wrap.appendChild(btn);
+      });
+    }
+
+    async function fetchAvailableModelsForModal() {
+      if (modalState.ai_provider === "gemini") {
+        if (!modalState.ai_api_key) throw new Error("Chưa nhập Gemini API Key");
+        var r = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models?key=" +
+          encodeURIComponent(modalState.ai_api_key)
+        );
+        if (!r.ok) throw new Error("Lỗi lấy danh sách model (HTTP " + r.status + ")");
+        var data = await r.json();
+        var list = (Array.isArray(data.models) ? data.models : [])
+          .filter(function(m) {
+            var methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+            var name = String(m.name || "").replace(/^models\//, "");
+            return methods.indexOf("generateContent") !== -1 &&
+              !/embedding|aqa|imagen|veo|tts|robotics|computer-use/i.test(name);
+          })
+          .map(function(m) { return String(m.name || "").replace(/^models\//, ""); });
+        list.sort(function(a, b) {
+          var score = function(x) {
+            if (/^gemini-2\.5-flash$/i.test(x)) return 100;
+            if (/^gemini-2\.5-flash-lite/i.test(x)) return 95;
+            if (/^gemini-2\.0-flash$/i.test(x)) return 90;
+            if (/flash/i.test(x) && !/thinking|image|audio/i.test(x)) return 80;
+            if (/^gemini-2\.5-pro/i.test(x)) return 70;
+            if (/pro/i.test(x)) return 50;
+            return 10;
+          };
+          return score(b) - score(a);
+        });
+        return list;
+      } else {
+        var headers = {};
+        if (modalState.ai_api_key) headers["Authorization"] = "Bearer " + modalState.ai_api_key;
+        var r2 = await fetch(modalState.ai_base_url + "/models", { headers: headers });
+        if (!r2.ok) throw new Error("Lỗi lấy danh sách model (HTTP " + r2.status + ")");
+        var d2 = await r2.json();
+        return (Array.isArray(d2.data) ? d2.data : [])
+          .map(function(m) { return String((m && m.id) || "").trim(); })
+          .filter(Boolean);
+      }
+    }
+
+    async function pingSingleAiModel(modelName) {
+      var t0 = Date.now();
+      if (modalState.ai_provider === "gemini") {
+        var ep =
+          "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(modelName) +
+          ":generateContent?key=" +
+          encodeURIComponent(modalState.ai_api_key);
+        var r = await fetch(ep, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "ping" }] }] })
+        });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+      } else {
+        var headers = { "Content-Type": "application/json" };
+        if (modalState.ai_api_key) headers["Authorization"] = "Bearer " + modalState.ai_api_key;
+        var r2 = await fetch(modalState.ai_base_url + "/chat/completions", {
+          method: "POST",
+          headers: headers,
+          body: JSON.stringify({
+            model: modelName,
+            messages: [{ role: "user", content: "OK" }],
+            max_tokens: 12
+          })
+        });
+        if (!r2.ok) throw new Error("HTTP " + r2.status);
+      }
+      return Date.now() - t0;
+    }
+
+    async function detectAndTestAiModelsInModal(autoTest) {
       saveAiSettingsFromModal(true);
       var lbl = document.getElementById("ai_test_status");
-      lbl.textContent = "Đang kiểm tra kết nối tới " + modalState.ai_model + "...";
-      var t0 = Date.now();
+      lbl.textContent = "Đang dò danh sách model khả dụng từ key...";
       try {
-        if (modalState.ai_provider === "gemini") {
-          if (!modalState.ai_api_key) throw new Error("Chưa nhập Gemini API Key");
-          var ep =
-            "https://generativelanguage.googleapis.com/v1beta/models/" +
-            encodeURIComponent(modalState.ai_model) +
-            ":generateContent?key=" +
-            encodeURIComponent(modalState.ai_api_key);
-          var r = await fetch(ep, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "ping" }] }] })
-          });
-          if (!r.ok) throw new Error("HTTP " + r.status);
-        } else {
-          var headers = { "Content-Type": "application/json" };
-          if (modalState.ai_api_key) headers["Authorization"] = "Bearer " + modalState.ai_api_key;
-          var r2 = await fetch(modalState.ai_base_url + "/chat/completions", {
-            method: "POST",
-            headers: headers,
-            body: JSON.stringify({
-              model: modalState.ai_model,
-              messages: [{ role: "user", content: "Trả lời ngắn: OK" }],
-              max_tokens: 16
-            })
-          });
-          if (!r2.ok) throw new Error("HTTP " + r2.status);
+        var models = await fetchAvailableModelsForModal();
+        renderDetectedModelChips(models, modalState.ai_model, {});
+        if (!models.length) {
+          lbl.textContent = "Không tìm thấy model generateContent nào cho key này.";
+          return;
         }
-        var dt = Date.now() - t0;
-        lbl.textContent = "Kết nối thành công (" + modalState.ai_model + " • " + dt + "ms)";
+        if (!autoTest) {
+          if (!modalState.ai_model || models.indexOf(modalState.ai_model) === -1) {
+            pickModelPreset(models[0]);
+            renderDetectedModelChips(models, models[0], {});
+          }
+          lbl.textContent = "Đã nhận diện " + models.length + " model khả dụng. Bấm Test Key để thử.";
+          return;
+        }
+        var candidates = [];
+        if (modalState.ai_model && models.indexOf(modalState.ai_model) !== -1) {
+          candidates.push(modalState.ai_model);
+        }
+        models.slice(0, 6).forEach(function(m) {
+          if (candidates.indexOf(m) === -1) candidates.push(m);
+        });
+        var failedMap = {};
+        for (var i = 0; i < candidates.length; i++) {
+          var cand = candidates[i];
+          lbl.textContent = "Đang test model " + cand + " (" + (i + 1) + "/" + candidates.length + ")...";
+          try {
+            var ms = await pingSingleAiModel(cand);
+            pickModelPreset(cand);
+            renderDetectedModelChips(models, cand, failedMap);
+            lbl.textContent = "✓ Dò được " + models.length + " model · Đang dùng " + cand + " (" + ms + "ms)";
+            return;
+          } catch (e) {
+            failedMap[cand] = true;
+            renderDetectedModelChips(models, "", failedMap);
+          }
+        }
+        throw new Error("Không có model nào phản hồi OK (có thể hết quota hoặc key bị hạn chế)");
       } catch (err) {
         lbl.textContent = "Chưa kết nối được: " + (err && err.message ? err.message : String(err));
       }
+    }
+
+    async function testAiConnectionInModal() {
+      return detectAndTestAiModelsInModal(true);
+    }
+
+    function onSidebarOpacityInput(val) {
+      var n = Math.min(100, Math.max(0, parseInt(val != null ? val : 44, 10) || 0));
+      var lbl = document.getElementById("lbl_sb_opacity");
+      if (lbl) lbl.textContent = n + "%";
+    }
+
+    function commitSidebarOpacity(val) {
+      var n = Math.min(100, Math.max(0, parseInt(val != null ? val : 44, 10) || 0));
+      applySetting("sidebar_wallpaper_opacity", n);
+    }
+
+    function onSidebarBlurInput(val) {
+      var n = Math.min(40, Math.max(0, parseInt(val != null ? val : 26, 10) || 0));
+      var lbl = document.getElementById("lbl_sb_blur");
+      if (lbl) lbl.textContent = n + " px";
+    }
+
+    function commitSidebarBlur(val) {
+      var n = Math.min(40, Math.max(0, parseInt(val != null ? val : 26, 10) || 0));
+      applySetting("sidebar_wallpaper_blur", n);
+    }
+
+    function onForceDarkOpacityInput(val) {
+      var n = Math.min(45, Math.max(5, parseInt(val != null ? val : 15, 10) || 15));
+      var lbl = document.getElementById("lbl_fd_opacity");
+      if (lbl) lbl.textContent = n + "%";
+    }
+
+    function commitForceDarkOpacity(val) {
+      var n = Math.min(45, Math.max(5, parseInt(val != null ? val : 15, 10) || 15));
+      applySetting("force_dark_glass_opacity", n);
+    }
+
+    function onForceDarkBlurInput(val) {
+      var n = Math.min(40, Math.max(0, parseInt(val != null ? val : 24, 10) || 0));
+      var lbl = document.getElementById("lbl_fd_blur");
+      if (lbl) lbl.textContent = n + " px";
+    }
+
+    function commitForceDarkBlur(val) {
+      var n = Math.min(40, Math.max(0, parseInt(val != null ? val : 24, 10) || 0));
+      applySetting("force_dark_glass_blur", n);
+    }
+
+    function saveForceDarkExcluded() {
+      var inp = document.getElementById("inp_fd_excluded");
+      applySetting("force_dark_glass_excluded_domains", String((inp && inp.value) || "").trim());
     }
 
     function onDockSliderInput(val) {
@@ -2841,6 +3835,81 @@
             '<div style="color:var(--text-sub); margin-top:2px;">Commit hiện tại: ' + escapeOrbHtml(data.current_commit || modalState.app_commit || 'dev') + ' • ' + escapeOrbHtml(data.message || 'Mã nguồn đã đồng bộ hoàn toàn với GitHub.') + '</div>';
         }
       }
+    };
+
+    window.__tpOnBackupStatus = function (data) {
+      var box = document.getElementById("backup_status_box");
+      var txt = document.getElementById("backup_status_text");
+      if (!box || !txt || !data) return;
+      box.style.display = "block";
+      var color = data.ok ? "#34D399" : "#FCA5A5";
+      var icon = data.ok ? "✔ " : "⚠ ";
+      txt.innerHTML = '<div style="color:' + color + '; font-weight:700;">' + icon + escapeOrbHtml(data.message || "") + '</div>';
+    };
+    window.__tpOnBookmarksTransferStatus = window.__tpOnBackupStatus;
+
+    var lastCookieInspectorData = { container_id: "default", active_domain: "", total: 0, domains: [] };
+    function renderCookieDomainsList() {
+      var listEl = document.getElementById("cookie_domains_list");
+      var sumEl = document.getElementById("lbl_cookie_summary");
+      var filterEl = document.getElementById("inp_cookie_domain_filter");
+      if (!listEl) return;
+      var q = filterEl ? String(filterEl.value || "").trim().toLowerCase() : "";
+      var domains = Array.isArray(lastCookieInspectorData.domains) ? lastCookieInspectorData.domains : [];
+      var filtered = q ? domains.filter(function (d) { return String(d.domain || "").toLowerCase().indexOf(q) !== -1; }) : domains;
+      if (sumEl) {
+        sumEl.textContent = "Container [" + (lastCookieInspectorData.container_id || "default") + "] • Tổng "
+          + String(lastCookieInspectorData.total || 0) + " cookie thuộc " + String(domains.length) + " domain.";
+      }
+      listEl.replaceChildren();
+      if (!filtered.length) {
+        var empty = document.createElement("div");
+        empty.className = "setting-info";
+        var sp = document.createElement("span");
+        sp.textContent = domains.length ? "Không có domain nào khớp từ khóa lọc." : "Bấm 🔍 Quét Cookie để xem cookie theo từng domain.";
+        empty.appendChild(sp);
+        listEl.appendChild(empty);
+        return;
+      }
+      var activeDom = String(lastCookieInspectorData.active_domain || "");
+      for (var i = 0; i < filtered.length; i++) {
+        (function (item) {
+          var row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:9px;border:1px solid var(--border-subtle);background:rgba(255,255,255,0.02);";
+          var left = document.createElement("div");
+          left.style.cssText = "min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+          var domB = document.createElement("b");
+          domB.style.cssText = "font-size:12px;color:var(--text-primary);word-break:break-all;";
+          domB.textContent = item.domain;
+          left.appendChild(domB);
+          if (activeDom && (item.domain === activeDom || activeDom.endsWith("." + item.domain))) {
+            var curBadge = document.createElement("span");
+            curBadge.className = "kbd-badge ok";
+            curBadge.textContent = "Trang đang mở";
+            left.appendChild(curBadge);
+          }
+          var meta = document.createElement("span");
+          meta.style.cssText = "font-size:11px;color:var(--text-muted);";
+          meta.textContent = String(item.count || 0) + " cookie" + (item.http_only ? " (" + item.http_only + " HttpOnly)" : "");
+          left.appendChild(meta);
+          var delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "pill-btn";
+          delBtn.style.cssText = "padding:3px 9px;font-size:11px;flex-shrink:0;";
+          delBtn.textContent = "🗑 Xóa";
+          delBtn.onclick = function () {
+            sendRust({ cmd: "clear_domain_cookies", domain: item.domain });
+          };
+          row.appendChild(left);
+          row.appendChild(delBtn);
+          listEl.appendChild(row);
+        })(filtered[i]);
+      }
+    }
+    window.__tpOnCookieDomains = function (data) {
+      if (!data) return;
+      lastCookieInspectorData = data;
+      renderCookieDomainsList();
     };
 
     function onBackdropClick(e) {

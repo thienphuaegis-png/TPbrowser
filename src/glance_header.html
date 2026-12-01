@@ -8,85 +8,144 @@
   :root, html[data-theme="obsidian-gold"] {
     color-scheme: dark;
     --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
-    --bg-bar: #14171E;
+    --bg-bar: #151820;
+    --bg-pill: rgba(255, 255, 255, 0.055);
     --bg-pill-hover: rgba(226, 190, 104, 0.16);
+    --bg-danger-hover: rgba(248, 113, 113, 0.18);
     --gold-bright: #E2BE68;
     --text-primary: #F5F2EB;
     --text-secondary: #C8C0B0;
-    --border-col: rgba(212, 175, 55, 0.30);
+    --text-muted: #8E8779;
+    --border-col: rgba(212, 175, 55, 0.28);
+    --border-subtle: rgba(255, 255, 255, 0.10);
+    --top-sheen: rgba(255, 255, 255, 0.06);
     --ok-fg: #34D399;
+    --danger-fg: #F87171;
   }
 
   html[data-theme="carrara-light"], html[data-theme="warm-paper"], html[data-theme="light"] {
     color-scheme: light;
     --bg-bar: #FAF6EE;
-    --bg-pill-hover: rgba(122, 81, 11, 0.12);
+    --bg-pill: rgba(24, 19, 12, 0.055);
+    --bg-pill-hover: rgba(122, 81, 11, 0.13);
+    --bg-danger-hover: rgba(201, 48, 44, 0.12);
     --gold-bright: #7A510B;
     --text-primary: #18130C;
     --text-secondary: #4A3E2D;
-    --border-col: rgba(24, 19, 12, 0.20);
+    --text-muted: #786956;
+    --border-col: rgba(24, 19, 12, 0.18);
+    --border-subtle: rgba(24, 19, 12, 0.10);
+    --top-sheen: rgba(255, 255, 255, 0.72);
     --ok-fg: #047857;
+    --danger-fg: #C9302C;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-  html, body {
+  html {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+  }
+  body {
     width: 100%;
     height: 100%;
     overflow: hidden;
     background: var(--bg-bar);
     color: var(--text-primary);
     font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
     border-top: 1px solid var(--border-col);
     border-left: 1px solid var(--border-col);
     border-right: 1px solid var(--border-col);
     border-bottom: 1px solid var(--border-col);
-    border-radius: 12px 12px 0 0;
+    border-radius: 10px 10px 0 0;
+    box-shadow: inset 0 1px 0 var(--top-sheen);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 10px;
-    gap: 8px;
+    padding: 0 10px 0 12px;
+    gap: 10px;
     cursor: default;
   }
 
   .gl-title {
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--gold-bright);
+    gap: 8px;
     min-width: 0;
     flex: 1;
+  }
+  .gl-lead {
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
   .gl-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--gold-bright);
-    flex-shrink: 0;
+    box-shadow: 0 0 0 2px var(--bg-pill-hover);
+  }
+  .gl-fav {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    object-fit: contain;
+    display: none;
   }
   .gl-lbl {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .gl-host-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--gold-bright);
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: none;
   }
 
   .gl-actions {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     flex-shrink: 0;
+  }
+  .gl-nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
   }
   .gl-sep {
     width: 1px;
-    height: 14px;
-    background: var(--border-col);
-    margin: 0 3px;
+    height: 15px;
+    background: var(--border-subtle);
+    margin: 0 2px;
     flex-shrink: 0;
   }
   .gl-ico-btn {
-    width: 24px;
+    width: 26px;
     height: 24px;
     border: 1px solid transparent;
     background: transparent;
@@ -97,6 +156,10 @@
     align-items: center;
     justify-content: center;
     transition: background-color 0.14s var(--ease-ui), color 0.14s var(--ease-ui), border-color 0.14s var(--ease-ui), transform 0.12s var(--ease-ui);
+  }
+  .gl-nav-group .gl-ico-btn {
+    width: 24px;
+    height: 22px;
   }
   .gl-ico-btn:hover {
     background: var(--bg-pill-hover);
@@ -112,21 +175,33 @@
   }
   .gl-pin-btn {
     width: auto;
-    padding: 0 8px;
-    gap: 4px;
+    height: 25px;
+    padding: 0 9px;
+    gap: 5px;
     font-size: 11px;
     font-weight: 600;
+    background: var(--bg-pill);
+    border-color: var(--border-subtle);
   }
-  body.is-ext-popup .gl-esc-hint,
-  body.is-ext-popup .gl-web-nav {
-    display: none;
+  .gl-expand-btn {
+    color: var(--gold-bright);
+  }
+  .gl-close-btn:hover {
+    background: var(--bg-danger-hover);
+    color: var(--danger-fg);
+    border-color: transparent;
+  }
+
+  body.is-ext-popup .gl-web-nav,
+  body.is-ext-popup .gl-host-badge {
+    display: none !important;
   }
   body:not(.is-ext-popup) .gl-ext-only {
     display: none;
   }
   .gl-domain-pill {
     max-width: 145px;
-    padding: 2px 7px;
+    padding: 2px 8px;
     border-radius: 999px;
     border: 1px solid var(--border-col);
     background: var(--bg-pill-hover);
@@ -141,76 +216,282 @@
   }
   .gl-domain-pill:hover { color: var(--gold-bright); }
   .gl-domain-pill.copied { color: var(--ok-fg); border-color: var(--ok-fg); }
+  /* Web Glance (Option B): detached floating glass pill above card */
+  body:not(.is-ext-popup) {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 4px;
+    justify-content: center;
+  }
+  body:not(.is-ext-popup) .gl-actions {
+    display: none !important;
+  }
+  body.is-ext-popup .gl-container-pill,
+  body.is-ext-popup .gl-loading-bar,
+  body.is-ext-popup .gl-url-input {
+    display: none !important;
+  }
+  body:not(.is-ext-popup) .gl-title {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 220px;
+    max-width: min(680px, 100%);
+    height: 32px;
+    padding: 0 12px 0 10px;
+    border-radius: 999px;
+    background: var(--bg-bar);
+    border: 1px solid var(--border-col);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 var(--top-sheen);
+    position: relative;
+    overflow: hidden;
+    cursor: text;
+    transition: border-color 0.16s var(--ease-ui), box-shadow 0.16s var(--ease-ui), width 0.16s var(--ease-ui);
+  }
+  body:not(.is-ext-popup) .gl-title:hover,
+  body:not(.is-ext-popup) .gl-title.editing {
+    border-color: var(--gold-bright);
+  }
+  body:not(.is-ext-popup) .gl-title.editing {
+    flex: 1 1 560px;
+  }
+  body:not(.is-ext-popup) .gl-title.editing #gl_title_lbl,
+  body:not(.is-ext-popup) .gl-title.editing #gl_host_badge,
+  body:not(.is-ext-popup) .gl-title.editing #gl_container_pill {
+    display: none !important;
+  }
+  .gl-url-input {
+    display: none;
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  body:not(.is-ext-popup) .gl-title.editing .gl-url-input {
+    display: block;
+  }
+  .gl-container-pill {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .gl-container-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ok-fg);
+    flex-shrink: 0;
+  }
+  .gl-loading-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent 0%, var(--gold-bright) 50%, transparent 100%);
+    background-size: 200% 100%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .gl-loading-bar.active {
+    opacity: 1;
+    animation: glShimmer 1.1s linear infinite;
+  }
+  @keyframes glShimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+
   .gl-ico-btn svg {
-    width: 13px;
-    height: 13px;
+    width: 13.5px;
+    height: 13.5px;
     stroke: currentColor;
     fill: none;
-    stroke-width: 1.8;
+    stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
+    flex-shrink: 0;
   }
-  .gl-esc-hint {
-    font-size: 10px;
-    color: var(--text-secondary);
-    opacity: 0.7;
-    white-space: nowrap;
-    margin-right: 4px;
+  .gl-pin-btn svg {
+    width: 12.5px;
+    height: 12.5px;
   }
 </style>
 </head>
-<body onmousedown="event.stopPropagation();">
-  <div class="gl-title">
-    <span class="gl-dot"></span>
+<body onmousedown="handleBackdropClick(event)">
+  <div class="gl-title" id="gl_pill_box" onclick="enterUrlEdit(event)">
+    <span class="gl-lead" aria-hidden="true">
+      <span class="gl-dot" id="gl_dot_fallback"></span>
+      <img class="gl-fav" id="gl_fav_img" alt="" />
+    </span>
     <span class="gl-lbl" id="gl_title_lbl">Xem Nhanh</span>
+    <span class="gl-host-badge" id="gl_host_badge"></span>
+    <span class="gl-container-pill" id="gl_container_pill">
+      <span class="gl-container-dot" id="gl_container_dot"></span>
+      <span id="gl_container_name"></span>
+    </span>
+    <input type="text" class="gl-url-input" id="gl_url_input" placeholder="Nhập URL hoặc từ khóa tìm kiếm..." onkeydown="handleUrlInputKey(event)" onblur="exitUrlEdit()" />
+    <span class="gl-loading-bar" id="gl_loading_bar"></span>
     <button type="button" class="gl-domain-pill gl-ext-only" id="gl_domain_pill" onclick="copyActiveDomain()" title="Bấm để sao chép tên miền hiện tại tìm nhanh trong Extension" style="display:none;"></button>
   </div>
 
   <div class="gl-actions">
-    <span class="gl-esc-hint">ESC để đóng</span>
     <button type="button" class="gl-ico-btn gl-pin-btn gl-ext-only" id="btn_gl_vault" onclick="sendRust({cmd:'toggle_glance_profile'})" title="Chuyển giữa Vault Default và Profile Container của tab hiện tại" style="display:none;">
       <span id="gl_vault_lbl">Vault: Default</span>
     </button>
-    <button type="button" class="gl-ico-btn gl-pin-btn gl-ext-only" id="btn_gl_autofill" onclick="sendRust({cmd:'nudge_autofill_forms'})" title="Quét lại & đánh thức ô mật khẩu (Autofill) trên trang hiện tại">
-      <span>⚡ Quét form</span>
+    <button type="button" class="gl-ico-btn gl-pin-btn gl-ext-only" id="btn_gl_autofill" onclick="sendRust({cmd:'nudge_autofill_forms'})" title="Quét lại &amp; đánh thức ô mật khẩu (Autofill) trên trang hiện tại">
+      <svg viewBox="0 0 16 16"><path d="M9 1.8L3.8 8.8h4.1L7 14.2l5.2-7H8.1L9 1.8Z"/></svg>
+      <span>Quét form</span>
     </button>
+
+    <div class="gl-nav-group gl-web-nav">
+      <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_nav_back'})" title="Quay lại">
+        <svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
+      </button>
+      <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_nav_forward'})" title="Tiến tới">
+        <svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+      </button>
+      <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_reload'})" title="Tải lại trang">
+        <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.3-3.3M13 2.8v2.5h-2.5"/></svg>
+      </button>
+    </div>
+
     <button type="button" class="gl-ico-btn gl-pin-btn" id="btn_gl_pin" onclick="sendRust({cmd:'toggle_glance_pin'})" title="Ghim popup (click ra ngoài không bị đóng)">
-      <span>📌</span><span id="gl_pin_lbl">Ghim</span>
+      <svg viewBox="0 0 16 16"><path d="M9.8 2.4l3.8 3.8-1.2 1.2-.8-.5-2.6 2.6.4 2-.9.9-2.2-2.2-3 3-.7-.7 3-3-2.2-2.2.9-.9 2 .4 2.6-2.6-.5-.8 1.2-1.2Z"/></svg>
+      <span id="gl_pin_lbl">Ghim</span>
     </button>
     <button type="button" class="gl-ico-btn gl-ext-only" id="btn_gl_size" onclick="sendRust({cmd:'toggle_glance_popup_size'})" title="Chuyển cỡ popup (Gọn ↔ Rộng)">
       <svg viewBox="0 0 16 16"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M2 8h12"/></svg>
     </button>
-    <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_nav_back'})" title="Quay lại">
-      <svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
-    </button>
-    <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_nav_forward'})" title="Tiến tới">
-      <svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
-    </button>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_reload'})" title="Tải lại trang">
-      <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.3-3.3M13 2.8v2.5h-2.5"/></svg>
-    </button>
-    <span class="gl-sep"></span>
+
     <button type="button" class="gl-ico-btn" id="btn_gl_copy" onclick="copyGlanceUrl()" title="Sao chép URL">
       <svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v6.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>
     </button>
     <button type="button" class="gl-ico-btn gl-web-nav" onclick="sendRust({cmd:'glance_open_in_split'})" title="Mở trong Split View">
       <svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.6"/><path d="M8 2.5v11"/></svg>
     </button>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'glance_open_in_tab'})" title="Mở ra Tab lớn">
+    <button type="button" class="gl-ico-btn gl-expand-btn" onclick="sendRust({cmd:'glance_open_in_tab'})" title="Mở ra Tab lớn">
       <svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5"/><path d="M12.5 9.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3"/></svg>
     </button>
-    <button type="button" class="gl-ico-btn" onclick="sendRust({cmd:'close_glance'})" title="Đóng (ESC)">
+    <span class="gl-sep"></span>
+    <button type="button" class="gl-ico-btn gl-close-btn" onclick="sendRust({cmd:'close_glance'})" title="Đóng (ESC)">
       <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
     </button>
   </div>
 
   <script>
+    var lastFavHost = "";
+    var currentGlanceUrl = "";
+    var currentPinned = false;
+
+    function handleBackdropClick(e) {
+      e.stopPropagation();
+      if (!document.body.classList.contains("is-ext-popup") && e.target === document.body && !currentPinned) {
+        sendRust({ cmd: "close_glance" });
+      }
+    }
+
+    function enterUrlEdit(e) {
+      if (document.body.classList.contains("is-ext-popup")) return;
+      if (e && e.target && e.target.id === "gl_url_input") return;
+      var box = document.getElementById("gl_pill_box");
+      var inp = document.getElementById("gl_url_input");
+      if (!box || !inp) return;
+      box.classList.add("editing");
+      inp.value = currentGlanceUrl || "";
+      setTimeout(function () {
+        inp.focus();
+        inp.select();
+      }, 10);
+    }
+
+    function exitUrlEdit() {
+      var box = document.getElementById("gl_pill_box");
+      if (box) box.classList.remove("editing");
+    }
+
+    function handleUrlInputKey(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        var inp = document.getElementById("gl_url_input");
+        var val = inp ? inp.value.trim() : "";
+        exitUrlEdit();
+        if (val) {
+          sendRust({ cmd: "glance_navigate", url: val });
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        exitUrlEdit();
+      }
+    }
+
     function sendRust(payload) {
       try {
         if (window.ipc && typeof window.ipc.postMessage === "function") {
           window.ipc.postMessage(JSON.stringify(payload));
         }
       } catch (_) {}
+    }
+
+    function hostFromUrl(raw) {
+      try {
+        var u = new URL(raw);
+        if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+        return u.hostname.replace(/^www\./i, "");
+      } catch (_) {
+        return "";
+      }
+    }
+
+    function syncGlanceFavicon(rawUrl, isPopup) {
+      var img = document.getElementById("gl_fav_img");
+      var dot = document.getElementById("gl_dot_fallback");
+      var badge = document.getElementById("gl_host_badge");
+      var host = !isPopup ? hostFromUrl(rawUrl) : "";
+      if (badge) {
+        badge.textContent = host;
+        badge.style.display = host ? "inline-flex" : "none";
+      }
+      if (!img || !dot) return;
+      if (!host) {
+        lastFavHost = "";
+        img.style.display = "none";
+        dot.style.display = "block";
+        return;
+      }
+      if (lastFavHost === host) return;
+      lastFavHost = host;
+      img.style.display = "none";
+      dot.style.display = "block";
+      img.onload = function () {
+        if (img.naturalWidth > 0) {
+          img.style.display = "block";
+          dot.style.display = "none";
+        }
+      };
+      img.onerror = function () {
+        img.style.display = "none";
+        dot.style.display = "block";
+      };
+      img.src = "https://www.google.com/s2/favicons?sz=32&domain=" + encodeURIComponent(host);
     }
 
     function copyGlanceUrl() {
@@ -273,6 +554,29 @@
         };
         vaultLbl.textContent = "Vault: " + labelFor(curProf);
         vaultBtn.classList.toggle("pinned", curProf !== "default");
+      }
+      if (typeof st.url === "string") {
+        currentGlanceUrl = st.url;
+        syncGlanceFavicon(st.url, !!st.is_popup);
+      }
+      currentPinned = !!st.pinned;
+      var contPill = document.getElementById("gl_container_pill");
+      var contName = document.getElementById("gl_container_name");
+      var contDot = document.getElementById("gl_container_dot");
+      if (contPill && contName) {
+        var cname = (st.container_name || "").trim();
+        var ccol = (st.container_color || "").trim();
+        if (!st.is_popup && cname) {
+          contName.textContent = cname;
+          if (contDot && ccol) contDot.style.background = ccol;
+          contPill.style.display = "inline-flex";
+        } else {
+          contPill.style.display = "none";
+        }
+      }
+      var lbar = document.getElementById("gl_loading_bar");
+      if (lbar) {
+        lbar.classList.toggle("active", !st.is_popup && !!st.loading);
       }
       var lbl = document.getElementById("gl_title_lbl");
       if (lbl && typeof st.title === "string") {

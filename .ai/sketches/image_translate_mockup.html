@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TPbrowser — Demo Tính Năng Dán Ảnh Để Dịch (Không Cần Mở Web)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      background: #0d1017;
+      color: #f3efe6;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #141822;
+      border: 1px solid rgba(226, 190, 104, 0.28);
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
+    .title h1 {
+      margin: 0;
+      font-size: 16px;
+      color: #e2be68;
+    }
+    .title p {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      color: #b7b2a6;
+    }
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #1c2230;
+      color: #f3efe6;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active {
+      background: rgba(226, 190, 104, 0.2);
+      border-color: #e2be68;
+      color: #e2be68;
+    }
+    .modal-mock {
+      background: #141821;
+      border: 1px solid rgba(226, 190, 104, 0.36);
+      border-radius: 16px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      background: #191e2a;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(226, 190, 104, 0.16);
+      color: #e2be68;
+      border: 1px solid rgba(226, 190, 104, 0.3);
+    }
+    .lang-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #d6d0c4;
+      background: #10141c;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .modal-body {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      min-height: 430px;
+    }
+    @media (max-width: 820px) {
+      .modal-body { grid-template-columns: 1fr; }
+    }
+    .left-pane {
+      padding: 16px;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .right-pane {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #11151d;
+    }
+    .paste-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px dashed rgba(226, 190, 104, 0.45);
+      background: rgba(226, 190, 104, 0.06);
+      font-size: 12px;
+      color: #e9e3d7;
+    }
+    .canvas-stage {
+      position: relative;
+      flex: 1;
+      min-height: 310px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #f8f5ef 0%, #ede6d8 100%);
+      color: #1a1611;
+      padding: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    /* Mock sample product label on image */
+    .sample-box {
+      position: relative;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .orig-row {
+      position: relative;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #d7cfc0;
+    }
+    .orig-title { font-size: 15px; font-weight: 700; color: #1d1a15; }
+    .orig-sub { font-size: 12.5px; color: #463f36; margin-top: 4px; }
+    .overlay-chip {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(20, 24, 34, 0.92);
+      color: #f7f4ec;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1.5px solid #e2be68;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      transition: opacity 0.2s ease;
+    }
+    .canvas-stage.hide-overlay .overlay-chip {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .text-card {
+      flex: 1;
+      background: #171c26;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .text-block {
+      background: #0f131b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .text-block .lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #e2be68;
+      margin-bottom: 6px;
+    }
+    .text-block .val {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #f1ede4;
+    }
+    .actions-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .btn {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: #1e2534;
+      color: #f3efe6;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: #e2be68;
+      color: #14110c;
+      border-color: #e2be68;
+    }
+    .note-foot {
+      font-size: 12px;
+      color: #a9a499;
+      background: #141822;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 14px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title">
+        <h1>Mockup: Dán Ảnh Để Dịch Ngay Trong TPbrowser (Không Mở Tab Web)</h1>
+        <p>Ctrl+V ảnh bất kỳ vào cửa sổ nổi, kéo thả file, hoặc chuột phải ảnh ngoài web → "Dịch ảnh này"</p>
+      </div>
+      <div class="pill-row">
+        <button type="button" class="pill active" id="btnOverlay" onclick="setOverlay(true)">Chế độ 1: Phủ chữ đè lên ảnh</button>
+        <button type="button" class="pill" id="btnSide" onclick="setOverlay(false)">Chế độ 2: Song ngữ 2 cột</button>
+      </div>
+    </div>
+
+    <div class="modal-mock">
+      <div class="modal-head">
+        <div class="head-left">
+          <span class="badge">Dịch Ảnh Nhanh</span>
+          <div class="lang-box">Tự phát hiện (Trung / Nhật / Anh) → <strong>Tiếng Việt</strong></div>
+        </div>
+        <div class="pill-row">
+          <button type="button" class="btn">Dán từ Clipboard (Ctrl+V)</button>
+          <button type="button" class="btn">Chọn file ảnh...</button>
+          <button type="button" class="btn">Đóng (Esc)</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="left-pane">
+          <div class="paste-banner">
+            <span>Đã nhận ảnh từ Clipboard (920 × 640 PNG) — Nhấn Ctrl+V để thay ảnh khác</span>
+            <button type="button" class="pill active" id="toggleInStage" onclick="toggleOverlay()">Ẩn / Hiện chữ phủ</button>
+          </div>
+          <div class="canvas-stage" id="stage">
+            <div class="sample-box">
+              <div class="orig-row">
+                <div class="orig-title">宠物智能自动喂食器 — 4L 大容量</div>
+                <div class="orig-sub">支持手机APP远程控制 • 不锈钢食盆 • 防卡粮设计</div>
+                <div class="overlay-chip">Máy cho thú cưng ăn tự động thông minh — Dung tích lớn 4L<br/>Điều khiển từ xa qua App • Khay inox • Chống kẹt hạt</div>
+              </div>
+              <div class="orig-row">
+                <div class="orig-title">双供电系统：USB电源 + 干电池备用</div>
+                <div class="orig-sub">停电不断粮，出差更安心</div>
+                <div class="overlay-chip">Nguồn điện kép: Cắm USB + Pin dự phòng khi mất điện<br/>Không lo gián đoạn bữa ăn, yên tâm đi công tác</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="right-pane">
+          <div class="text-card">
+            <div class="text-block">
+              <div class="lbl">Văn bản gốc trích từ ảnh</div>
+              <div class="val">
+                宠物智能自动喂食器 — 4L 大容量<br/>
+                支持手机APP远程控制 • 不锈钢食盆 • 防卡粮设计<br/>
+                双供电系统：USB电源 + 干电池备用<br/>
+                停电不断粮，出差更安心
+              </div>
+            </div>
+            <div class="text-block">
+              <div class="lbl">Bản dịch Tiếng Việt</div>
+              <div class="val">
+                Máy cho thú cưng ăn tự động thông minh — Dung tích lớn 4L<br/>
+                Hỗ trợ điều khiển từ xa qua App điện thoại • Khay đựng inox • Thiết kế chống kẹt hạt<br/>
+                Hệ thống nguồn kép: Nguồn USB + Pin dự phòng<br/>
+                Mất điện vẫn không đứt bữa, yên tâm đi công tác
+              </div>
+            </div>
+          </div>
+          <div class="actions-row">
+            <button type="button" class="btn">Đọc bản dịch (Nam Minh)</button>
+            <button type="button" class="btn primary">Sao chép bản dịch</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-foot">
+      Ghi chú kỹ thuật: Đọc ảnh Clipboard trên Windows dùng Win32 API (<code>CF_DIB</code> / <code>CF_BITMAP</code>) hoặc trực tiếp sự kiện <code>paste</code> trong WebView; đọc chữ trên ảnh dùng <strong>AI Vision</strong> (đã có trong Cài đặt AI) cho đa ngôn ngữ Trung/Nhật/Hàn/Anh và dự phòng <strong>Windows OCR (en-US) + Google Dịch miễn phí</strong> khi không dùng AI key.
+    </div>
+  </div>
+
+  <script>
+    var overlayOn = true;
+    function setOverlay(on) {
+      overlayOn = !!on;
+      document.getElementById("stage").classList.toggle("hide-overlay", !overlayOn);
+      document.getElementById("btnOverlay").classList.toggle("active", overlayOn);
+      document.getElementById("btnSide").classList.toggle("active", !overlayOn);
+    }
+    function toggleOverlay() {
+      setOverlay(!overlayOn);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TPbrowser — Demo Linh Vật Trang Ngủ Đông & Lỗi 404</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b0d12;
+    color: #f3efe6;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 20px 24px 36px;
+    line-height: 1.5;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(226, 190, 104, 0.25);
+    margin-bottom: 18px;
+  }
+  .topbar h1 { font-size: 18px; font-weight: 700; color: #e2be68; }
+  .topbar p { font-size: 12.5px; color: #b4ad9f; margin-top: 2px; }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .btn-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #171a23;
+    color: #cfc8ba;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: all 0.14s ease;
+  }
+  .btn:hover { border-color: rgba(226, 190, 104, 0.55); color: #f5f2eb; }
+  .btn.active { background: linear-gradient(135deg, #e2be68, #c4963c); color: #141720; border-color: transparent; }
+  .browser-frame {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(226, 190, 104, 0.3);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    min-height: 430px;
+    margin-bottom: 20px;
+  }
+  .browser-frame.dark { background: #0d0f14; }
+  .browser-frame.light { background: #f6f2ea; border-color: rgba(122, 81, 11, 0.25); }
+  .mock-sidebar { padding: 12px 10px; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid rgba(255,255,255,0.08); background: #12151d; }
+  .browser-frame.light .mock-sidebar { background: #efe9dc; border-right-color: rgba(24,19,12,0.1); }
+  .sb-url { height: 30px; border-radius: 9px; padding: 0 10px; display: flex; align-items: center; font-size: 11px; background: rgba(255,255,255,0.06); color: #d6cfc2; }
+  .sb-tab { padding: 7px 9px; border-radius: 8px; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between; color: #a7a093; }
+  .sb-tab.active { background: rgba(226,190,104,0.14); color: #f3efe6; border: 1px solid rgba(226,190,104,0.28); }
+  .sb-badge { font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: rgba(226,190,104,0.16); color: #e2be68; }
+  .mock-viewport { position: relative; display: flex; align-items: center; justify-content: center; padding: 28px 20px; background: radial-gradient(circle at 50% 35%, rgba(226,190,104,0.08), transparent 56%), #0d0f14; color: #f3efe6; }
+  .browser-frame.light .mock-viewport { background: radial-gradient(circle at 50% 35%, rgba(168,121,34,0.10), transparent 56%), #f6f2ea; color: #18130c; }
+  .status-card { width: min(460px, 100%); border-radius: 20px; padding: 26px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; background: rgba(21,24,33,0.9); border: 1px solid rgba(226,190,104,0.25); box-shadow: 0 24px 54px rgba(0,0,0,0.58); }
+  .browser-frame.light .status-card { background: rgba(255,253,248,0.95); border-color: rgba(122,81,11,0.2); box-shadow: 0 20px 44px rgba(24,19,12,0.12); }
+  .mascot-stage { width: 140px; height: 110px; display: flex; align-items: center; justify-content: center; }
+  .meta-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #cfc7b8; }
+  .meta-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .st-title { font-size: 18px; font-weight: 700; }
+  .st-sub { font-size: 12.5px; opacity: 0.78; max-width: 360px; }
+  .st-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+  .cta { padding: 8px 18px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; border: 1px solid transparent; }
+  .cta.primary { background: linear-gradient(135deg, #e2be68, #c4963c); color: #141720; }
+  .cta.ghost { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.14); color: #d6cfc2; }
+  .compare-grid { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 14px; }
+  .mini-card { background: #141720; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+  .mini-card.selected { border-color: #e2be68; }
+  .mini-title { font-size: 13.5px; font-weight: 700; color: #f5f2eb; }
+  .mini-desc { font-size: 11.5px; color: #a7a093; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1>TPbrowser — Demo Linh Vật Trang Ngủ Đông &amp; Lỗi 404 / Mất Mạng</h1>
+      <p>File sketch đối chiếu trong repo (.ai/sketches/sleep_mascot_mockup.html).</p>
+    </div>
+  </div>
+  <div class="ctrl-row">
+    <div class="btn-group">
+      <button id="btn_m_cat" class="btn active" onclick="setMascot('cat')">1. Mèo Ngủ AURELIA</button>
+      <button id="btn_m_fox" class="btn" onclick="setMascot('fox')">2. Cáo Vàng Cuộn Tròn</button>
+      <button id="btn_m_bot" class="btn" onclick="setMascot('bot')">3. Linh vật TP-Bot</button>
+    </div>
+    <div class="btn-group">
+      <button id="btn_s_sleep" class="btn active" onclick="setScene('sleep')">Trang Ngủ Đông RAM</button>
+      <button id="btn_s_error" class="btn" onclick="setScene('error')">Trang Lỗi 404 / Mất mạng</button>
+      <button id="btn_theme" class="btn" onclick="toggleTheme()">Giao diện: Tối</button>
+    </div>
+  </div>
+  <div id="browser_frame" class="browser-frame dark">
+    <div class="mock-sidebar">
+      <div class="sb-url">facebook.com</div>
+      <div class="sb-tab"><span>Google Sheets</span></div>
+      <div class="sb-tab active"><span id="sb_tab_lbl">Facebook · Ngủ đông</span><span id="sb_tab_badge" class="sb-badge">Zzz</span></div>
+      <div class="sb-tab"><span>Shopee Seller</span></div>
+    </div>
+    <div class="mock-viewport">
+      <div class="status-card">
+        <div id="mascot_slot" class="mascot-stage"></div>
+        <div class="meta-pill"><span id="meta_dot" class="meta-dot" style="background:#e2be68;"></span><span id="meta_lbl">facebook.com · Tiết kiệm ~180 MB RAM</span></div>
+        <div id="st_title" class="st-title">Tab đang ngủ đông dưỡng sức</div>
+        <div id="st_sub" class="st-sub">TPbrowser đã tạm giải phóng bộ nhớ cho tab này. Bấm nút bên dưới để đánh thức lại trang web tức thì.</div>
+        <div class="st-actions">
+          <button id="cta_primary" class="cta primary">Đánh thức tab ngay</button>
+          <button id="cta_secondary" class="cta ghost" onclick="toggleScene()">Xem thử biểu cảm Lỗi 404</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="compare-grid">
+    <div id="card_cat" class="mini-card selected" onclick="setMascot('cat')"><div id="mini_cat"></div><div class="mini-title">1. Mèo Ngủ AURELIA</div><div class="mini-desc">Cuộn tròn vẫy đuôi nhẹ khi ngủ đông; giật mình X_X khi lỗi.</div></div>
+    <div id="card_fox" class="mini-card" onclick="setMascot('fox')"><div id="mini_fox"></div><div class="mini-title">2. Cáo Vàng Cuộn Tròn</div><div class="mini-desc">Tông vàng đồng ấm áp khi ngủ; cầm kính lúp tìm trang khi 404.</div></div>
+    <div id="card_bot" class="mini-card" onclick="setMascot('bot')"><div id="mini_bot"></div><div class="mini-title">3. Linh vật TP-Bot</div><div class="mini-desc">Đồng bộ icon AI Bot góc phải; đội mũ ngủ khi tiết kiệm RAM.</div></div>
+  </div>
+<script>
+  var curMascot = "cat", curScene = "sleep", curTheme = "dark";
+  function svgCat(s,w,h){return s?'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="78" rx="38" ry="8" fill="rgba(226,190,104,0.16)"/><path d="M84 64 C99 64, 105 52, 95 45 C89 41, 84 48, 86 54" stroke="#E2BE68" stroke-width="5.5" stroke-linecap="round"/><ellipse cx="56" cy="60" rx="28" ry="18" fill="#1E2330" stroke="#E2BE68" stroke-width="2.2"/><path d="M34 45 L30 27 L45 38 Z" fill="#1E2330" stroke="#E2BE68" stroke-width="2"/><path d="M62 38 L75 27 L71 45 Z" fill="#1E2330" stroke="#E2BE68" stroke-width="2"/><circle cx="52" cy="52" r="17" fill="#232938" stroke="#E2BE68" stroke-width="2.2"/><path d="M41 52 Q45 56 49 52" stroke="#E2BE68" stroke-width="2" stroke-linecap="round"/><path d="M55 52 Q59 56 63 52" stroke="#E2BE68" stroke-width="2" stroke-linecap="round"/><text x="82" y="34" fill="#E2BE68" font-size="11" font-weight="800">Z</text><text x="93" y="23" fill="#F3D78C" font-size="9" font-weight="800">z</text></svg>':'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="80" rx="34" ry="7" fill="rgba(248,113,113,0.16)"/><path d="M35 42 L29 22 L47 34 Z" fill="#1E2330" stroke="#E2BE68" stroke-width="2.2"/><path d="M67 34 L85 22 L79 42 Z" fill="#1E2330" stroke="#E2BE68" stroke-width="2.2"/><rect x="33" y="32" width="48" height="42" rx="22" fill="#232938" stroke="#E2BE68" stroke-width="2.2"/><path d="M42 48 L48 54 M48 48 L42 54" stroke="#FCA5A5" stroke-width="2.2" stroke-linecap="round"/><path d="M66 48 L72 54 M72 48 L66 54" stroke="#FCA5A5" stroke-width="2.2" stroke-linecap="round"/><circle cx="57" cy="61" r="3" stroke="#E2BE68" stroke-width="1.8"/><text x="90" y="34" fill="#FCA5A5" font-size="15" font-weight="800">?</text></svg>';}
+  function svgFox(s,w,h){return s?'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="79" rx="38" ry="8" fill="rgba(226,190,104,0.18)"/><path d="M32 62 C22 48, 36 32, 56 36 C78 40, 94 54, 84 68 C74 78, 42 76, 32 62 Z" fill="#C97B2E" stroke="#F3D78C" stroke-width="2"/><path d="M74 66 C85 68, 95 62, 92 52 C88 45, 79 49, 77 56 Z" fill="#FAF6EE"/><path d="M41 44 L36 25 L52 36 Z" fill="#C97B2E" stroke="#F3D78C" stroke-width="2"/><path d="M62 36 L77 25 L73 44 Z" fill="#C97B2E" stroke="#F3D78C" stroke-width="2"/><circle cx="57" cy="52" r="17" fill="#D98A36" stroke="#F3D78C" stroke-width="2"/><path d="M42 54 Q57 67 72 54 Q57 60 42 54 Z" fill="#FAF6EE"/><path d="M46 49 Q50 53 54 49" stroke="#18130C" stroke-width="2" stroke-linecap="round"/><path d="M60 49 Q64 53 68 49" stroke="#18130C" stroke-width="2" stroke-linecap="round"/><text x="85" y="34" fill="#E2BE68" font-size="11" font-weight="800">Z</text></svg>':'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="80" rx="34" ry="7" fill="rgba(248,113,113,0.16)"/><path d="M37 41 L31 20 L49 33 Z" fill="#C97B2E" stroke="#F3D78C" stroke-width="2"/><path d="M69 33 L87 20 L81 41 Z" fill="#C97B2E" stroke="#F3D78C" stroke-width="2"/><ellipse cx="59" cy="53" rx="24" ry="20" fill="#D98A36" stroke="#F3D78C" stroke-width="2"/><path d="M38 56 Q59 73 80 56 Q59 64 38 56 Z" fill="#FAF6EE"/><circle cx="49" cy="49" r="3" fill="#18130C"/><circle cx="69" cy="49" r="3" fill="#18130C"/><circle cx="88" cy="60" r="10" stroke="#E2BE68" stroke-width="2.4" fill="rgba(226,190,104,0.14)"/><path d="M95 67 L104 76" stroke="#E2BE68" stroke-width="3" stroke-linecap="round"/></svg>';}
+  function svgBot(s,w,h){return s?'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="80" rx="34" ry="7" fill="rgba(226,190,104,0.18)"/><path d="M40 34 C44 18, 68 16, 76 32 Z" fill="#2A3142" stroke="#E2BE68" stroke-width="2"/><circle cx="77" cy="24" r="4" fill="#E2BE68"/><rect x="33" y="34" width="50" height="38" rx="14" fill="#1A1F2B" stroke="#E2BE68" stroke-width="2.2"/><rect x="40" y="42" width="36" height="20" rx="8" fill="#0F1219" stroke="rgba(226,190,104,0.35)" stroke-width="1.4"/><path d="M46 51 Q50 55 54 51" stroke="#E2BE68" stroke-width="2.2" stroke-linecap="round"/><path d="M62 51 Q66 55 70 51" stroke="#E2BE68" stroke-width="2.2" stroke-linecap="round"/><text x="87" y="36" fill="#E2BE68" font-size="11" font-weight="800">Z</text></svg>':'<svg viewBox="0 0 120 96" width="'+w+'" height="'+h+'" fill="none"><ellipse cx="58" cy="80" rx="34" ry="7" fill="rgba(248,113,113,0.18)"/><line x1="58" y1="20" x2="58" y2="33" stroke="#E2BE68" stroke-width="2.4"/><circle cx="58" cy="17" r="4.5" fill="#F87171"/><rect x="33" y="33" width="50" height="39" rx="14" fill="#1A1F2B" stroke="#E2BE68" stroke-width="2.2"/><rect x="40" y="41" width="36" height="22" rx="8" fill="#0F1219" stroke="rgba(248,113,113,0.45)" stroke-width="1.4"/><path d="M46 48 L52 54 M52 48 L46 54" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/><path d="M64 48 L70 54 M70 48 L64 54" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/></svg>';}
+  function render(){var s=curScene==="sleep";var sl=document.getElementById("mascot_slot");sl.innerHTML=curMascot==="cat"?svgCat(s,134,108):curMascot==="fox"?svgFox(s,134,108):svgBot(s,134,108);document.getElementById("mini_cat").innerHTML=svgCat(s,88,70);document.getElementById("mini_fox").innerHTML=svgFox(s,88,70);document.getElementById("mini_bot").innerHTML=svgBot(s,88,70);["cat","fox","bot"].forEach(function(k){document.getElementById("btn_m_"+k).classList.toggle("active",k===curMascot);document.getElementById("card_"+k).classList.toggle("selected",k===curMascot);});document.getElementById("btn_s_sleep").classList.toggle("active",s);document.getElementById("btn_s_error").classList.toggle("active",!s);}
+  function setMascot(m){curMascot=m;render();}
+  function setScene(s){curScene=s;render();}
+  function toggleScene(){curScene=curScene==="sleep"?"error":"sleep";render();}
+  function toggleTheme(){curTheme=curTheme==="dark"?"light":"dark";var bf=document.getElementById("browser_frame");bf.classList.toggle("dark",curTheme==="dark");bf.classList.toggle("light",curTheme==="light");document.getElementById("btn_theme").textContent="Giao diện: "+(curTheme==="dark"?"Tối":"Sáng");}
+  render();
+</script>
+</body>
+</html>

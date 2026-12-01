@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Demo Tối Ưu Thanh Ngang (Horizontal Titlebar) — TPbrowser</title>
+<style>
+  :root {
+    --bg-page: #0a0c11;
+    --bar-bg: #111318;
+    --card-bg: #181b23;
+    --btn-bg: rgba(255,255,255,0.05);
+    --btn-hover: rgba(255,255,255,0.10);
+    --text: #f3efe6;
+    --sub: #959cae;
+    --gold: #e2be68;
+    --gold-line: rgba(226, 190, 104, 0.42);
+    --border: rgba(255,255,255,0.10);
+    --ok: #34d399;
+    --warn: #f87171;
+  }
+  body.light {
+    --bg-page: #eceef3;
+    --bar-bg: #f6f2ea;
+    --card-bg: #ffffff;
+    --btn-bg: rgba(24,19,12,0.05);
+    --btn-hover: rgba(24,19,12,0.09);
+    --text: #171410;
+    --sub: #645c4e;
+    --gold: #8c6306;
+    --gold-line: rgba(140, 99, 6, 0.35);
+    --border: rgba(24,19,12,0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 22px;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--bg-page);
+    color: var(--text);
+  }
+  .wrap { max-width: 1260px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .head h1 { margin: 0; font-size: 20px; }
+  .head p { margin: 4px 0 0; color: var(--sub); font-size: 13px; }
+  .pill-btn {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--btn-bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .pill-btn:hover { border-color: var(--gold); background: var(--btn-hover); }
+
+  .variant-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .variant-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .variant-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+  .badge {
+    font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px;
+  }
+  .badge.bad { background: rgba(248,113,113,0.16); color: #fca5a5; }
+  .badge.rec { background: rgba(52,211,153,0.18); color: #6ee7b7; }
+  .badge.alt { background: rgba(226,190,104,0.18); color: var(--gold); }
+  .variant-desc { font-size: 12.5px; color: var(--sub); margin: 0; line-height: 1.45; }
+
+  /* Simulated Browser Frame */
+  .sim-browser {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: visible;
+    background: var(--bar-bg);
+    position: relative;
+  }
+  .sim-row {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sim-row.h36 { height: 36px; }
+  .sim-row:last-child { border-bottom: none; }
+
+  .logo-dot {
+    width: 24px; height: 24px; border-radius: 7px;
+    background: linear-gradient(135deg, #f3d778, #b88918);
+    color: #14120c; font-weight: 800; font-size: 11px;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .ico-btn {
+    width: 26px; height: 26px; border-radius: 7px; border: none;
+    background: transparent; color: var(--sub); cursor: pointer;
+    display: grid; place-items: center; font-size: 12.5px; flex-shrink: 0;
+  }
+  .ico-btn:hover { background: var(--btn-hover); color: var(--text); }
+  .ico-btn.hot { color: var(--gold); background: rgba(226,190,104,0.14); }
+
+  .omni {
+    height: 28px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--btn-bg);
+    display: flex; align-items: center; gap: 6px; padding: 0 8px;
+    font-size: 11.5px; color: var(--text); min-width: 0;
+  }
+  .omni-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .omni-lock { color: var(--ok); font-size: 11px; flex-shrink: 0; }
+  .omni-mini {
+    width: 20px; height: 20px; border-radius: 5px; border: none;
+    background: transparent; color: var(--sub); cursor: pointer; display: grid; place-items: center; font-size: 11px;
+  }
+  .omni-mini:hover { background: var(--btn-hover); color: var(--gold); }
+
+  .tab-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
+  .tab {
+    height: 28px; padding: 0 9px; border-radius: 8px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--sub); max-width: 175px; min-width: 60px; flex: 1 1 120px;
+    cursor: pointer; border: 1px solid transparent; position: relative;
+  }
+  .tab:hover { background: var(--btn-hover); color: var(--text); }
+  .tab.active {
+    background: var(--card-bg); color: var(--text); border-color: var(--gold-line); font-weight: 600;
+  }
+  .tab.active::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: 1px;
+    height: 2px; border-radius: 99px; background: var(--gold);
+  }
+  .tab-ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab-fav { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; display: grid; place-items: center; font-size: 8px; font-weight: 800; color: #fff; }
+  .drop-bug {
+    height: 26px; min-width: 74px; border: 1px dashed var(--gold); border-radius: 6px;
+    font-size: 10px; display: grid; place-items: center; color: var(--gold); opacity: 0.85; padding: 0 6px; flex-shrink: 0;
+  }
+
+  .bm-bar {
+    height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    font-size: 11px; color: var(--sub); border-top: 1px solid var(--border);
+  }
+  .bm-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .win-ctl { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-left: 4px; }
+  .win-b { width: 28px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; color: var(--sub); }
+
+  /* More Menu Popover */
+  .more-wrap { position: relative; }
+  .more-pop {
+    display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 50;
+    width: 245px; padding: 8px; border-radius: 12px;
+    background: var(--card-bg); border: 1px solid var(--border);
+    box-shadow: 0 18px 42px rgba(0,0,0,0.48);
+    flex-direction: column; gap: 3px;
+  }
+  .more-pop.open { display: flex; }
+  .more-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 9px; border-radius: 8px; border: none; background: transparent;
+    color: var(--text); font-size: 12px; cursor: pointer; text-align: left; width: 100%;
+  }
+  .more-row:hover { background: var(--btn-hover); }
+  .more-kbd { font-size: 10px; color: var(--sub); }
+  .more-zoom {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 9px; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px;
+  }
+  .zoom-seg {
+    display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 99px; overflow: hidden;
+  }
+  .zoom-seg button {
+    border: none; background: transparent; color: var(--text); padding: 3px 9px; cursor: pointer; font-size: 11.5px;
+  }
+  .zoom-seg button:hover { background: var(--btn-hover); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>So Sánh Bố Cục Thanh Ngang (Horizontal Titlebar)</h1>
+        <p>Đối chiếu trực tiếp giao diện hiện tại anh chụp với 2 phương án tối ưu gọn — sạch — rộng URL &amp; Tab.</p>
+      </div>
+      <button class="pill-btn" onclick="document.body.classList.toggle('light')">◐ Đổi Sáng / Tối</button>
+    </div>
+
+    <!-- CURRENT -->
+    <section class="variant-card">
+      <div class="variant-head">
+        <div class="variant-title">Hiện tại (như ảnh anh vừa gửi) <span class="badge bad">Rối &amp; chật</span></div>
+      </div>
+      <p class="variant-desc">
+        Ô URL bị bóp nhỏ còn ~150px (`https://www.youtube.com/wat`), khung nét đứt <b>"Thả ở cuối"</b> luôn hiện sẵn cạnh tab dù không kéo, và bên phải nhồi tới <b>12 cụm icon + Zoom</b> trên cùng 1 hàng.
+      </p>
+      <div class="sim-browser">
+        <div class="sim-row">
+          <div class="logo-dot">TP</div>
+          <button class="ico-btn">‹</button><button class="ico-btn">›</button><button class="ico-btn">↻</button>
+          <div class="omni" style="width:165px;flex:none;">
+            <span class="omni-lock">🔒</span><span class="omni-url">https://www.youtube.com/watc</span><span class="omni-mini">⧉</span>
+          </div>
+          <button class="ico-btn">+</button><button class="ico-btn">❏</button>
+          <div class="tab-strip">
+            <div class="tab"><span class="tab-fav" style="background:#0f9d58;">D</span><span class="tab-ttl">docs.google.com</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#dc2626;">Y</span><span class="tab-ttl">youtube.com</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#64748b;">S</span><span class="tab-ttl">silvermu.com</span></div>
+            <div class="tab active"><span class="tab-fav" style="background:#dc2626;">▶</span><span class="tab-ttl">[SEASON 19] Hướng d...</span></div>
+            <div class="drop-bug">Thả ở cuối</div>
+          </div>
+          <button class="ico-btn">☆</button><button class="ico-btn">❖</button><button class="ico-btn">⬇</button><button class="ico-btn">🧩</button><button class="ico-btn">🕒</button><button class="ico-btn">🕶</button><button class="ico-btn">🖨</button><button class="ico-btn">📷</button><button class="ico-btn">📖</button><button class="ico-btn">⊞</button><button class="ico-btn">⌨</button>
+          <div class="zoom-seg" style="font-size:10px;"><button>-</button><button>100%</button><button>+</button></div>
+          <div class="win-ctl"><div class="win-b">—</div><div class="win-b">□</div><div class="win-b">×</div></div>
+        </div>
+        <div class="bm-bar">
+          <span class="bm-item">📊 Google Sheets</span><span class="bm-item">✉ Gmail Cá Nhân</span><span class="bm-item">📁 Google Drive</span><span class="bm-item">💬 FB Messenger</span><span class="bm-item">💙 Zalo Web</span><span class="bm-item">▶ YouTube</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPTION A -->
+    <section class="variant-card">
+      <div class="variant-head">
+        <div class="variant-title">Phương án A: 1 Hàng 40px Tinh Gọn Chuẩn AURELIA <span class="badge rec">Đề xuất — Rộng nội dung nhất</span></div>
+      </div>
+      <p class="variant-desc">
+        Giữ nguyên chiều cao siêu gọn <b>40px</b> (không ăn thêm diện tích web): (1) Ẩn hoàn toàn khung <i>"Thả ở cuối"</i> tới khi thật sự kéo tab; (2) Ô URL rộng thoáng hơn (`flex` co giãn hợp lý + tự giấu `https://www.` khi chưa focus, gộp nút ★ Bookmark vào đuôi ô URL như Chrome/Edge); (3) Nút <b>+ Tab mới</b> nằm ngay sau tab cuối; (4) Bên phải chỉ giữ <b>⬇ Tải xuống • 🧩 Tiện ích • ⊞ Chia khung • ⋯</b> (bấm thử nút <b>⋯</b> ở bên phải để xem toàn bộ Lịch sử, Tab riêng tư, In, Chụp ảnh, Reader Mode, DevTools, Zoom được gom sạch sẽ).
+      </p>
+      <div class="sim-browser">
+        <div class="sim-row">
+          <div class="logo-dot">TP</div>
+          <button class="ico-btn" title="Quay lại">‹</button><button class="ico-btn" title="Đi tới">›</button><button class="ico-btn" title="Tải lại">↻</button>
+          <div class="omni" style="width:270px;flex:0 1 280px;">
+            <span class="omni-lock">🔒</span>
+            <span class="omni-url">youtube.com/watch?v=...</span>
+            <button class="omni-mini" title="Sao chép URL">⧉</button>
+            <button class="omni-mini" title="Lưu Bookmark (Ctrl+D)">☆</button>
+          </div>
+          <div class="tab-strip">
+            <div class="tab"><span class="tab-fav" style="background:#0f9d58;">D</span><span class="tab-ttl">docs.google.com</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#dc2626;">Y</span><span class="tab-ttl">youtube.com</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#64748b;">S</span><span class="tab-ttl">silvermu.com</span></div>
+            <div class="tab active"><span class="tab-fav" style="background:#dc2626;">▶</span><span class="tab-ttl">[SEASON 19] Hướng dẫn...</span></div>
+            <button class="ico-btn" title="Mở Tab mới (Ctrl+T)" style="border:1px solid var(--border);">+</button>
+          </div>
+          <button class="ico-btn" title="Tải xuống">⬇</button>
+          <button class="ico-btn" title="Tiện ích mở rộng">🧩</button>
+          <button class="ico-btn" title="Chia khung 2–4 Tab (Alt+M)">⊞</button>
+          <div class="more-wrap">
+            <button class="ico-btn hot" title="Công cụ khác" onclick="toggleMoreMenu('pop_a', event)">⋯</button>
+            <div class="more-pop" id="pop_a" onclick="event.stopPropagation()">
+              <button class="more-row"><span>🕶 Mở Tab riêng tư</span><span class="more-kbd">Alt+P</span></button>
+              <button class="more-row"><span>❏ Mở Cửa sổ mới</span><span class="more-kbd"></span></button>
+              <button class="more-row"><span>🕒 Lịch sử duyệt web</span><span class="more-kbd">Ctrl+H</span></button>
+              <button class="more-row"><span>★ Quản lý Dấu trang</span><span class="more-kbd">Ctrl+Shift+O</span></button>
+              <button class="more-row"><span>📖 Chế độ đọc tập trung</span><span class="more-kbd">Alt+R</span></button>
+              <button class="more-row"><span>📷 Chụp ảnh màn hình</span><span class="more-kbd">Ctrl+Shift+S</span></button>
+              <button class="more-row"><span>🖨 In / Lưu PDF</span><span class="more-kbd">Ctrl+P</span></button>
+              <button class="more-row"><span>⌨ Developer Tools</span><span class="more-kbd">F12</span></button>
+              <div class="more-zoom">
+                <span style="font-size:11.5px;color:var(--sub);">Thu phóng</span>
+                <div class="zoom-seg"><button>-</button><button>100%</button><button>+</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="win-ctl"><div class="win-b">—</div><div class="win-b">□</div><div class="win-b">×</div></div>
+        </div>
+        <div class="bm-bar">
+          <span class="bm-item">📊 Google Sheets</span><span class="bm-item">✉ Gmail Cá Nhân</span><span class="bm-item">📁 Google Drive</span><span class="bm-item">💬 FB Messenger</span><span class="bm-item">💙 Zalo Web</span><span class="bm-item">▶ YouTube</span><span class="bm-item">✨ Google Gemini</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPTION B -->
+    <section class="variant-card">
+      <div class="variant-head">
+        <div class="variant-title">Phương án B: Chuẩn Chrome / Edge 2 Hàng Trên (Tab Trên + Địa Chỉ Dưới) <span class="badge alt">Quen thuộc nhất</span></div>
+      </div>
+      <p class="variant-desc">
+        Tách riêng <b>Hàng 1 (36px)</b> chuyên hiển thị các Tab cực thoáng + nút `+` + nút cửa sổ, và <b>Hàng 2 (36px)</b> cho thanh Điều hướng + Ô URL kéo dài gần hết màn hình + cụm `⬇ 🧩 ⊞ ⋯`. Đổi lại tốn thêm <b>32px</b> chiều cao so với 1 hàng.
+      </p>
+      <div class="sim-browser">
+        <div class="sim-row h36">
+          <div class="logo-dot" style="width:22px;height:22px;font-size:10px;">TP</div>
+          <div class="tab-strip">
+            <div class="tab"><span class="tab-fav" style="background:#0f9d58;">D</span><span class="tab-ttl">docs.google.com — Bảng tính</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#dc2626;">Y</span><span class="tab-ttl">youtube.com</span></div>
+            <div class="tab"><span class="tab-fav" style="background:#64748b;">S</span><span class="tab-ttl">silvermu.com — Trang chủ</span></div>
+            <div class="tab active"><span class="tab-fav" style="background:#dc2626;">▶</span><span class="tab-ttl">[SEASON 19] Hướng dẫn chơi hiệu quả</span></div>
+            <button class="ico-btn" title="Mở Tab mới (Ctrl+T)">+</button>
+          </div>
+          <div class="win-ctl"><div class="win-b">—</div><div class="win-b">□</div><div class="win-b">×</div></div>
+        </div>
+        <div class="sim-row h36">
+          <button class="ico-btn">‹</button><button class="ico-btn">›</button><button class="ico-btn">↻</button>
+          <div class="omni" style="flex:1;">
+            <span class="omni-lock">🔒</span>
+            <span class="omni-url">https://www.youtube.com/watch?v=dQw4w9WgXcQ</span>
+            <button class="omni-mini" title="Sao chép URL">⧉</button>
+            <button class="omni-mini" title="Lưu Bookmark">☆</button>
+          </div>
+          <button class="ico-btn" title="Tải xuống">⬇</button>
+          <button class="ico-btn" title="Tiện ích mở rộng">🧩</button>
+          <button class="ico-btn" title="Chia khung (Alt+M)">⊞</button>
+          <div class="more-wrap">
+            <button class="ico-btn hot" onclick="toggleMoreMenu('pop_b', event)">⋯</button>
+            <div class="more-pop" id="pop_b" onclick="event.stopPropagation()">
+              <button class="more-row"><span>🕶 Mở Tab riêng tư</span><span class="more-kbd">Alt+P</span></button>
+              <button class="more-row"><span>❏ Mở Cửa sổ mới</span><span class="more-kbd"></span></button>
+              <button class="more-row"><span>🕒 Lịch sử duyệt web</span><span class="more-kbd">Ctrl+H</span></button>
+              <button class="more-row"><span>📖 Chế độ đọc tập trung</span><span class="more-kbd">Alt+R</span></button>
+              <button class="more-row"><span>📷 Chụp ảnh màn hình</span><span class="more-kbd">Ctrl+Shift+S</span></button>
+              <button class="more-row"><span>🖨 In / Lưu PDF</span><span class="more-kbd">Ctrl+P</span></button>
+              <button class="more-row"><span>⌨ Developer Tools</span><span class="more-kbd">F12</span></button>
+              <div class="more-zoom">
+                <span style="font-size:11.5px;color:var(--sub);">Thu phóng</span>
+                <div class="zoom-seg"><button>-</button><button>100%</button><button>+</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="bm-bar">
+          <span class="bm-item">📊 Google Sheets</span><span class="bm-item">✉ Gmail Cá Nhân</span><span class="bm-item">📁 Google Drive</span><span class="bm-item">💬 FB Messenger</span><span class="bm-item">💙 Zalo Web</span><span class="bm-item">▶ YouTube</span><span class="bm-item">✨ Google Gemini</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+  function toggleMoreMenu(id, ev) {
+    ev.stopPropagation();
+    document.querySelectorAll(".more-pop").forEach(function(p) {
+      if (p.id !== id) p.classList.remove("open");
+    });
+    var el = document.getElementById(id);
+    if (el) el.classList.toggle("open");
+  }
+  document.addEventListener("click", function() {
+    document.querySelectorAll(".more-pop").forEach(function(p) { p.classList.remove("open"); });
+  });
+</script>
+</body>
+</html>

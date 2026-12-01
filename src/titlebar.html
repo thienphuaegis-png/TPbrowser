@@ -68,7 +68,7 @@
     overflow: hidden;
     background: transparent;
     color: var(--tb-btn-fg);
-    font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+    font-family: var(--tp-font-body, "Segoe UI Variable", "Segoe UI", sans-serif);
     -webkit-font-smoothing: antialiased;
     border-bottom: none;
     display: flex;
@@ -195,8 +195,13 @@
     min-width: 145px;
   }
   body.mode-horizontal .tb-omni-wrap {
-    flex: 0 1 220px;
-    width: clamp(145px, 17.5vw, 220px);
+    flex: 0 1 300px;
+    width: clamp(210px, 23vw, 300px);
+    transition: width 0.18s var(--ease-ui), flex-basis 0.18s var(--ease-ui);
+  }
+  body.mode-horizontal .tb-omni-wrap:focus-within {
+    flex-basis: clamp(260px, 29vw, 370px);
+    width: clamp(260px, 29vw, 370px);
   }
   .tb-omni-form {
     width: 100%;
@@ -332,7 +337,7 @@
     border: 1px solid transparent;
     background: transparent;
     color: var(--tb-sub);
-    font-size: 11.5px;
+    font-size: var(--tp-fs-sm, 13px);
     font-weight: 500;
     cursor: grab;
     /* Tự động co giãn đều như Chrome/Edge */
@@ -377,11 +382,14 @@
     border: 1px dashed var(--tb-gold);
     border-radius: 6px;
     color: var(--tb-btn-fg);
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: center;
     font-size: 10px;
     opacity: 0.72;
+  }
+  .tb-horiz-tabs.is-dragging .tb-tab-drop-end {
+    display: flex;
   }
   .tb-tab-drop-end.active { background: color-mix(in srgb, var(--tb-gold) 18%, transparent); opacity: 1; }
 
@@ -481,7 +489,8 @@
     border: none;
     background: transparent;
     color: var(--tb-btn-fg);
-    font-size: 12px;
+    font-size: var(--tp-fs-sm, 13px);
+    font-weight: 500;
     outline: none;
     user-select: text;
   }
@@ -506,6 +515,12 @@
   .omni-mini-btn:hover {
     background: var(--tb-btn-hover);
     color: var(--tb-btn-fg);
+  }
+  .omni-mini-btn.bookmarked {
+    color: var(--tb-gold);
+  }
+  .omni-mini-btn.bookmarked svg {
+    fill: currentColor;
   }
   .omni-mini-btn svg {
     width: 12.5px;
@@ -630,6 +645,18 @@
     background: rgba(239, 68, 68, 0.16);
     color: #f87171;
   }
+  .tb-tab-ctx-menu button:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .tb-tab-ctx-menu button:disabled:hover {
+    background: transparent;
+    color: var(--tb-btn-fg);
+  }
+  .tb-tab-ctx-menu button.primary-paste {
+    color: var(--tb-gold);
+    font-weight: 600;
+  }
   .tb-tab-ctx-sep {
     height: 1px;
     background: var(--tb-border-subtle);
@@ -722,6 +749,90 @@
     color: var(--tb-btn-fg);
   }
 
+  /* Menu More Tools (⋯) */
+  .tb-more-popover {
+    width: 276px;
+    padding: 8px;
+  }
+  .tb-more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .tb-more-row {
+    width: 100%;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--tb-btn-fg);
+    padding: 0 9px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: inherit;
+    font-size: var(--tp-fs-sm, 13px);
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .tb-more-row:hover {
+    background: var(--tb-btn-hover);
+    color: var(--tb-gold);
+  }
+  .tb-more-row svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+    opacity: 0.88;
+  }
+  .tb-more-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tb-more-kbd {
+    font-size: 10px;
+    color: var(--tb-sub);
+    background: var(--tb-btn-bg);
+    border: 1px solid var(--tb-border-subtle);
+    border-radius: 5px;
+    padding: 1px 6px;
+    flex-shrink: 0;
+  }
+  .tb-more-sep {
+    height: 1px;
+    background: var(--tb-border-subtle);
+    margin: 4px 6px;
+  }
+  .tb-more-sub {
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 12px;
+    padding: 4px 0 4px 8px;
+    border-left: 1px solid var(--tb-gold-line);
+  }
+  .tb-more-sub.open {
+    display: flex;
+  }
+  .tb-more-zoom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 9px 1px;
+    font-size: 12px;
+    color: var(--tb-btn-fg);
+  }
+
   .tb-win-controls {
     display: flex;
     align-items: center;
@@ -732,7 +843,7 @@
   }
   .tb-win-btn {
     height: 100%;
-    min-width: 38px;
+    min-width: 42px;
     border: none;
     background: transparent;
     color: var(--tb-sub);
@@ -743,14 +854,24 @@
     transition: background 0.12s ease, color 0.12s ease;
   }
   .tb-win-btn svg {
-    width: 11.5px;
-    height: 11.5px;
+    width: 14px;
+    height: 14px;
     stroke: currentColor;
     fill: none;
-    stroke-width: 1.7;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tb-win-btn.is-maximized {
+    background: var(--tb-accent-soft);
+    color: var(--tb-gold);
   }
   .tb-win-btn:hover {
     background: var(--tb-btn-hover);
+    color: var(--tb-btn-fg);
+  }
+  .tb-win-btn.is-maximized:hover {
+    background: color-mix(in srgb, var(--tb-accent-soft) 140%, var(--tb-btn-hover));
     color: var(--tb-btn-fg);
   }
   .tb-win-btn.close-btn:hover {
@@ -966,26 +1087,22 @@
         <button type="button" class="omni-mini-btn" id="btn_copy_url" onclick="copyCurrentUrl()" title="Sao chép đường dẫn URL hiện tại (Ctrl+Shift+C)">
           <svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7.5" height="8" rx="1.3"/><path d="M10.5 5.5V3.8a1.3 1.3 0 0 0-1.3-1.3H3.8a1.3 1.3 0 0 0-1.3 1.3v6.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg>
         </button>
+        <button type="button" class="omni-mini-btn" id="btn_bookmark" onclick="sendRust({cmd:'bookmark_active'})" title="Thêm / Bỏ Bookmark trang này (Ctrl+D)" aria-label="Thêm Bookmark">
+          <svg viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z"/></svg>
+        </button>
       </form>
       <div id="tb_url_dropdown" class="tb-url-dropdown" role="listbox" hidden></div>
     </div>
 
+    <div id="tb_horiz_tabs" class="tb-horiz-tabs"></div>
+
     <button type="button" class="tb-ico-btn newtab-after-url tb-no-drag" id="btn_new_tab" onclick="sendRust({cmd:'new_tab', url:'tp://newtab', isolated:false})" title="Mở Tab mới (Ctrl+T)" aria-label="Mở Tab mới">
       <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
     </button>
-    <button type="button" class="tb-ico-btn tb-no-drag" id="btn_new_window" onclick="sendRust({cmd:'new_window'})" title="Cửa sổ mới" aria-label="Cửa sổ mới">
-      <svg viewBox="0 0 16 16"><rect x="3" y="3" width="8.5" height="8.5" rx="1"/><path d="M6.5 13h6.2a.8.8 0 0 0 .8-.8V6"/></svg>
-    </button>
-
-    <div id="tb_horiz_tabs" class="tb-horiz-tabs"></div>
 
     <div class="tb-drag-spacer" title="Kéo để di chuyển cửa sổ"></div>
 
     <div class="tb-right-tools tb-no-drag">
-      <button type="button" class="tb-ico-btn" id="btn_bookmark" onclick="sendRust({cmd:'bookmark_active'})" title="Thêm / Bỏ Bookmark trang này (Ctrl+D)" aria-label="Thêm Bookmark">
-        <svg viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z"/></svg>
-      </button>
-
       <!-- Khu vực ghim Extension -->
       <div id="tb_pinned_extensions" class="tb-pinned-ext-zone" aria-label="Tiện ích đã ghim"></div>
 
@@ -995,7 +1112,14 @@
           <span id="tb_download_count" class="tb-badge" style="display:none;"></span>
         </button>
         <div id="tb_download_popover" class="tb-ext-popover tb-no-drag" role="dialog" aria-label="Tải xuống">
-          <div class="tb-ext-head"><span class="tb-ext-title">Tải xuống</span></div>
+          <div class="tb-ext-head">
+            <span class="tb-ext-title">Tải xuống</span>
+            <div style="display:flex;gap:5px;align-items:center;">
+              <button type="button" class="tb-ext-pin-btn" onclick="closeDownloadsMenu(); sendRust({cmd:'open_downloads_drawer'})" title="Mở ngăn Zen Library (Ctrl+J)">Mở rộng</button>
+              <button type="button" class="tb-ext-pin-btn" onclick="sendRust({cmd:'clear_downloads'})" title="Dọn sạch các mục đã xong / lỗi">Dọn</button>
+              <button type="button" class="tb-ext-pin-btn" onclick="sendRust({cmd:'open_download_folder', path:''})" title="Mở thư mục Downloads">📁</button>
+            </div>
+          </div>
           <div id="tb_download_list" class="tb-ext-list"></div>
         </div>
       </div>
@@ -1018,65 +1142,134 @@
       </div>
 
       <div id="tb_tab_context_menu" class="tb-tab-ctx-menu tb-no-drag" role="menu" aria-label="Thao tác Tab Ngang"></div>
+      <div id="tb_url_context_menu" class="tb-tab-ctx-menu tb-no-drag" role="menu" aria-label="Thao tác địa chỉ URL"></div>
 
-      <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'open_history'})" title="Lịch sử duyệt web (Ctrl+H)">
-        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.8v3.5l2.3 1.4"/></svg>
-      </button>
-
-      <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'new_private_tab', url:'tp://newtab'})" title="Tab riêng tư mới">
-        <svg viewBox="0 0 16 16"><path d="M3 7.2h10l-1-3H4z"/><circle cx="5.4" cy="11.2" r="1.2"/><circle cx="10.6" cy="11.2" r="1.2"/></svg>
-      </button>
-      <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'print_active'})" title="In hoặc lưu PDF (Ctrl+P)">
-        <svg viewBox="0 0 16 16"><path d="M4 6V2.8h8V6M4 11H2.5V6.5h11V11H12"/><path d="M4 9.5h8v3.7H4z"/></svg>
-      </button>
       <div style="position:relative;">
-        <button type="button" class="tb-ico-btn" id="btn_screenshot" onclick="toggleScreenshotMenu(event)" title="Chụp ảnh màn hình (Ctrl+Shift+S)" aria-label="Chụp ảnh màn hình">
-          <svg viewBox="0 0 16 16"><path d="M2.5 5.2h2l1.1-1.7h4.8l1.1 1.7h2a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V6.2a1 1 0 0 1 1-1z"/><circle cx="8" cy="9" r="2.2"/></svg>
+        <button type="button" class="tb-ico-btn" id="btn_split_menu" onclick="toggleSplitMenu(event)" title="Chia khung Đa Màn Hình 2–4 Tab (Alt+M)" aria-label="Chia khung đa màn hình">
+          <svg viewBox="0 0 16 16"><rect x="2.2" y="2.5" width="5" height="5" rx="0.9"/><rect x="8.8" y="2.5" width="5" height="5" rx="0.9"/><rect x="2.2" y="8.8" width="5" height="5" rx="0.9"/><rect x="8.8" y="8.8" width="5" height="5" rx="0.9"/></svg>
+          <span id="tb_split_badge" class="tb-badge" style="display:none;"></span>
         </button>
-        <div id="tb_screenshot_popover" class="tb-ext-popover tb-no-drag" role="dialog" aria-label="Chụp ảnh màn hình">
+        <div id="tb_split_popover" class="tb-ext-popover tb-no-drag" role="dialog" aria-label="Chia khung đa màn hình" style="width:316px;">
           <div class="tb-ext-head">
-            <span class="tb-ext-title">Chụp Màn Hình</span>
-            <span style="font-size:10px;color:var(--tb-sub);">Ctrl+Shift+S</span>
+            <span class="tb-ext-title">Chia Khung Đa Màn Hình (2–4 Tab)</span>
+            <span style="font-size:10px;color:var(--tb-sub);">Alt+M</span>
           </div>
-          <div class="tb-ext-list">
-            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'capture_screenshot', mode:'viewport', copy_clipboard:true, save_file:true})">
-              <span class="tb-ext-name">📸 Chụp khung đang xem (Copy + Lưu)</span>
-            </button>
-            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'start_area_screenshot'})">
-              <span class="tb-ext-name">✂ Chụp vùng chọn (Ctrl+Shift+X)</span>
-            </button>
-            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'capture_screenshot', mode:'full', copy_clipboard:true, save_file:true})">
-              <span class="tb-ext-name">📜 Chụp toàn trang (Ctrl+Shift+F)</span>
-            </button>
-            <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); sendRust({cmd:'open_screenshots_folder'})">
-              <span class="tb-ext-name">📁 Mở thư mục ảnh chụp</span>
-            </button>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;padding:6px 10px 4px;">
+            <button type="button" class="tb-ext-pin-btn" id="tb_sp_single" onclick="applyQuickSplitMode('single')">1 Tab</button>
+            <button type="button" class="tb-ext-pin-btn" id="tb_sp_columns" onclick="applyQuickSplitMode('columns')">◫ Cột</button>
+            <button type="button" class="tb-ext-pin-btn" id="tb_sp_rows" onclick="applyQuickSplitMode('rows')">⊟ Hàng</button>
+            <button type="button" class="tb-ext-pin-btn" id="tb_sp_spiral" onclick="applyQuickSplitMode('spiral')">◰ Xoắn ốc</button>
+            <button type="button" class="tb-ext-pin-btn" id="tb_sp_grid" onclick="applyQuickSplitMode('grid')">⊞ Lưới 2×2</button>
           </div>
+          <div style="display:flex;gap:4px;padding:2px 10px 6px;border-bottom:1px solid var(--tb-border);">
+            <button type="button" class="tb-ext-pin-btn" onclick="sendRust({cmd:'rotate_split_panes'})">↻ Xoay vòng ô</button>
+            <button type="button" class="tb-ext-pin-btn" onclick="sendRust({cmd:'swap_split_tabs'})">⇄ Đảo 2 ô chính</button>
+            <button type="button" class="tb-ext-pin-btn" onclick="closeSplitMenu(); sendRust({cmd:'unsplit'})">◻ Hủy</button>
+          </div>
+          <div style="padding:5px 10px 2px;font-size:10.5px;color:var(--tb-sub);display:flex;justify-content:space-between;align-items:center;">
+            <span>Chọn 2–4 Tab ghép song song:</span>
+            <button type="button" class="tb-ext-pin-btn pinned" id="tb_sp_apply_btn" onclick="applyPickedSplitTabs()">Áp dụng</button>
+          </div>
+          <div id="tb_split_tab_list" class="tb-ext-list" style="max-height:200px;"></div>
         </div>
       </div>
-      <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'reader_mode'})" title="Chế độ đọc">
-        <svg viewBox="0 0 16 16"><path d="M3 3.2h10v9.6H3z"/><path d="M5.2 6h5.6M5.2 8.2h5.6M5.2 10.4h3.8"/></svg>
-      </button>
-      <button type="button" class="tb-ico-btn" onclick="sendRust({cmd:'open_devtools'})" title="Developer Tools (F12)">
-        <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6 2 2-2 2M8.5 10h2.5"/></svg>
-      </button>
 
-      <div class="zoom-pill hide-compact" title="Thu phóng trang (Ctrl+ / Ctrl- / Ctrl+0)">
-        <button type="button" onclick="sendRust({cmd:'zoom_step', delta:-10})" title="Thu nhỏ (Ctrl+-)">-</button>
-        <button type="button" id="lbl_zoom_pct" onclick="sendRust({cmd:'zoom_reset'})" title="Đặt lại 100% (Ctrl+0)">100%</button>
-        <button type="button" onclick="sendRust({cmd:'zoom_step', delta:10})" title="Phóng to (Ctrl++)">+</button>
+      <!-- Menu gom công cụ phụ (⋯) -->
+      <div style="position:relative;">
+        <button type="button" class="tb-ico-btn" id="btn_more_tools" onclick="toggleMoreMenu(event)" title="Công cụ & Tùy chọn thêm" aria-label="Công cụ thêm">
+          <svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <div id="tb_more_popover" class="tb-ext-popover tb-more-popover tb-no-drag" role="menu" aria-label="Công cụ thêm">
+          <div class="tb-ext-head">
+            <span class="tb-ext-title">Công Cụ &amp; Tiện Ích</span>
+            <span style="font-size:10px;color:var(--tb-sub);">Ctrl+K</span>
+          </div>
+          <div class="tb-more-list">
+            <button type="button" class="tb-more-row" id="btn_new_window" onclick="closeMoreMenu(); sendRust({cmd:'new_window'})" title="Cửa sổ mới" aria-label="Cửa sổ mới" role="menuitem">
+              <svg viewBox="0 0 16 16"><rect x="3" y="3" width="8.5" height="8.5" rx="1"/><path d="M6.5 13h6.2a.8.8 0 0 0 .8-.8V6"/></svg>
+              <span class="tb-more-label">Cửa sổ mới</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'new_private_tab', url:'tp://newtab'})" title="Tab riêng tư mới" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M3 7.2h10l-1-3H4z"/><circle cx="5.4" cy="11.2" r="1.2"/><circle cx="10.6" cy="11.2" r="1.2"/></svg>
+              <span class="tb-more-label">Tab riêng tư mới</span>
+            </button>
+            <div class="tb-more-sep"></div>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'open_history'})" title="Lịch sử duyệt web (Ctrl+H)" role="menuitem">
+              <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.8v3.5l2.3 1.4"/></svg>
+              <span class="tb-more-label">Lịch sử duyệt web</span>
+              <span class="tb-more-kbd">Ctrl+H</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'open_bookmarks_library'})" title="Thư viện Bookmark (Ctrl+Shift+O)" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M4 2.8h8v10.4L8 10.6l-4 2.6z"/></svg>
+              <span class="tb-more-label">Thư viện Bookmark</span>
+              <span class="tb-more-kbd">Ctrl+Shift+O</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'reader_mode'})" title="Chế độ đọc tập trung (Alt+R)" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M3 3.2h10v9.6H3z"/><path d="M5.2 6h5.6M5.2 8.2h5.6M5.2 10.4h3.8"/></svg>
+              <span class="tb-more-label">Chế độ đọc tập trung</span>
+              <span class="tb-more-kbd">Alt+R</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'translate_active_page'})" title="Dịch toàn trang / Khôi phục bản gốc" role="menuitem">
+              <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.6 8h10.8M8 2.5a8.5 8.5 0 0 1 0 11M8 2.5a8.5 8.5 0 0 0 0 11"/></svg>
+              <span class="tb-more-label">Dịch trang hiện tại</span>
+            </button>
+            <button type="button" class="tb-more-row" id="tb_more_dub_btn" onclick="closeMoreMenu(); sendRust({cmd:'toggle_active_video_dub'})" title="Dịch & Lồng tiếng Việt video (Nam Minh Offline)" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M8 2.2a2.3 2.3 0 0 1 2.3 2.3v3.3a2.3 2.3 0 1 1-4.6 0V4.5A2.3 2.3 0 0 1 8 2.2z"/><path d="M4.2 7.8a3.8 3.8 0 0 0 7.6 0M8 11.6v2.2M6 13.8h4"/></svg>
+              <span class="tb-more-label">Lồng tiếng Việt video</span>
+            </button>
+            <div class="tb-more-sep"></div>
+            <button type="button" class="tb-more-row" id="btn_screenshot" onclick="toggleScreenshotMenu(event)" title="Chụp ảnh màn hình (Ctrl+Shift+S)" aria-label="Chụp ảnh màn hình" aria-expanded="false">
+              <svg viewBox="0 0 16 16"><path d="M2.5 5.2h2l1.1-1.7h4.8l1.1 1.7h2a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V6.2a1 1 0 0 1 1-1z"/><circle cx="8" cy="9" r="2.2"/></svg>
+              <span class="tb-more-label">Chụp ảnh màn hình ▾</span>
+              <span class="tb-more-kbd">Ctrl+Shift+S</span>
+            </button>
+            <div id="tb_screenshot_popover" class="tb-more-sub tb-no-drag" role="region" aria-label="Chụp ảnh màn hình">
+              <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); closeMoreMenu(); sendRust({cmd:'capture_screenshot', mode:'viewport', copy_clipboard:true, save_file:true})">
+                <span class="tb-ext-name">📸 Khung đang xem (Copy + Lưu)</span>
+              </button>
+              <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); closeMoreMenu(); sendRust({cmd:'start_area_screenshot'})">
+                <span class="tb-ext-name">✂ Vùng chọn (Ctrl+Shift+X)</span>
+              </button>
+              <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); closeMoreMenu(); sendRust({cmd:'capture_screenshot', mode:'full', copy_clipboard:true, save_file:true})">
+                <span class="tb-ext-name">📜 Toàn trang (Ctrl+Shift+F)</span>
+              </button>
+              <button type="button" class="tb-ext-row" style="cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;" onclick="closeScreenshotMenu(); closeMoreMenu(); sendRust({cmd:'open_screenshots_folder'})">
+                <span class="tb-ext-name">📁 Thư mục ảnh chụp</span>
+              </button>
+            </div>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'print_active'})" title="In hoặc lưu PDF (Ctrl+P)" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M4 6V2.8h8V6M4 11H2.5V6.5h11V11H12"/><path d="M4 9.5h8v3.7H4z"/></svg>
+              <span class="tb-more-label">In hoặc lưu PDF</span>
+              <span class="tb-more-kbd">Ctrl+P</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'open_devtools'})" title="Developer Tools (F12)" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6 2 2-2 2M8.5 10h2.5"/></svg>
+              <span class="tb-more-label">Developer Tools</span>
+              <span class="tb-more-kbd">F12</span>
+            </button>
+            <div class="tb-more-sep"></div>
+            <div class="tb-more-zoom-row" title="Thu phóng trang (Ctrl+ / Ctrl- / Ctrl+0)">
+              <span>Thu phóng</span>
+              <div class="zoom-pill">
+                <button type="button" onclick="sendRust({cmd:'zoom_step', delta:-10})" title="Thu nhỏ (Ctrl+-)">-</button>
+                <button type="button" id="lbl_zoom_pct" onclick="sendRust({cmd:'zoom_reset'})" title="Đặt lại 100% (Ctrl+0)">100%</button>
+                <button type="button" onclick="sendRust({cmd:'zoom_step', delta:10})" title="Phóng to (Ctrl++)">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="tb-win-controls tb-no-drag">
       <button type="button" class="tb-win-btn" onclick="sendRust({cmd:'win_minimize'})" title="Thu nhỏ">
-        <svg viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6"/></svg>
+        <svg viewBox="0 0 16 16"><path d="M3 8.5h10"/></svg>
       </button>
-      <button type="button" class="tb-win-btn" id="btn_max" onclick="sendRust({cmd:'win_toggle_maximize'})" title="Phóng to / Khôi phục">
-        <svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>
+      <button type="button" class="tb-win-btn" id="btn_max" onclick="sendRust({cmd:'win_toggle_maximize'})" title="Phóng to">
+        <svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.8"/></svg>
       </button>
       <button type="button" class="tb-win-btn close-btn" onclick="sendRust({cmd:'win_close'})" title="Đóng TPbrowser">
-        <svg viewBox="0 0 12 12"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>
+        <svg viewBox="0 0 16 16"><path d="M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></svg>
       </button>
     </div>
   </div>
@@ -1089,6 +1282,7 @@
     var currentUrl = "";
     var currentTheme = document.documentElement.getAttribute("data-theme") || "obsidian-gold";
     var currentLogoStyle = "ribbon";
+    var currentCustomLogoDataUrl = "";
     var lastSyncState = null;
 
     var defaultExtensions = [
@@ -1099,8 +1293,8 @@
 
     function syncTitlebarBrand() {
       var img = document.getElementById("tb_brand_icon");
-      if (img && window.__tpResolveBrandAsset) {
-        var src = window.__tpResolveBrandAsset("app", currentLogoStyle, currentTheme);
+      if (img) {
+        var src = currentCustomLogoDataUrl || (window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", currentLogoStyle, currentTheme) : "");
         if (src && img.getAttribute("src") !== src) img.src = src;
       }
     }
@@ -1203,7 +1397,12 @@
         var fullPath = String(item.path || item.uri || "Tệp tải xuống");
         var baseName = fullPath.split(/[\\/]/).pop() || fullPath;
         var name = document.createElement("div"); name.className = "tb-ext-name"; name.title = fullPath; name.textContent = baseName;
-        var status = document.createElement("div"); status.className = "tb-ext-desc"; status.textContent = item.status === "complete" ? "Đã tải xong" : item.status === "failed" ? "Tải thất bại" : "Đang tải...";
+        var status = document.createElement("div"); status.className = "tb-ext-desc";
+        status.textContent = item.status === "complete"
+          ? (item.size_bytes > 0 ? ("Đã tải • " + (item.size_bytes < 1048576 ? (item.size_bytes / 1024).toFixed(1) + " KB" : (item.size_bytes / 1048576).toFixed(1) + " MB")) : "Đã tải xong")
+          : item.status === "failed"
+          ? (item.error_msg || "Tải thất bại")
+          : "Đang tải...";
         meta.appendChild(name); meta.appendChild(status); row.appendChild(meta);
         if (item.path && item.status === "complete") {
           var openBtn = document.createElement("button");
@@ -1215,6 +1414,16 @@
             sendRust({ cmd: "open_downloaded_file", path: item.path });
           };
           row.appendChild(openBtn);
+        } else if (item.status === "failed") {
+          var retryBtn = document.createElement("button");
+          retryBtn.type = "button";
+          retryBtn.className = "tb-ext-pin-btn";
+          retryBtn.textContent = "↻ Thử lại";
+          retryBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            sendRust({ cmd: "retry_download", uri: item.uri || "", path: item.path || "", page_url: item.page_url || "" });
+          };
+          row.appendChild(retryBtn);
         }
         var dirBtn = document.createElement("button");
         dirBtn.type = "button";
@@ -1226,6 +1435,16 @@
           sendRust({ cmd: "open_download_folder", path: item.path || "" });
         };
         row.appendChild(dirBtn);
+        var delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "tb-ext-pin-btn";
+        delBtn.title = "Xóa khỏi danh sách";
+        delBtn.textContent = "×";
+        delBtn.onclick = function(ev) {
+          ev.stopPropagation();
+          sendRust({ cmd: "dismiss_download", uri: item.uri || "", path: item.path || "" });
+        };
+        row.appendChild(delBtn);
         box.appendChild(row);
       });
     }
@@ -1274,9 +1493,7 @@
     function openHorizTabContextMenu(x, y, tab, isAct) {
       var m = document.getElementById("tb_tab_context_menu");
       if (!m) return;
-      var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
-      var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
-      var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
+      closeOtherToolPopovers("");
       m.replaceChildren();
       var prefs = getZenContextPrefs();
       m.classList.toggle("compact", prefs.hide_separators);
@@ -1327,9 +1544,14 @@
         addSep();
         addItem("◫ Chia đôi dọc với Tab này", function() { sendRust({ cmd: "set_split_mode", mode: "columns", pair_tab_id: tab.id }); });
         addItem("⊟ Chia đôi ngang với Tab này", function() { sendRust({ cmd: "set_split_mode", mode: "rows", pair_tab_id: tab.id }); });
+        addItem("⊞ Thêm vào Lưới chia khung (3–4 ô)", function() { sendRust({ cmd: "add_tab_to_split", tab_id: tab.id }); });
       }
       if (!prefs.hide_split && lastSyncState && lastSyncState.view_mode && lastSyncState.view_mode !== "single") {
         addSep();
+        if (lastSyncState.view_mode !== "grid") {
+          addItem("⊞ Chuyển sang Lưới 2×2", function() { sendRust({ cmd: "set_split_mode", mode: "grid" }); });
+        }
+        addItem("↻ Xoay vòng các ô Split", function() { sendRust({ cmd: "rotate_split_panes" }); });
         addItem("⇄ Đảo vị trí 2 khung", function() { sendRust({ cmd: "swap_split_tabs" }); });
         addItem("◻ Hủy chia khung", function() { sendRust({ cmd: "unsplit" }); });
       }
@@ -1355,28 +1577,181 @@
       m.classList.add("open");
     }
 
+    function closeTitlebarUrlContextMenu() {
+      var m = document.getElementById("tb_url_context_menu");
+      if (!m || !m.classList.contains("open")) return;
+      m.classList.remove("open");
+      m.replaceChildren();
+      if (!urlDropdownOpen) sendRust({ cmd: "close_titlebar_popover" });
+    }
+
+    window.__tpOpenUrlContextMenu = function(info) {
+      var m = document.getElementById("tb_url_context_menu");
+      var inp = document.getElementById("tb_url_input");
+      if (!m || !info) return;
+      closeUrlDropdown();
+      closeHorizTabContextMenu();
+      m.replaceChildren();
+      var prefs = getZenContextPrefs();
+      m.classList.toggle("compact", prefs.hide_separators);
+
+      function addItem(label, onClick, opts) {
+        opts = opts || {};
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        if (opts.cls) b.className = opts.cls;
+        if (opts.disabled) b.disabled = true;
+        b.textContent = label;
+        b.onmousedown = function(ev) { ev.preventDefault(); };
+        if (!opts.disabled) {
+          b.onclick = function() {
+            closeTitlebarUrlContextMenu();
+            onClick();
+          };
+        }
+        m.appendChild(b);
+      }
+      function addSep() {
+        if (prefs.hide_separators) return;
+        var sep = document.createElement("div");
+        sep.className = "tb-tab-ctx-sep";
+        m.appendChild(sep);
+      }
+
+      var clip = info.clip_text || "";
+      var shortClip = clip.length > 26 ? (clip.slice(0, 26) + "…") : clip;
+      var pasteGoLabel = !info.has_clip
+        ? "📋 Dán và đi tới (Trống)"
+        : (info.is_url ? ("📋 Dán và đi tới · " + shortClip) : ("🔍 Dán và tìm kiếm · " + shortClip));
+
+      addItem(pasteGoLabel, function() {
+        if (inp) inp.blur();
+        sendRust({ cmd: "paste_and_go_clipboard" });
+      }, { cls: "primary-paste", disabled: !info.has_clip });
+
+      addItem("📥 Dán", function() {
+        if (!inp || !clip) return;
+        var val = inp.value || "";
+        var s = typeof inp.selectionStart === "number" ? inp.selectionStart : val.length;
+        var e = typeof inp.selectionEnd === "number" ? inp.selectionEnd : val.length;
+        inp.value = val.slice(0, s) + clip + val.slice(e);
+        var caret = s + clip.length;
+        inp.focus();
+        try { inp.setSelectionRange(caret, caret); } catch (_) {}
+        scheduleUrlDropdownRender(inp.value);
+        openUrlDropdown();
+      }, { disabled: !info.has_clip });
+
+      addSep();
+
+      var valNow = inp ? (inp.value || "") : "";
+      var sIdx = (inp && typeof inp.selectionStart === "number") ? inp.selectionStart : 0;
+      var eIdx = (inp && typeof inp.selectionEnd === "number") ? inp.selectionEnd : 0;
+      var hasSel = eIdx > sIdx;
+      var copySource = hasSel ? valNow.slice(sIdx, eIdx) : (valNow || currentUrl || "");
+
+      addItem("✂ Cắt", function() {
+        if (!inp || !valNow) return;
+        var cutTxt = hasSel ? valNow.slice(sIdx, eIdx) : valNow;
+        sendRust({ cmd: "copy_to_clipboard", text: cutTxt });
+        inp.value = hasSel ? (valNow.slice(0, sIdx) + valNow.slice(eIdx)) : "";
+        var pos = hasSel ? sIdx : 0;
+        inp.focus();
+        try { inp.setSelectionRange(pos, pos); } catch (_) {}
+        scheduleUrlDropdownRender(inp.value);
+      }, { disabled: !valNow });
+
+      addItem("📄 Sao chép", function() {
+        if (!copySource) return;
+        sendRust({ cmd: "copy_to_clipboard", text: copySource });
+      }, { disabled: !copySource });
+
+      var cleanSrc = hasSel ? valNow.slice(sIdx, eIdx) : (currentUrl || valNow);
+      addItem("🧹 Sao chép URL sạch", function() {
+        if (!cleanSrc) return;
+        sendRust({ cmd: "copy_to_clipboard", text: cleanTrackingUrl(cleanSrc) });
+      }, { disabled: !cleanSrc || cleanSrc.indexOf("tp://") === 0 });
+
+      addSep();
+
+      addItem("☑ Chọn tất cả", function() {
+        if (!inp) return;
+        inp.focus();
+        inp.select();
+      }, { disabled: !valNow });
+
+      addItem("🗑 Xóa ô nhập", function() {
+        if (!inp) return;
+        inp.value = "";
+        inp.focus();
+        scheduleUrlDropdownRender("");
+      }, { cls: "danger", disabled: !valNow });
+
+      sendRust({ cmd: "open_titlebar_popover" });
+      m.style.left = Math.max(8, Math.min(info.x, window.innerWidth - 264)) + "px";
+      m.style.top = Math.max(32, Math.min(info.y + 4, 42)) + "px";
+      m.classList.add("open");
+    };
+
     document.addEventListener("mousedown", function(ev) {
       var m = document.getElementById("tb_tab_context_menu");
       if (m && m.classList.contains("open") && !m.contains(ev.target)) closeHorizTabContextMenu();
+      var um = document.getElementById("tb_url_context_menu");
+      if (um && um.classList.contains("open") && !um.contains(ev.target)) closeTitlebarUrlContextMenu();
     });
     document.addEventListener("keydown", function(ev) {
-      if (ev.key === "Escape") closeHorizTabContextMenu();
+      if (ev.key === "Escape") {
+        closeHorizTabContextMenu();
+        closeTitlebarUrlContextMenu();
+        closeDownloadsMenu();
+        closeExtensionMenu();
+        closeSplitMenu();
+        closeMoreMenu();
+      }
     });
-    window.addEventListener("blur", function() { closeHorizTabContextMenu(); });
+    window.addEventListener("blur", function() {
+      closeHorizTabContextMenu();
+      closeTitlebarUrlContextMenu();
+      closeDownloadsMenu();
+      closeExtensionMenu();
+      closeSplitMenu();
+      closeMoreMenu();
+    });
+
+    function closeOtherToolPopovers(exceptId) {
+      ["tb_download_popover", "tb_ext_popover", "tb_split_popover", "tb_more_popover"].forEach(function(id) {
+        if (id === exceptId) return;
+        var el = document.getElementById(id);
+        if (el) el.classList.remove("open");
+      });
+      if (exceptId !== "tb_more_popover") {
+        closeScreenshotMenu();
+      }
+    }
 
     function toggleDownloadsMenu(e) {
       if (e) e.stopPropagation();
       var box = document.getElementById("tb_download_popover");
       if (!box) return;
-      var open = box.classList.toggle("open");
+      var open = !box.classList.contains("open");
       if (open) {
+        closeUrlDropdown();
+        closeOtherToolPopovers("tb_download_popover");
         renderDownloads();
         sendRust({ cmd: "open_titlebar_popover" });
       } else {
         sendRust({ cmd: "close_titlebar_popover" });
       }
-      var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
-      var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
+      box.classList.toggle("open", open);
+    }
+
+    function closeDownloadsMenu() {
+      var box = document.getElementById("tb_download_popover");
+      if (box && box.classList.contains("open")) {
+        box.classList.remove("open");
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
     }
 
     function toggleScreenshotMenu(e) {
@@ -1384,10 +1759,134 @@
       var pop = document.getElementById("tb_screenshot_popover");
       if (!pop) return;
       var open = !pop.classList.contains("open");
+      pop.classList.toggle("open", open);
+      var btn = document.getElementById("btn_screenshot");
+      if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    function closeScreenshotMenu() {
+      var pop = document.getElementById("tb_screenshot_popover");
+      if (pop) pop.classList.remove("open");
+      var btn = document.getElementById("btn_screenshot");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    }
+
+    function toggleMoreMenu(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      var pop = document.getElementById("tb_more_popover");
+      if (!pop) return;
+      var open = !pop.classList.contains("open");
       if (open) {
         closeUrlDropdown();
-        var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
-        var ext = document.getElementById("tb_ext_popover"); if (ext) ext.classList.remove("open");
+        closeOtherToolPopovers("tb_more_popover");
+        closeScreenshotMenu();
+        sendRust({ cmd: "open_titlebar_popover" });
+      } else {
+        closeScreenshotMenu();
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
+      pop.classList.toggle("open", open);
+    }
+
+    function closeMoreMenu() {
+      var pop = document.getElementById("tb_more_popover");
+      closeScreenshotMenu();
+      if (pop && pop.classList.contains("open")) {
+        pop.classList.remove("open");
+        sendRust({ cmd: "close_titlebar_popover" });
+      }
+    }
+
+    var splitPickerIds = [];
+
+    function renderSplitMenu() {
+      var s = lastSyncState || {};
+      var vm = s.view_mode || "single";
+      ["single", "columns", "rows", "spiral", "grid"].forEach(function(m) {
+        var b = document.getElementById("tb_sp_" + m);
+        if (b) b.classList.toggle("pinned", vm === m);
+      });
+      var userTabs = (Array.isArray(s.tabs) ? s.tabs : []).filter(function(t) { return !t.worker_kind; });
+      if (!splitPickerIds.length) {
+        if (Array.isArray(s.split_tab_ids) && s.split_tab_ids.length >= 2) {
+          splitPickerIds = s.split_tab_ids.slice(0, 4);
+        } else {
+          var act = userTabs[s.active_idx || 0] || userTabs[0];
+          if (act) splitPickerIds = [act.id];
+          if (s.paired_tab_id && splitPickerIds.indexOf(s.paired_tab_id) === -1) {
+            splitPickerIds.push(s.paired_tab_id);
+          }
+        }
+      }
+      var list = document.getElementById("tb_split_tab_list");
+      if (!list) return;
+      list.replaceChildren();
+      userTabs.forEach(function(t) {
+        var slotIdx = splitPickerIds.indexOf(t.id);
+        var row = document.createElement("button");
+        row.type = "button";
+        row.className = "tb-ext-row";
+        row.style.cssText = "cursor:pointer;width:100%;text-align:left;color:var(--tb-btn-fg);font:inherit;display:flex;align-items:center;gap:8px;justify-content:space-between;";
+        var left = document.createElement("span");
+        left.className = "tb-ext-name";
+        left.textContent = (t.title || t.url || "Tab");
+        var badge = document.createElement("span");
+        badge.className = "tb-ext-pin-btn" + (slotIdx >= 0 ? " pinned" : "");
+        badge.textContent = slotIdx >= 0 ? ("Ô " + (slotIdx + 1)) : "+ Chọn";
+        row.appendChild(left);
+        row.appendChild(badge);
+        row.onclick = function() {
+          var idx = splitPickerIds.indexOf(t.id);
+          if (idx >= 0) {
+            splitPickerIds.splice(idx, 1);
+          } else if (splitPickerIds.length < 4) {
+            splitPickerIds.push(t.id);
+          } else {
+            splitPickerIds.shift();
+            splitPickerIds.push(t.id);
+          }
+          renderSplitMenu();
+        };
+        list.appendChild(row);
+      });
+      var applyBtn = document.getElementById("tb_sp_apply_btn");
+      if (applyBtn) {
+        applyBtn.textContent = splitPickerIds.length >= 2 ? ("Áp dụng (" + splitPickerIds.length + " ô)") : "Chọn >= 2 Tab";
+        applyBtn.disabled = splitPickerIds.length < 2;
+      }
+    }
+
+    function applyQuickSplitMode(mode) {
+      closeSplitMenu();
+      if (mode === "single") {
+        splitPickerIds = [];
+        sendRust({ cmd: "unsplit" });
+      } else if (splitPickerIds.length >= 2) {
+        sendRust({ cmd: "set_multi_split", mode: mode, tab_ids: splitPickerIds.slice(0, 4) });
+      } else {
+        sendRust({ cmd: "set_split_mode", mode: mode });
+      }
+    }
+
+    function applyPickedSplitTabs() {
+      if (splitPickerIds.length < 2) return;
+      var s = lastSyncState || {};
+      var vm = s.view_mode && s.view_mode !== "single" ? s.view_mode : (splitPickerIds.length >= 3 ? "grid" : "columns");
+      if (splitPickerIds.length >= 3 && (vm === "columns" || vm === "rows")) vm = "grid";
+      closeSplitMenu();
+      sendRust({ cmd: "set_multi_split", mode: vm, tab_ids: splitPickerIds.slice(0, 4) });
+    }
+
+    function toggleSplitMenu(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      var pop = document.getElementById("tb_split_popover");
+      if (!pop) return;
+      var open = !pop.classList.contains("open");
+      if (open) {
+        splitPickerIds = [];
+        closeUrlDropdown();
+        closeOtherToolPopovers("tb_split_popover");
+        renderSplitMenu();
         sendRust({ cmd: "open_titlebar_popover" });
       } else {
         sendRust({ cmd: "close_titlebar_popover" });
@@ -1395,8 +1894,8 @@
       pop.classList.toggle("open", open);
     }
 
-    function closeScreenshotMenu() {
-      var pop = document.getElementById("tb_screenshot_popover");
+    function closeSplitMenu() {
+      var pop = document.getElementById("tb_split_popover");
       if (pop && pop.classList.contains("open")) {
         pop.classList.remove("open");
         sendRust({ cmd: "close_titlebar_popover" });
@@ -1515,8 +2014,7 @@
       var open = !pop.classList.contains("open");
       if (open) {
         closeUrlDropdown();
-        var dl = document.getElementById("tb_download_popover"); if (dl) dl.classList.remove("open");
-        var shot = document.getElementById("tb_screenshot_popover"); if (shot) shot.classList.remove("open");
+        closeOtherToolPopovers("tb_ext_popover");
         renderExtensionMenu();
         sendRust({ cmd: "open_titlebar_popover" });
       } else {
@@ -1534,6 +2032,13 @@
     }
 
     document.addEventListener("click", function (e) {
+      var dlPop = document.getElementById("tb_download_popover");
+      var dlBtn = document.getElementById("btn_downloads");
+      if (dlPop && dlPop.classList.contains("open")) {
+        if (!e.target || (!dlPop.contains(e.target) && (!dlBtn || !dlBtn.contains(e.target)))) {
+          closeDownloadsMenu();
+        }
+      }
       var pop = document.getElementById("tb_ext_popover");
       var btn = document.getElementById("btn_extensions");
       if (pop && pop.classList.contains("open")) {
@@ -1541,11 +2046,18 @@
           closeExtensionMenu();
         }
       }
-      var shotPop = document.getElementById("tb_screenshot_popover");
-      var shotBtn = document.getElementById("btn_screenshot");
-      if (shotPop && shotPop.classList.contains("open")) {
-        if (!e.target || (!shotPop.contains(e.target) && (!shotBtn || !shotBtn.contains(e.target)))) {
-          closeScreenshotMenu();
+      var morePop = document.getElementById("tb_more_popover");
+      var moreBtn = document.getElementById("btn_more_tools");
+      if (morePop && morePop.classList.contains("open")) {
+        if (!e.target || (!morePop.contains(e.target) && (!moreBtn || !moreBtn.contains(e.target)))) {
+          closeMoreMenu();
+        }
+      }
+      var splitPop = document.getElementById("tb_split_popover");
+      var splitBtn = document.getElementById("btn_split_menu");
+      if (splitPop && splitPop.classList.contains("open")) {
+        if (!e.target || (!splitPop.contains(e.target) && (!splitBtn || !splitBtn.contains(e.target)))) {
+          closeSplitMenu();
         }
       }
       var drop = document.getElementById("tb_url_dropdown");
@@ -1578,11 +2090,18 @@
       });
     }
 
-    window.__tpFocusTitlebarUrl = function () {
+    window.__tpFocusTitlebarUrl = function (opts) {
+      opts = opts || {};
       var inp = document.getElementById("tb_url_input");
+      if (opts.deferPopupUntilType) {
+        suppressTitlebarDropdownOnFocus = true;
+      }
       if (inp) {
         inp.focus();
         inp.select();
+      }
+      if (opts.deferPopupUntilType) {
+        closeUrlDropdown();
       }
     };
 
@@ -1662,6 +2181,11 @@
 
     var horizontalDragTabId = null;
 
+    function setHorizontalTabDragging(active) {
+      var strip = document.getElementById("tb_horiz_tabs");
+      if (strip) strip.classList.toggle("is-dragging", !!active);
+    }
+
     function appendHorizontalEndDropTarget(box, tabs) {
       var zone = document.createElement("div");
       zone.className = "tb-tab-drop-end tb-no-drag";
@@ -1678,6 +2202,7 @@
         zone.classList.remove("active");
         var sourceId = Number(ev.dataTransfer.getData("text/tp-tab-id"));
         horizontalDragTabId = null;
+        setHorizontalTabDragging(false);
         var source = tabs.find(function(t) { return t.id === sourceId; });
         var targets = tabs.filter(function(t) {
           return !t.worker_kind && source && t.id !== source.id && !!t.pinned === !!source.pinned && !!t.essential === !!source.essential;
@@ -1694,6 +2219,7 @@
       var box = document.getElementById("tb_horiz_tabs");
       if (!box) return;
       box.replaceChildren();
+      setHorizontalTabDragging(!!horizontalDragTabId);
       if (!Array.isArray(tabs)) return;
       var activeEl = null;
       for (var i = 0; i < tabs.length; i++) {
@@ -1703,6 +2229,18 @@
           item.className = "tb-tab-item tb-no-drag" + (isAct ? " active" : "") + (t.sleeping ? " sleeping" : "");
           item.title = (t.title || t.url || "") + (t.sleeping ? " (Đang ngủ đông)" : "");
           item.onclick = function() { sendRust({ cmd: "focus_index", index: t.native_idx }); };
+          item.addEventListener("mousedown", function(ev) {
+            if (ev.button === 1 && !t.worker_kind) {
+              ev.preventDefault();
+            }
+          });
+          item.addEventListener("auxclick", function(ev) {
+            if (ev.button === 1 && !t.worker_kind) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              sendRust({ cmd: "close_tab_by_id", tab_id: t.id });
+            }
+          });
           item.addEventListener("contextmenu", function(ev) {
             ev.preventDefault();
             ev.stopPropagation();
@@ -1714,6 +2252,7 @@
             item.addEventListener("dragstart", function(ev) {
               item.classList.add("dragging");
               horizontalDragTabId = t.id;
+              setHorizontalTabDragging(true);
               ev.dataTransfer.setData("text/tp-tab-id", String(t.id));
               ev.dataTransfer.effectAllowed = "move";
             });
@@ -1733,6 +2272,7 @@
                 });
               }
               horizontalDragTabId = null;
+              setHorizontalTabDragging(false);
             });
             item.addEventListener("dragover", function(ev) {
               if (horizontalDragTabId && horizontalDragTabId !== t.id) {
@@ -1751,6 +2291,7 @@
               item.classList.remove("drop-before", "drop-after");
               var sourceId = Number(ev.dataTransfer.getData("text/tp-tab-id"));
               horizontalDragTabId = null;
+              setHorizontalTabDragging(false);
               if (!sourceId || sourceId === t.id) return;
               ev.preventDefault();
               var rect = item.getBoundingClientRect();
@@ -1771,10 +2312,10 @@
           };
           item.appendChild(img);
 
-          if (t.worker_kind === "bot" || t.worker_kind === "ai") {
+          if (t.worker_kind === "bot" || t.worker_kind === "ai" || t.worker_kind === "fb_poster") {
             var wb = document.createElement("span");
-            wb.className = "tb-worker-badge " + t.worker_kind;
-            wb.textContent = t.worker_kind === "ai" ? "AI" : "BOT";
+            wb.className = "tb-worker-badge " + (t.worker_kind === "ai" ? "ai" : "bot");
+            wb.textContent = t.worker_kind === "ai" ? "AI" : (t.worker_kind === "fb_poster" ? "FB" : "BOT");
             item.appendChild(wb);
           }
           if (t.private) {
@@ -1909,7 +2450,6 @@
         { label: "Chia khung: Hủy chia", cmd: "unsplit" },
         { label: "Tiện ích: Quản lý & Cài Extension", cmd: "open_extensions_settings" },
         { label: "Tiện ích: Kiểm tra bản cập nhật mới", cmd: "check_extension_updates" },
-        { label: "Tiện ích: ⚡ Quét ô mật khẩu (Autofill)", cmd: "nudge_autofill_forms" },
         { label: "Zen Boosts: Tùy biến CSS trang này", cmd: "open_boosts_panel" },
         { label: "Zen Boosts: Zap ẩn phần tử rác", cmd: "start_zap_mode" },
         { label: "Chụp ảnh khung trang (Ctrl+Shift+S)", cmd: "capture_screenshot" },
@@ -2030,7 +2570,7 @@
     function openUrlDropdown() {
       var box = document.getElementById("tb_url_dropdown");
       if (!box) return;
-      closeExtensionMenu();
+      closeOtherToolPopovers("");
       urlDropdownOpen = true;
       box.hidden = false;
       sendRust({ cmd: "open_titlebar_popover" });
@@ -2251,15 +2791,42 @@
       }, 80);
     }
 
+    var suppressTitlebarDropdownOnFocus = false;
     var omniInp = document.getElementById("tb_url_input");
     if (omniInp) {
       omniInp.addEventListener("focus", function() {
+        if (suppressTitlebarDropdownOnFocus) {
+          suppressTitlebarDropdownOnFocus = false;
+          closeUrlDropdown();
+          return;
+        }
         renderUrlDropdown(omniInp.value);
         openUrlDropdown();
+      });
+      omniInp.addEventListener("blur", function() {
+        suppressTitlebarDropdownOnFocus = false;
       });
       omniInp.addEventListener("input", function() {
         scheduleUrlDropdownRender(omniInp.value);
         openUrlDropdown();
+      });
+      omniInp.addEventListener("contextmenu", function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (document.activeElement !== omniInp) {
+          omniInp.focus();
+          omniInp.select();
+        }
+        var s = typeof omniInp.selectionStart === "number" ? omniInp.selectionStart : 0;
+        var en = typeof omniInp.selectionEnd === "number" ? omniInp.selectionEnd : 0;
+        sendRust({
+          cmd: "request_url_context_menu",
+          source: "titlebar",
+          x: e.clientX,
+          y: e.clientY,
+          has_selection: en > s,
+          has_value: !!(omniInp.value || "").length
+        });
       });
       omniInp.addEventListener("keydown", function(e) {
         if (e.key === "ArrowDown") {
@@ -2305,6 +2872,9 @@
       if (st.logo_style) {
         currentLogoStyle = st.logo_style;
       }
+      if (typeof st.custom_logo_data_url === "string") {
+        currentCustomLogoDataUrl = st.custom_logo_data_url;
+      }
       syncTitlebarBrand();
       if (st.orientation) {
         document.body.classList.toggle("mode-horizontal", st.orientation === "horizontal");
@@ -2340,10 +2910,28 @@
       }
       var maxBtn = document.getElementById("btn_max");
       if (maxBtn) {
-        maxBtn.innerHTML = st.maximized
-          ? '<svg viewBox="0 0 12 12"><rect x="2" y="3.5" width="6.5" height="6.5" rx="1"/><path d="M4 3.5V2.5C4 2.2 4.2 2 4.5 2H9.5C9.8 2 10 2.2 10 2.5V7.5C10 7.8 9.8 8 9.5 8H8.5"/></svg>'
-          : '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>';
+        var maxOn = !!st.maximized;
+        maxBtn.classList.toggle("is-maximized", maxOn);
+        maxBtn.title = maxOn ? "Khôi phục kích thước" : "Phóng to";
+        maxBtn.innerHTML = maxOn
+          ? '<svg viewBox="0 0 16 16"><rect x="2.6" y="5.4" width="8" height="8" rx="1.5"/><path d="M5.4 5.4V4a1.4 1.4 0 0 1 1.4-1.4H12A1.4 1.4 0 0 1 13.4 4v5.2a1.4 1.4 0 0 1-1.4 1.4h-1.4"/></svg>'
+          : '<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.8"/></svg>';
       }
+      var splitBadge = document.getElementById("tb_split_badge");
+      var splitBtn = document.getElementById("btn_split_menu");
+      var isSplitActive = st.view_mode && st.view_mode !== "single";
+      var splitCnt = Array.isArray(st.split_tab_ids) ? st.split_tab_ids.length : (isSplitActive ? 2 : 0);
+      if (splitBtn) splitBtn.classList.toggle("active", !!isSplitActive);
+      if (splitBadge) {
+        if (isSplitActive && splitCnt >= 2) {
+          splitBadge.textContent = splitCnt + "P";
+          splitBadge.style.display = "flex";
+        } else {
+          splitBadge.style.display = "none";
+        }
+      }
+      var splitPop = document.getElementById("tb_split_popover");
+      if (splitPop && splitPop.classList.contains("open")) renderSplitMenu();
     };
 
     window.addEventListener("tp_config_changed", function (ev) {

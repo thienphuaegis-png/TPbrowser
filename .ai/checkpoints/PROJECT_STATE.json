@@ -1,8 +1,8 @@
 {
   "project": "TPbrowser",
   "version": "0.1.0",
-  "git_commit": "111dd25",
-  "updated_at": "2026-11-26 13:11:19",
+  "git_commit": "6c419de",
+  "updated_at": "2026-12-01 11:28:29",
   "codegraph_ast": {
     "files": 24,
     "nodes": 1246,

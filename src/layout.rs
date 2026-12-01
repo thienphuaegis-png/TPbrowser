@@ -74,6 +74,7 @@ pub enum ContentViewMode {
     SpiralBsp,
     ColumnsBsp,
     RowsBsp,
+    Grid2x2,
 }
 
 impl ContentViewMode {
@@ -83,6 +84,7 @@ impl ContentViewMode {
             ContentViewMode::SpiralBsp => "spiral",
             ContentViewMode::ColumnsBsp => "columns",
             ContentViewMode::RowsBsp => "rows",
+            ContentViewMode::Grid2x2 => "grid",
         }
     }
 
@@ -93,6 +95,8 @@ impl ContentViewMode {
             ContentViewMode::ColumnsBsp
         } else if s.eq_ignore_ascii_case("rows") {
             ContentViewMode::RowsBsp
+        } else if s.eq_ignore_ascii_case("grid") || s.eq_ignore_ascii_case("grid2x2") {
+            ContentViewMode::Grid2x2
         } else {
             ContentViewMode::SingleTab
         }
@@ -103,7 +107,8 @@ impl ContentViewMode {
             ContentViewMode::SingleTab => ContentViewMode::ColumnsBsp,
             ContentViewMode::ColumnsBsp => ContentViewMode::RowsBsp,
             ContentViewMode::RowsBsp => ContentViewMode::SpiralBsp,
-            ContentViewMode::SpiralBsp => ContentViewMode::SingleTab,
+            ContentViewMode::SpiralBsp => ContentViewMode::Grid2x2,
+            ContentViewMode::Grid2x2 => ContentViewMode::SingleTab,
         }
     }
 }
@@ -117,6 +122,8 @@ pub struct ShellLayout {
 
 #[allow(dead_code)]
 pub const DEFAULT_LEFT_SIDEBAR_WIDTH: u32 = 228;
+pub const MIN_LEFT_SIDEBAR_WIDTH: u32 = 196;
+pub const MAX_LEFT_SIDEBAR_WIDTH: u32 = 440;
 pub const LEFT_SIDEBAR_COLLAPSED_WIDTH: u32 = 54;
 /// Dragging the vertical sidebar below this width enters Compact Mode.
 pub const SIDEBAR_COLLAPSE_THRESHOLD: i32 = 60;
@@ -138,7 +145,7 @@ pub fn compute_shell_layout(
 
     let (tab_bar, rem_x, rem_y, rem_w, rem_h) = match tab_orientation {
         TabOrientation::VerticalLeft => {
-            let base_w = sidebar_width.clamp(140, 440);
+            let base_w = sidebar_width.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH);
             let side_w = if sidebar_collapsed {
                 LEFT_SIDEBAR_COLLAPSED_WIDTH
             } else {
@@ -264,6 +271,94 @@ pub fn compute_content_panes(
         ContentViewMode::ColumnsBsp => compute_columns_in_area(area, count, master_ratio, gap),
         ContentViewMode::RowsBsp => compute_rows_in_area(area, count, master_ratio, gap),
         ContentViewMode::SpiralBsp => compute_spiral_in_area(area, count, master_ratio, gap),
+        ContentViewMode::Grid2x2 => compute_grid_in_area(area, count, master_ratio, gap),
+    }
+}
+
+pub fn compute_grid_in_area(
+    area: PaneRect,
+    count: usize,
+    master_ratio: f32,
+    gap: u32,
+) -> Vec<PaneRect> {
+    if count <= 1 {
+        return if count == 0 { Vec::new() } else { vec![area] };
+    }
+    if count == 2 {
+        return compute_columns_in_area(area, 2, master_ratio, gap);
+    }
+    let ratio = master_ratio.clamp(0.25, 0.75);
+    let avail_h = area.height.saturating_sub(gap).max(80);
+    let top_h = ((avail_h as f32) * ratio)
+        .round()
+        .clamp(40.0, avail_h.saturating_sub(40) as f32) as u32;
+    let bot_h = avail_h.saturating_sub(top_h).max(40);
+    let top_row = PaneRect {
+        x: area.x,
+        y: area.y,
+        width: area.width,
+        height: top_h,
+    };
+    let bot_row = PaneRect {
+        x: area.x,
+        y: area.y + (top_h + gap) as i32,
+        width: area.width,
+        height: bot_h,
+    };
+    let mut top_panes = compute_columns_in_area(top_row, 2, master_ratio, gap);
+    if count == 3 {
+        top_panes.push(bot_row);
+        return top_panes;
+    }
+    let bot_panes = compute_columns_in_area(bot_row, count - 2, master_ratio, gap);
+    top_panes.extend(bot_panes);
+    top_panes
+}
+
+pub fn compute_split_resizer_rect(
+    area: PaneRect,
+    view_mode: ContentViewMode,
+    count: usize,
+    master_ratio: f32,
+    gap: u32,
+) -> Option<(PaneRect, bool)> {
+    if count < 2 || view_mode == ContentViewMode::SingleTab {
+        return None;
+    }
+    let horizontal_drag = match view_mode {
+        ContentViewMode::ColumnsBsp | ContentViewMode::SpiralBsp => true,
+        ContentViewMode::RowsBsp => false,
+        ContentViewMode::Grid2x2 => count == 2,
+        ContentViewMode::SingleTab => return None,
+    };
+    if matches!(view_mode, ContentViewMode::ColumnsBsp | ContentViewMode::RowsBsp) && count != 2 {
+        return None;
+    }
+    let panes = compute_content_panes(area, view_mode, count, master_ratio, gap);
+    let first = panes.first()?;
+    let bar = 6u32;
+    if horizontal_drag {
+        let mid_x = first.x + first.width as i32 + (gap as i32 / 2);
+        Some((
+            PaneRect {
+                x: (mid_x - (bar as i32 / 2)).max(area.x),
+                y: area.y,
+                width: bar,
+                height: area.height.max(80),
+            },
+            true,
+        ))
+    } else {
+        let mid_y = first.y + first.height as i32 + (gap as i32 / 2);
+        Some((
+            PaneRect {
+                x: area.x,
+                y: (mid_y - (bar as i32 / 2)).max(area.y),
+                width: area.width.max(80),
+                height: bar,
+            },
+            false,
+        ))
     }
 }
 
@@ -433,7 +528,79 @@ pub fn compute_spiral_in_area(
     rects
 }
 
-pub const GLANCE_HEADER_HEIGHT: u32 = 34;
+pub const GLANCE_HEADER_HEIGHT: u32 = 38;
+pub const GLANCE_RAIL_WIDTH: u32 = 52;
+pub const GLANCE_RAIL_GAP: u32 = 10;
+pub const GLANCE_TOP_PILL_HEIGHT: u32 = 36;
+pub const GLANCE_TOP_PILL_GAP: u32 = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GlanceRailLayout {
+    pub backdrop: PaneRect,
+    pub top_pill: PaneRect,
+    pub body: PaneRect,
+    pub rail: PaneRect,
+}
+
+/// Tính 4 vùng rời nhau cho Zen Glance kiểu Floating Rail (Phương án B):
+/// backdrop toàn cửa sổ, viên thuốc URL nổi phía trên thẻ, thân web bo góc ở giữa,
+/// và cột nút tròn nổi (Floating Rail) sát cạnh phải thẻ.
+pub fn compute_glance_rail_layout(window_w: u32, window_h: u32, wide: bool) -> GlanceRailLayout {
+    let safe_w = window_w.max(320);
+    let safe_h = window_h.max(240);
+
+    let rail_reserve = GLANCE_RAIL_WIDTH + GLANCE_RAIL_GAP + 14;
+    let top_reserve = GLANCE_TOP_PILL_HEIGHT + GLANCE_TOP_PILL_GAP + 14;
+    let max_body_w = safe_w.saturating_sub(rail_reserve + 12).max(240);
+    let max_body_h = safe_h.saturating_sub(top_reserve + 12).max(160);
+
+    let (pct_w, max_w_cap, pct_h, max_h_cap) = if wide {
+        (0.88, 1380, 0.88, 920)
+    } else {
+        (0.78, 1080, 0.80, 780)
+    };
+
+    let body_w = ((safe_w as f32) * pct_w).round() as u32;
+    let body_w = body_w.clamp(240, max_w_cap).min(max_body_w);
+    let body_h = ((safe_h as f32) * pct_h).round() as u32;
+    let body_h = body_h.clamp(160, max_h_cap).min(max_body_h);
+
+    let group_w = body_w + GLANCE_RAIL_GAP + GLANCE_RAIL_WIDTH;
+    let group_h = GLANCE_TOP_PILL_HEIGHT + GLANCE_TOP_PILL_GAP + body_h;
+
+    let body_x = ((safe_w as i32 - group_w as i32) / 2).max(12);
+    let top_y = ((safe_h as i32 - group_h as i32) / 2).max(10);
+    let body_y = top_y + GLANCE_TOP_PILL_HEIGHT as i32 + GLANCE_TOP_PILL_GAP as i32;
+    let rail_x = (body_x + body_w as i32 + GLANCE_RAIL_GAP as i32)
+        .min((safe_w as i32 - GLANCE_RAIL_WIDTH as i32 - 4).max(0));
+
+    GlanceRailLayout {
+        backdrop: PaneRect {
+            x: 0,
+            y: 0,
+            width: safe_w,
+            height: safe_h,
+        },
+        top_pill: PaneRect {
+            x: body_x,
+            y: top_y,
+            width: body_w,
+            height: GLANCE_TOP_PILL_HEIGHT,
+        },
+        body: PaneRect {
+            x: body_x,
+            y: body_y,
+            width: body_w,
+            height: body_h,
+        },
+        rail: PaneRect {
+            x: rail_x,
+            y: body_y,
+            width: GLANCE_RAIL_WIDTH,
+            height: body_h.min(396),
+        },
+    }
+}
 
 fn build_glance_card_rects(
     safe_w: u32,
@@ -612,6 +779,18 @@ mod tests {
     }
 
     #[test]
+    fn test_glance_rail_layout_disjoint_and_wide() {
+        let std_l = compute_glance_rail_layout(1440, 900, false);
+        let wide_l = compute_glance_rail_layout(1440, 900, true);
+        assert!(wide_l.body.width > std_l.body.width);
+        assert!(wide_l.body.height > std_l.body.height);
+        // Top pill, body, and rail must not overlap
+        assert!(std_l.top_pill.y + std_l.top_pill.height as i32 <= std_l.body.y);
+        assert!(std_l.body.x + std_l.body.width as i32 <= std_l.rail.x);
+        assert!(std_l.rail.x + std_l.rail.width as i32 <= 1440);
+    }
+
+    #[test]
     fn test_rows_split_inside_content_area() {
         let area = PaneRect {
             x: 0,
@@ -642,5 +821,47 @@ mod tests {
         assert_eq!(hdr2.x, 224);
         assert!(hdr2.y > 400);
         assert_eq!(body2.height, 430);
+    }
+
+    #[test]
+    fn test_grid_2x2_and_triple_split_bounds() {
+        let area = PaneRect {
+            x: 200,
+            y: 40,
+            width: 1200,
+            height: 800,
+        };
+        let triple = compute_content_panes(area, ContentViewMode::Grid2x2, 3, 0.5, 4);
+        assert_eq!(triple.len(), 3);
+        assert_eq!(triple[0].x, 200);
+        assert!(triple[1].x > triple[0].x);
+        assert!(triple[2].y > triple[0].y);
+        assert_eq!(triple[2].width, 1200);
+
+        let quad = compute_content_panes(area, ContentViewMode::Grid2x2, 4, 0.5, 4);
+        assert_eq!(quad.len(), 4);
+        assert_eq!(quad[0].x, 200);
+        assert_eq!(quad[2].x, 200);
+        assert!(quad[1].x > quad[0].x);
+        assert!(quad[3].x > quad[2].x);
+        assert!(quad[2].y > quad[0].y);
+        assert!(quad[3].y > quad[1].y);
+    }
+
+    #[test]
+    fn test_split_resizer_rect_covers_columns_rows_and_grid() {
+        let area = PaneRect { x: 200, y: 40, width: 1000, height: 700 };
+        assert!(compute_split_resizer_rect(area, ContentViewMode::SingleTab, 2, 0.5, 6).is_none());
+        let (col_r, col_x) = compute_split_resizer_rect(area, ContentViewMode::ColumnsBsp, 2, 0.5, 6).unwrap();
+        assert!(col_x);
+        assert_eq!(col_r.width, 6);
+        assert_eq!(col_r.height, 700);
+        let (row_r, row_x) = compute_split_resizer_rect(area, ContentViewMode::RowsBsp, 2, 0.5, 6).unwrap();
+        assert!(!row_x);
+        assert_eq!(row_r.height, 6);
+        assert_eq!(row_r.width, 1000);
+        let (grid_r, grid_x) = compute_split_resizer_rect(area, ContentViewMode::Grid2x2, 4, 0.5, 6).unwrap();
+        assert!(!grid_x);
+        assert_eq!(grid_r.height, 6);
     }
 }

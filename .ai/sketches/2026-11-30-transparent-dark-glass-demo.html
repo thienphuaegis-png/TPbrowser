@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo: Force Dark + Nền Kính Mờ Xuyên Hình Nền (20–30%)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0d12;
+      color: #f3efe6;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      padding: 20px 24px 32px;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: #131722;
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      border-radius: 14px;
+    }
+    .top-title h1 {
+      font-size: 18px;
+      color: #f4d08a;
+      font-weight: 700;
+    }
+    .top-title p {
+      font-size: 12.5px;
+      color: #a5b0c2;
+      margin-top: 2px;
+    }
+    .mode-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      background: #191f2e;
+      color: #d6dde8;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill:hover { border-color: #e5c372; color: #ffffff; }
+    .pill.active {
+      background: linear-gradient(135deg, #e5c372, #b8892b);
+      color: #111318;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 18px;
+      background: #131722;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+    }
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+    .ctrl-group label { font-weight: 600; color: #f4d08a; }
+    .ctrl-val {
+      min-width: 44px;
+      text-align: center;
+      background: #1f2738;
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f4d08a;
+    }
+    input[type="range"] {
+      accent-color: #d4af37;
+      cursor: pointer;
+      width: 140px;
+    }
+    .site-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .site-btn {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #1a2130;
+      color: #cbd5e1;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .site-btn.active {
+      border-color: #22d3ee;
+      background: rgba(34, 211, 238, 0.14);
+      color: #67e8f9;
+    }
+
+    /* KHUNG MÔ PHỎNG TPBROWSER */
+    .stage-shell {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1.5px solid rgba(212, 175, 55, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      min-height: 540px;
+      display: flex;
+      background: #0d0f14;
+    }
+    /* Nền phía sau cửa sổ (Space wallpaper hoặc Desktop giả lập) */
+    .stage-backdrop {
+      position: absolute;
+      inset: 0;
+      background-color: #0b0e15;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(212, 175, 55, 0.26), transparent 46%),
+        radial-gradient(circle at 80% 75%, rgba(34, 211, 238, 0.22), transparent 50%),
+        url("../../assets/backgrounds/aurelia_dark.webp");
+      background-size: cover;
+      background-position: center;
+      transition: all 0.25s ease;
+    }
+    .stage-backdrop.desktop-mode {
+      background-image:
+        linear-gradient(135deg, #102542 0%, #1d3557 38%, #3c1e5c 70%, #0f172a 100%);
+    }
+    /* Cửa sổ Desktop giả lập chỉ hiện ở Chế độ B */
+    .desktop-mock-icons {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      padding: 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .stage-backdrop.desktop-mode .desktop-mock-icons { opacity: 1; }
+    .desk-win {
+      width: 340px;
+      height: 220px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.22), rgba(56,189,248,0.18));
+      border: 1px solid rgba(255,255,255,0.3);
+      padding: 16px;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      margin-left: 260px;
+      margin-top: 70px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.4);
+    }
+    .desk-sun {
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fde68a 0%, #f59e0b 45%, rgba(236,72,153,0.4) 80%, transparent 100%);
+      filter: blur(4px);
+      margin-top: 150px;
+      margin-right: 40px;
+    }
+
+    /* Sidebar trái TPbrowser */
+    .tp-sidebar {
+      position: relative;
+      z-index: 2;
+      width: 220px;
+      flex-shrink: 0;
+      padding: 12px 10px;
+      border-right: 1px solid rgba(212, 175, 55, 0.2);
+      background: rgba(14, 16, 22, 0.56);
+      backdrop-filter: blur(22px) saturate(150%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sb-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f4d08a;
+      padding: 2px 4px;
+    }
+    .sb-url {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sb-tab {
+      padding: 7px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255,255,255,0.03);
+    }
+    .sb-tab.active {
+      background: rgba(212, 175, 55, 0.2);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      color: #fde68a;
+      font-weight: 700;
+    }
+    .sb-spacer { flex: 1; }
+    .sb-space-pill {
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(212, 175, 55, 0.14);
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      font-size: 11.5px;
+      color: #f4d08a;
+      font-weight: 600;
+    }
+
+    /* Vùng nội dung WebView2 */
+    .tp-content-wrap {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 20px;
+      transition: all 0.2s ease;
+    }
+    .web-page {
+      flex: 1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: all 0.2s ease;
+    }
+    /* Trạng thái Hiện tại (nền trắng đục 100%) */
+    .web-page.mode-opaque {
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid #e5e7eb;
+    }
+    .web-page.mode-opaque .mock-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #1e293b;
+    }
+    .web-page.mode-opaque .mock-muted { color: #64748b; }
+    .web-page.mode-opaque .mock-input {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #111827;
+    }
+
+    /* Trạng thái Đề xuất (Force Dark + Kính mờ xuyên nền) */
+    .web-page.mode-glass {
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .web-page.mode-glass .mock-card {
+      background: rgba(20, 24, 34, 0.54);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      backdrop-filter: blur(8px);
+    }
+    .web-page.mode-glass .mock-muted { color: #94a3b8; }
+    .web-page.mode-glass .mock-input {
+      background: rgba(15, 19, 28, 0.62);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      color: #f8fafc;
+    }
+
+    .mock-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mock-logo { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .mock-input {
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      width: 100%;
+      max-width: 460px;
+    }
+    .mock-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 760px) {
+      .mock-grid { grid-template-columns: 1fr; }
+      .tp-sidebar { display: none; }
+    }
+    .mock-card {
+      border-radius: 12px;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mock-card h3 { font-size: 14px; font-weight: 700; }
+    .mock-muted { font-size: 12px; }
+    .mock-video {
+      width: 100%;
+      height: 210px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0f172a, #1e293b 45%, #7c2d12);
+      border: 1px solid rgba(255,255,255,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 8px;
+      color: #ffffff;
+      opacity: 1 !important;
+    }
+    .play-circle {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(239, 68, 68, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      padding-left: 3px;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+    .cmp-card {
+      background: #131722;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cmp-card.rec { border-color: rgba(212, 175, 55, 0.55); background: rgba(212, 175, 55, 0.06); }
+    .cmp-card h3 { font-size: 13.5px; color: #f4d08a; }
+    .cmp-card p, .cmp-card li { font-size: 12.2px; color: #cbd5e1; }
+    .cmp-card ul { padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top-bar">
+      <div class="top-title">
+        <h1>Demo: Force Dark + Nền Kính Mờ Xuyên Hình Nền (20–30%)</h1>
+        <p>Anh bấm chọn từng chế độ và kéo thanh trượt bên dưới để xem trước trực tiếp hiệu ứng trên các trang web.</p>
+      </div>
+      <div class="mode-pills">
+        <button type="button" class="pill" id="btn_mode_opaque" onclick="setMode('opaque')">Hiện tại (Đục 100%)</button>
+        <button type="button" class="pill active" id="btn_mode_space" onclick="setMode('space')">Đề xuất A: Xuyên Hình Nền Space</button>
+        <button type="button" class="pill" id="btn_mode_desktop" onclick="setMode('desktop')">Đề xuất B: Xuyên Desktop Acrylic</button>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="ctrl-group">
+        <label for="rng_see">Độ xuyên thấy nền:</label>
+        <input id="rng_see" type="range" min="10" max="50" value="26" oninput="updateSliders()" />
+        <span class="ctrl-val" id="val_see">26%</span>
+        <label for="rng_blur" style="margin-left:8px;">Độ mờ (Blur):</label>
+        <input id="rng_blur" type="range" min="0" max="24" value="10" oninput="updateSliders()" />
+        <span class="ctrl-val" id="val_blur">10px</span>
+      </div>
+      <div class="site-tabs">
+        <button type="button" class="site-btn active" data-site="google" onclick="setSite('google')">Google Search</button>
+        <button type="button" class="site-btn" data-site="facebook" onclick="setSite('facebook')">Facebook / MXH</button>
+        <button type="button" class="site-btn" data-site="article" onclick="setSite('article')">Bài viết nền trắng</button>
+        <button type="button" class="site-btn" data-site="youtube" onclick="setSite('youtube')">YouTube (Giữ Video)</button>
+      </div>
+    </div>
+
+    <div class="stage-shell">
+      <div class="stage-backdrop" id="stage_backdrop">
+        <div class="desktop-mock-icons">
+          <div class="desk-win">Cửa sổ Desktop phía sau (Explorer / VS Code)</div>
+          <div class="desk-sun"></div>
+        </div>
+      </div>
+
+      <aside class="tp-sidebar">
+        <div class="sb-head">
+          <span>TPbrowser</span>
+          <span>AURELIA</span>
+        </div>
+        <div class="sb-url" id="sb_url_txt">https://www.google.com/search?q=zen</div>
+        <div class="sb-tab active" id="sb_tab_lbl">★ Google Tìm kiếm</div>
+        <div class="sb-tab">Facebook — Bảng tin</div>
+        <div class="sb-tab">YouTube — Nhạc Lofi</div>
+        <div class="sb-spacer"></div>
+        <div class="sb-space-pill">✦ Space: Cá nhân (Hình nền riêng)</div>
+      </aside>
+
+      <main class="tp-content-wrap">
+        <section class="web-page mode-glass" id="web_page"></section>
+      </main>
+    </div>
+
+    <div class="compare-grid">
+      <div class="cmp-card">
+        <h3>Hiện tại (TPbrowser v0.9.93)</h3>
+        <ul>
+          <li>Sidebar có kính mờ thấy hình nền Space, nhưng vùng web vẫn đục 100%.</li>
+          <li>Web nền trắng (Google, Shopee, báo chí) che kín hoàn toàn hình nền của anh.</li>
+        </ul>
+      </div>
+      <div class="cmp-card rec">
+        <h3>Đề xuất A — Xuyên Hình Nền Space (Khuyên dùng)</h3>
+        <ul>
+          <li>Vẽ hình nền AURELIA / Hình nền riêng của từng Space làm lớp nền chung phía sau vùng web.</li>
+          <li>Ép web tối + độ trong ~25% + blur kính mờ: nhìn rõ hình nền mà chữ vẫn sắc nét, không bị chìm vào cửa sổ desktop bên dưới.</li>
+        </ul>
+      </div>
+      <div class="cmp-card">
+        <h3>Đề xuất B — Xuyên Desktop Windows Acrylic</h3>
+        <ul>
+          <li>Nhìn xuyên thẳng qua trang web ra màn hình Desktop/cửa sổ Windows phía sau qua Acrylic.</li>
+          <li>Ngầu kiểu Transparent Zen thuần, nhưng nếu phía sau có cửa sổ chữ trắng/sáng rối thì dễ khó đọc nội dung web hơn Cách A.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var curMode = "space";
+    var curSite = "google";
+
+    function setMode(m) {
+      curMode = m;
+      document.getElementById("btn_mode_opaque").classList.toggle("active", m === "opaque");
+      document.getElementById("btn_mode_space").classList.toggle("active", m === "space");
+      document.getElementById("btn_mode_desktop").classList.toggle("active", m === "desktop");
+      var bd = document.getElementById("stage_backdrop");
+      if (bd) bd.classList.toggle("desktop-mode", m === "desktop");
+      renderWebPage();
+    }
+
+    function setSite(s) {
+      curSite = s;
+      document.querySelectorAll(".site-btn").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-site") === s);
+      });
+      renderWebPage();
+    }
+
+    function updateSliders() {
+      var see = document.getElementById("rng_see").value;
+      var blur = document.getElementById("rng_blur").value;
+      document.getElementById("val_see").textContent = see + "%";
+      document.getElementById("val_blur").textContent = blur + "px";
+      renderWebPage();
+    }
+
+    function renderWebPage() {
+      var page = document.getElementById("web_page");
+      var urlEl = document.getElementById("sb_url_txt");
+      var tabEl = document.getElementById("sb_tab_lbl");
+      var seePct = Number(document.getElementById("rng_see").value || 26);
+      var blurPx = Number(document.getElementById("rng_blur").value || 10);
+      var darkAlpha = Math.max(0.42, Math.min(0.92, 1 - (seePct / 100))).toFixed(2);
+
+      if (curMode === "opaque") {
+        page.className = "web-page mode-opaque";
+        page.style.background = "";
+        page.style.backdropFilter = "";
+      } else {
+        page.className = "web-page mode-glass";
+        page.style.background = "rgba(12, 15, 22, " + darkAlpha + ")";
+        page.style.backdropFilter = "blur(" + blurPx + "px) saturate(140%)";
+      }
+
+      if (curSite === "google") {
+        urlEl.textContent = "https://www.google.com/search?q=aurelia+zen";
+        tabEl.textContent = "★ Google Tìm kiếm";
+        page.innerHTML =
+          '<div class="mock-header"><div class="mock-logo">Google</div><input class="mock-input" value="Giao diện kính mờ xuyên hình nền 25%" readonly /></div>' +
+          '<div class="mock-grid">' +
+            '<div class="mock-card"><h3>TPbrowser — AURELIA Glass</h3><div class="mock-muted">https://tpbrowser.local › features</div><p style="font-size:12.5px;">Nền web được chuyển sang tối và phủ kính mờ ' + seePct + '% để hình nền Space hiện lên dịu mắt nhưng chữ vẫn tương phản cao.</p></div>' +
+            '<div class="mock-card"><h3>Zen Transparent Mode</h3><div class="mock-muted">https://zen-browser.app › mods</div><p style="font-size:12.5px;">Các thẻ nội dung giữ nền tối bán trong suốt, tách biệt rõ ràng với thanh điều hướng bên trái.</p></div>' +
+            '<div class="mock-card"><h3>Ghi chú đọc chữ</h3><div class="mock-muted">Tương phản WCAG</div><p style="font-size:12.5px;">Chữ chính dùng trắng ấm #F1F5F9, đường dẫn dùng xanh/vàng nhạt giúp đọc lâu không mỏi mắt.</p></div>' +
+            '<div class="mock-card"><h3>Loại trừ linh hoạt</h3><div class="mock-muted">Per-domain whitelist</div><p style="font-size:12.5px;">Có nút tắt nhanh cho riêng 1 domain nếu gặp trang thiết kế đồ họa cần màu gốc chuẩn.</p></div>' +
+          '</div>';
+      } else if (curSite === "facebook") {
+        urlEl.textContent = "https://www.facebook.com/";
+        tabEl.textContent = "★ Facebook — Bảng tin";
+        page.innerHTML =
+          '<div class="mock-header"><div class="mock-logo" style="color:#60a5fa;">facebook</div><input class="mock-input" value="Tìm kiếm trên Facebook..." readonly /></div>' +
+          '<div class="mock-grid">' +
+            '<div class="mock-card"><h3>Bài viết mới — Shop AURELIA</h3><div class="mock-muted">Vừa xong • Công khai</div><p style="font-size:12.5px;">Khung feed biến thành các thẻ kính mờ nổi trên hình nền Space của anh. Ảnh sản phẩm bên trong vẫn giữ 100% độ nét không bị mờ.</p></div>' +
+            '<div class="mock-card"><h3>Tin nhắn & Thông báo</h3><div class="mock-muted">3 thông báo chưa đọc</div><p style="font-size:12.5px;">Thanh chat, nút Like/Bình luận và hộp thoại Tạo bài viết vẫn đọc rõ từng nút.</p></div>' +
+          '</div>';
+      } else if (curSite === "article") {
+        urlEl.textContent = "https://vnexpress.net/bai-viet-mau";
+        tabEl.textContent = "★ Bài viết nền trắng";
+        page.innerHTML =
+          '<div class="mock-header"><div class="mock-logo">Tin Tức Công Nghệ</div><span class="mock-muted">Đọc trang nền trắng ban đêm</span></div>' +
+          '<div class="mock-card"><h3>Trải nghiệm đọc bài viết dài khi bật Force Dark + Kính mờ ' + seePct + '%</h3><p style="font-size:13px;line-height:1.65;">Thay vì chói mắt vì nền trắng #FFFFFF hoặc đen kịt #000000 nhàm chán, trang báo được phủ một lớp kính tối mờ nhẹ (' + blurPx + 'px). Anh vẫn thấy ánh sáng và đường nét hình nền của mình lấp ló phía sau mà chữ vẫn cực kỳ êm mắt.</p></div>' +
+          '<div class="mock-card"><h3>So sánh nhanh</h3><p style="font-size:12.5px;">Hãy bấm qua lại nút <b>Hiện tại (Đục 100%)</b> và <b>Đề xuất A</b> phía trên để thấy rõ sự khác biệt!</p></div>';
+      } else {
+        urlEl.textContent = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+        tabEl.textContent = "★ YouTube — Nhạc Lofi";
+        page.innerHTML =
+          '<div class="mock-header"><div class="mock-logo" style="color:#f87171;">YouTube</div><input class="mock-input" value="Lofi chill beats to relax..." readonly /></div>' +
+          '<div class="mock-video"><div class="play-circle">▶</div><div style="font-size:13px;font-weight:700;">Khung Video luôn giữ 100% không bị mờ / không xuyên nền</div></div>' +
+          '<div class="mock-card"><h3>Chỉ làm trong suốt phần nền xung quanh Video</h3><div class="mock-muted">Smart Media Guard</div><p style="font-size:12.5px;">Video, hình ảnh, canvas và ảnh đại diện được bảo vệ opacity = 1 để màu phim/ảnh luôn chuẩn xác.</p></div>';
+      }
+    }
+
+    renderWebPage();
+  </script>
+</body>
+</html>
