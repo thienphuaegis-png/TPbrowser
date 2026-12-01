@@ -3185,6 +3185,11 @@ enum AppCmd {
         use_worker: bool,
         prompt: String,
     },
+    RetryCollectDomForAi {
+        tab_id: u64,
+        seq: u64,
+        attempt: u8,
+    },
     DomContextResult {
         tab_id: u64,
         title: String,
@@ -6915,7 +6920,7 @@ impl TpBrowserApp {
             let proxy = self.proxy.clone();
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_environment(shared_env.clone()).with_profile_name("default".to_string())
-                .with_theme(Theme::Light).with_background_color(background).with_visible(false)
+                .with_theme(Theme::Light).with_background_color((0, 0, 0, 0)).with_visible(false)
                 .with_initialization_script(SHELL_SHORTCUTS_JS)
                 .with_html(inject_ui_html_with_font(AI_PANEL_HTML, &theme, &self.ui_font_preset, &self.ui_font_size))
                 .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
@@ -19026,6 +19031,8 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let _ = self.ai_shell.evaluate_script(&js);
             }
             AppCmd::RequestDomContextForAi { use_worker, prompt } => {
+                static AI_DOM_COLLECT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                let mut newly_created = false;
                 let target_id = if use_worker {
                     let existing = self.ai_worker_tab_id.filter(|id| self.tabs.iter().any(|t| t.id == *id));
                     if let Some(id) = existing {
@@ -19044,20 +19051,77 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                             } else {
                                 Self::normalize_url(cleaned)
                             }
+                        } else if lower.contains("facebook") || lower.contains(" fb") || lower.starts_with("fb ") {
+                            "https://www.facebook.com/".to_string()
+                        } else if lower.contains("youtube") {
+                            "https://www.youtube.com/".to_string()
+                        } else if lower.contains("shopee") {
+                            "https://shopee.vn/".to_string()
+                        } else if lower.contains("tiktok") {
+                            "https://www.tiktok.com/".to_string()
                         } else {
                             "https://www.google.com".to_string()
                         };
                         let created = self.add_worker_tab(&initial_url, "ai", Some("AI Cowork"));
                         self.ai_worker_tab_id = created;
+                        newly_created = created.is_some();
                         created.unwrap_or_else(|| self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0))
                     }
                 } else {
                     self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0)
                 };
-                if let Some(tab) = self.tabs.iter().find(|t| t.id == target_id) {
-                    let _ = tab.webview.evaluate_script(
-                        "if (window.__tpCollectDomForAi) window.__tpCollectDomForAi();",
+                let seq = AI_DOM_COLLECT_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                if !newly_created {
+                    if let Some(tab) = self.tabs.iter().find(|t| t.id == target_id) {
+                        let _ = tab.webview.evaluate_script(
+                            &format!(
+                                "window.__tpAiCollectSeq={}; if (window.__tpCollectDomForAi) window.__tpCollectDomForAi();",
+                                seq
+                            ),
+                        );
+                    }
+                }
+                let proxy_retry = self.proxy.clone();
+                let delay_ms = if newly_created { 1500 } else { 1800 };
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                    let _ = proxy_retry.send_event(AppCmd::RetryCollectDomForAi {
+                        tab_id: target_id,
+                        seq,
+                        attempt: if newly_created { 1 } else { 2 },
+                    });
+                });
+            }
+            AppCmd::RetryCollectDomForAi { tab_id, seq, attempt } => {
+                // Only retry if no DomContextResult arrived since RequestDomContextForAi
+                let tab_opt = self.tabs.iter().find(|t| t.id == tab_id);
+                let Some(tab) = tab_opt else { return; };
+                if attempt <= 2 {
+                    let check_js = format!(
+                        "if (window.__tpAiCollectSeqDone !== {}) {{ window.__tpAiCollectSeq={}; if (window.__tpCollectDomForAi) window.__tpCollectDomForAi(); }}",
+                        seq, seq
                     );
+                    let _ = tab.webview.evaluate_script(&check_js);
+                    let proxy_retry = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(1600));
+                        let _ = proxy_retry.send_event(AppCmd::RetryCollectDomForAi {
+                            tab_id,
+                            seq,
+                            attempt: attempt + 1,
+                        });
+                    });
+                } else {
+                    // Watchdog fallback so AI Cowork never hangs silently if page blocked script
+                    let title = tab.title.clone();
+                    let url = tab.url.clone();
+                    let _ = self.proxy.send_event(AppCmd::DomContextResult {
+                        tab_id,
+                        title,
+                        url,
+                        visible_text: "Trang đang tải hoặc chưa phản hồi DOM.".to_string(),
+                        elements_json: "[]".to_string(),
+                    });
                 }
             }
             AppCmd::DomContextResult {
@@ -19067,6 +19131,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 visible_text,
                 elements_json,
             } => {
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
+                    let _ = tab.webview.evaluate_script(
+                        "if (window.__tpAiCollectSeq) window.__tpAiCollectSeqDone = window.__tpAiCollectSeq;",
+                    );
+                }
                 let target_idx = self
                     .tabs
                     .iter()

@@ -607,15 +607,18 @@
     max-height: 326px;
     overflow-y: auto;
     padding: 6px;
-    background: var(--tb-card);
-    border: 1px solid rgba(226, 190, 104, 0.28);
-    border-radius: 12px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
+    background: rgba(16, 19, 27, 0.92);
+    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 13px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     color: var(--tb-btn-fg);
   }
   html[data-theme="carrara-light"] .tb-tab-ctx-menu {
-    border-color: rgba(122, 81, 11, 0.26);
-    box-shadow: 0 12px 30px rgba(48, 34, 12, 0.18);
+    background: rgba(250, 246, 238, 0.94);
+    border-color: rgba(122, 81, 11, 0.28);
+    box-shadow: 0 14px 34px rgba(48, 34, 12, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
   .tb-tab-ctx-menu.open {
     display: flex;
@@ -1143,6 +1146,16 @@
 
       <div id="tb_tab_context_menu" class="tb-tab-ctx-menu tb-no-drag" role="menu" aria-label="Thao tác Tab Ngang"></div>
       <div id="tb_url_context_menu" class="tb-tab-ctx-menu tb-no-drag" role="menu" aria-label="Thao tác địa chỉ URL"></div>
+      <div id="tb_bm_edit_popover" class="tb-tab-ctx-menu tb-no-drag" role="dialog" aria-label="Chỉnh sửa dấu trang" style="min-width:264px;max-width:300px;padding:10px;gap:6px;">
+        <div style="font-size:12px;font-weight:700;color:var(--tb-accent);margin-bottom:2px;">✎ Chỉnh sửa dấu trang</div>
+        <input id="tb_bm_ed_title" type="text" placeholder="Tiêu đề..." style="width:100%;padding:5px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:inherit;font-size:12px;outline:none;" />
+        <input id="tb_bm_ed_url" type="text" placeholder="URL (https://...)" style="width:100%;padding:5px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:inherit;font-size:12px;outline:none;" />
+        <input id="tb_bm_ed_folder" type="text" placeholder="Thư mục (tùy chọn)..." style="width:100%;padding:5px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:inherit;font-size:12px;outline:none;" />
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:2px;">
+          <button type="button" id="tb_bm_ed_cancel" style="width:auto;padding:5px 10px;">Hủy</button>
+          <button type="button" id="tb_bm_ed_save" class="primary-paste" style="width:auto;padding:5px 12px;background:rgba(212,175,55,0.22);">Lưu</button>
+        </div>
+      </div>
 
       <div style="position:relative;">
         <button type="button" class="tb-ico-btn" id="btn_split_menu" onclick="toggleSplitMenu(event)" title="Chia khung Đa Màn Hình 2–4 Tab (Alt+M)" aria-label="Chia khung đa màn hình">
@@ -1284,6 +1297,8 @@
     var currentLogoStyle = "ribbon";
     var currentCustomLogoDataUrl = "";
     var lastSyncState = null;
+    var cachedTitlebarBookmarks = [];
+    var editingBookmarkIdx = -1;
 
     var defaultExtensions = [
       { id: "ublock", name: "uBlock Origin Lite + ABPVN", desc: "Khiên chặn quảng cáo 3 lớp", pinned: true, enabled: true },
@@ -1577,6 +1592,151 @@
       m.classList.add("open");
     }
 
+    function openHorizStripQuickMenu(x, y) {
+      var m = document.getElementById("tb_tab_context_menu");
+      if (!m) return;
+      closeOtherToolPopovers("");
+      m.replaceChildren();
+      m.classList.remove("compact");
+      function addQuick(label, onClick) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.textContent = label;
+        b.onclick = function() {
+          closeHorizTabContextMenu();
+          onClick();
+        };
+        m.appendChild(b);
+      }
+      addQuick("+ Tab mới (Ctrl+T)", function() { sendRust({ cmd: "new_tab" }); });
+      addQuick("↺ Mở lại Tab vừa đóng", function() { sendRust({ cmd: "reopen_closed_tab" }); });
+      var sep = document.createElement("div");
+      sep.className = "tb-tab-ctx-sep";
+      m.appendChild(sep);
+      addQuick("◫ Chuyển sang Tab Dọc (Alt+T)", function() { sendRust({ cmd: "toggle_tab_layout_mode" }); });
+      addQuick("★ Bật/Tắt Thanh Dấu Trang", function() { sendRust({ cmd: "toggle_bookmarks_bar" }); });
+      addQuick("⚙ Cài đặt (Alt+,)", function() { sendRust({ cmd: "open_settings_modal" }); });
+      sendRust({ cmd: "open_titlebar_popover" });
+      m.style.left = Math.max(8, Math.min(x, window.innerWidth - 252)) + "px";
+      m.style.top = Math.max(36, Math.min(y + 4, 48)) + "px";
+      m.classList.add("open");
+    }
+
+    function closeBookmarkEditPopover() {
+      var ed = document.getElementById("tb_bm_edit_popover");
+      if (!ed || !ed.classList.contains("open")) return;
+      ed.classList.remove("open");
+      editingBookmarkIdx = -1;
+      if (!urlDropdownOpen) sendRust({ cmd: "close_titlebar_popover" });
+    }
+
+    function openBookmarkEditPopover(x, y, bm, bmIdx) {
+      var ed = document.getElementById("tb_bm_edit_popover");
+      if (!ed || !bm) return;
+      closeOtherToolPopovers("");
+      closeHorizTabContextMenu();
+      closeTitlebarUrlContextMenu();
+      editingBookmarkIdx = bmIdx;
+      var tInp = document.getElementById("tb_bm_ed_title");
+      var uInp = document.getElementById("tb_bm_ed_url");
+      var fInp = document.getElementById("tb_bm_ed_folder");
+      if (tInp) tInp.value = bm.title || "";
+      if (uInp) uInp.value = bm.url || "";
+      if (fInp) fInp.value = bm.folder || "";
+      sendRust({ cmd: "open_titlebar_popover" });
+      ed.style.left = Math.max(8, Math.min(x, window.innerWidth - 284)) + "px";
+      ed.style.top = Math.max(40, Math.min(y + 4, 78)) + "px";
+      ed.classList.add("open");
+      if (tInp) { try { tInp.focus(); tInp.select(); } catch (_) {} }
+    }
+
+    (function bindBookmarkEditButtons() {
+      var cancelBtn = document.getElementById("tb_bm_ed_cancel");
+      var saveBtn = document.getElementById("tb_bm_ed_save");
+      if (cancelBtn) cancelBtn.onclick = function() { closeBookmarkEditPopover(); };
+      if (saveBtn) saveBtn.onclick = function() {
+        var tInp = document.getElementById("tb_bm_ed_title");
+        var uInp = document.getElementById("tb_bm_ed_url");
+        var fInp = document.getElementById("tb_bm_ed_folder");
+        var newUrl = uInp ? uInp.value.trim() : "";
+        if (!newUrl) return;
+        var nextList = cachedTitlebarBookmarks.slice();
+        if (editingBookmarkIdx >= 0 && editingBookmarkIdx < nextList.length) {
+          var item = Object.assign({}, nextList[editingBookmarkIdx]);
+          item.title = (tInp && tInp.value.trim()) ? tInp.value.trim() : newUrl;
+          item.url = newUrl;
+          item.folder = fInp ? fInp.value.trim() : "";
+          nextList[editingBookmarkIdx] = item;
+          cachedTitlebarBookmarks = nextList;
+          renderBookmarksBar(nextList);
+          sendRust({ cmd: "save_bookmarks", bookmarks_json: JSON.stringify(nextList) });
+        }
+        closeBookmarkEditPopover();
+      };
+    })();
+
+    function openBookmarkBarContextMenu(x, y, bm, bmIdx) {
+      var m = document.getElementById("tb_tab_context_menu");
+      if (!m) return;
+      closeOtherToolPopovers("");
+      closeTitlebarUrlContextMenu();
+      closeBookmarkEditPopover();
+      m.replaceChildren();
+      var prefs = getZenContextPrefs();
+      m.classList.toggle("compact", prefs.hide_separators);
+
+      function addBmItem(label, onClick, cls) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        if (cls) b.className = cls;
+        b.textContent = label;
+        b.onclick = function() {
+          closeHorizTabContextMenu();
+          onClick();
+        };
+        m.appendChild(b);
+      }
+      function addBmSep() {
+        if (prefs.hide_separators) return;
+        var sep = document.createElement("div");
+        sep.className = "tb-tab-ctx-sep";
+        m.appendChild(sep);
+      }
+
+      if (bm && bm.url) {
+        addBmItem("↗ Mở trong Tab mới", function() { sendRust({ cmd: "new_tab", url: bm.url, isolated: false }); });
+        addBmItem("🕶 Mở trong Tab riêng tư", function() { sendRust({ cmd: "new_tab", url: bm.url, isolated: true }); });
+        addBmItem("↪ Mở trong Tab hiện tại", function() { sendRust({ cmd: "navigate_active", url: bm.url }); });
+        addBmSep();
+        addBmItem("📋 Sao chép URL", function() { sendRust({ cmd: "copy_to_clipboard", text: bm.url }); });
+        addBmItem("🧹 Sao chép URL sạch", function() { sendRust({ cmd: "copy_to_clipboard", text: cleanTrackingUrl(bm.url) }); });
+        addBmItem("✎ Sửa dấu trang...", function() { openBookmarkEditPopover(x, y, bm, bmIdx); });
+        addBmItem("🗑 Xóa dấu trang", function() {
+          var nextList = cachedTitlebarBookmarks.filter(function(_, idx) { return idx !== bmIdx; });
+          cachedTitlebarBookmarks = nextList;
+          renderBookmarksBar(nextList);
+          sendRust({ cmd: "save_bookmarks", bookmarks_json: JSON.stringify(nextList) });
+        }, "danger");
+        addBmSep();
+      } else {
+        addBmItem("★ Thêm trang hiện tại vào Dấu trang", function() { sendRust({ cmd: "bookmark_active_tab" }); });
+        addBmSep();
+        addBmItem("📥 Nhập Bookmarks (HTML)", function() { sendRust({ cmd: "import_bookmarks_html" }); });
+        addBmItem("📤 Xuất Bookmarks (HTML)", function() { sendRust({ cmd: "export_bookmarks_html" }); });
+        addBmSep();
+      }
+
+      addBmItem("📚 Quản lý Dấu trang (Ctrl+Shift+O)", function() { sendRust({ cmd: "open_library_tab", tab: "bookmarks" }); });
+      addBmItem("👁 Ẩn Thanh Dấu Trang", function() { sendRust({ cmd: "toggle_bookmarks_bar" }); });
+
+      sendRust({ cmd: "open_titlebar_popover" });
+      m.style.left = Math.max(8, Math.min(x, window.innerWidth - 260)) + "px";
+      m.style.top = Math.max(40, Math.min(y + 4, 78)) + "px";
+      m.classList.add("open");
+    }
+
     function closeTitlebarUrlContextMenu() {
       var m = document.getElementById("tb_url_context_menu");
       if (!m || !m.classList.contains("open")) return;
@@ -1694,16 +1854,31 @@
       m.classList.add("open");
     };
 
+    document.addEventListener("contextmenu", function(ev) {
+      ev.preventDefault();
+      var tgt = ev.target;
+      if (tgt && tgt.closest && (tgt.closest("#tb_omni_input") || tgt.closest(".tb-horiz-tab") || tgt.closest("#tb_tab_context_menu") || tgt.closest("#tb_url_context_menu") || tgt.closest("#tb_bm_edit_popover") || tgt.closest(".tb-bm-item"))) {
+        return;
+      }
+      if (tgt && tgt.closest && tgt.closest("#tb_bookmarks_bar")) {
+        openBookmarkBarContextMenu(ev.clientX, ev.clientY, null, -1);
+        return;
+      }
+      openHorizStripQuickMenu(ev.clientX, ev.clientY);
+    });
     document.addEventListener("mousedown", function(ev) {
       var m = document.getElementById("tb_tab_context_menu");
       if (m && m.classList.contains("open") && !m.contains(ev.target)) closeHorizTabContextMenu();
       var um = document.getElementById("tb_url_context_menu");
       if (um && um.classList.contains("open") && !um.contains(ev.target)) closeTitlebarUrlContextMenu();
+      var ed = document.getElementById("tb_bm_edit_popover");
+      if (ed && ed.classList.contains("open") && !ed.contains(ev.target)) closeBookmarkEditPopover();
     });
     document.addEventListener("keydown", function(ev) {
       if (ev.key === "Escape") {
         closeHorizTabContextMenu();
         closeTitlebarUrlContextMenu();
+        closeBookmarkEditPopover();
         closeDownloadsMenu();
         closeExtensionMenu();
         closeSplitMenu();
@@ -1713,6 +1888,7 @@
     window.addEventListener("blur", function() {
       closeHorizTabContextMenu();
       closeTitlebarUrlContextMenu();
+      closeBookmarkEditPopover();
       closeDownloadsMenu();
       closeExtensionMenu();
       closeSplitMenu();
@@ -2132,7 +2308,7 @@
       bar.replaceChildren();
       if (!Array.isArray(bms) || bms.length === 0) return;
       for (var i = 0; i < bms.length; i++) {
-        (function(bm) {
+        (function(bmIdx, bm) {
           if (!bm || !bm.url) return;
           var a = document.createElement("a");
           a.className = "tb-bm-item";
@@ -2145,6 +2321,11 @@
             e.preventDefault();
             sendRust({ cmd: "new_tab", url: bm.url, isolated: false });
           };
+          a.addEventListener("contextmenu", function(ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openBookmarkBarContextMenu(ev.clientX, ev.clientY, bm, bmIdx);
+          });
 
           var fav = document.createElement("img");
           fav.className = "tb-bm-fav";
@@ -2163,7 +2344,7 @@
           a.appendChild(tit);
 
           bar.appendChild(a);
-        })(bms[i]);
+        })(i, bms[i]);
       }
     }
 
@@ -2884,6 +3065,7 @@
         document.body.classList.toggle("show-bm-bar", st.show_bookmarks_bar);
       }
       if (Array.isArray(st.bookmarks)) {
+        cachedTitlebarBookmarks = st.bookmarks.slice();
         renderBookmarksBar(st.bookmarks);
       }
       if (Array.isArray(st.tabs)) {

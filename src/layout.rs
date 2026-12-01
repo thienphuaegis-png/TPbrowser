@@ -227,7 +227,7 @@ pub fn compute_fb_chat_popup_rect_with_hdr(
     let safe_h = window_h.max(360);
     let box_w = 392.min(safe_w.saturating_sub(96)).max(280);
     let box_h = 520.min(safe_h.saturating_sub(44)).max(260);
-    let box_x = (safe_w as i32) - (box_w as i32) - 82;
+    let box_x = (safe_w as i32) - (box_w as i32) - 98;
     let box_y = (safe_h as i32) - (box_h as i32) - 18;
     let clamped_hdr = hdr_h.min(box_h / 2);
     (

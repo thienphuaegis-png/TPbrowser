@@ -46,32 +46,47 @@
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
+  html {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+  }
+  body {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--bg-side);
+    background: rgba(14, 17, 24, 0.84);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     color: var(--text-primary);
     font-family: var(--tp-font-body, "Segoe UI Variable", "Segoe UI", sans-serif);
     -webkit-font-smoothing: antialiased;
     font-size: var(--tp-fs-base, 14px);
-    border-top: 1px solid var(--border-col);
-    border-left: 1px solid var(--border-col);
-    border-right: 1px solid var(--border-col);
-    border-bottom: 1px solid var(--border-col);
+    border: 1px solid rgba(212, 175, 55, 0.32);
+    border-radius: 16px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     display: flex;
     flex-direction: column;
     transition: background 0.2s ease, color 0.2s ease;
   }
+  html[data-theme="carrara-light"] body, html[data-theme="warm-paper"] body, html[data-theme="light"] body {
+    background: rgba(248, 244, 236, 0.88);
+    border-color: rgba(122, 81, 11, 0.26);
+    box-shadow: 0 16px 36px rgba(48, 34, 12, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  }
 
   .ai-header {
-    padding: 12px 12px 10px 12px;
-    background: var(--bg-side);
-    border-bottom: 1px solid var(--border-col);
+    padding: 10px 12px 9px 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 6px;
+  }
+  html[data-theme="carrara-light"] .ai-header {
+    background: rgba(255, 255, 255, 0.45);
+    border-bottom-color: rgba(24, 19, 12, 0.1);
   }
   .ai-title-box {
     display: flex;
@@ -293,17 +308,17 @@
   #chat_stream {
     flex: 1;
     overflow-y: auto;
-    padding: 12px;
+    padding: 10px 12px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    background: var(--bg-side);
+    gap: 8px;
+    background: transparent;
   }
   .msg {
-    padding: 10px 12px;
-    border: 1px solid var(--border-col);
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 12px;
-    line-height: 1.5;
+    line-height: 1.48;
     font-size: 12px;
     word-break: break-word;
   }
@@ -316,10 +331,14 @@
     font-weight: 500;
   }
   .msg.ai {
-    background: var(--bg-card);
+    background: rgba(255, 255, 255, 0.05);
     color: var(--text-primary);
     align-self: flex-start;
     max-width: 95%;
+  }
+  html[data-theme="carrara-light"] .msg.ai {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(24, 19, 12, 0.12);
   }
   .msg.sys, .msg.skill-learned {
     background: var(--accent-soft);
@@ -330,11 +349,111 @@
 
   /* Footer Input */
   .ai-footer {
-    padding: 10px 12px;
-    background: var(--bg-side);
-    border-top: 1px solid var(--border-col);
+    padding: 8px 10px 10px;
+    background: rgba(255, 255, 255, 0.025);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
-  .auto-min-bar { margin-bottom: 6px; }
+  html[data-theme="carrara-light"] .ai-footer {
+    background: rgba(255, 255, 255, 0.45);
+    border-top-color: rgba(24, 19, 12, 0.1);
+  }
+  .auto-min-bar {
+    margin-bottom: 7px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .ai-pill-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s var(--ease-ui);
+  }
+  .ai-pill-toggle input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 1px;
+    height: 1px;
+  }
+  .ai-pill-toggle:has(input:checked) {
+    background: var(--accent-soft);
+    border-color: rgba(226, 190, 104, 0.45);
+    color: var(--accent-text);
+  }
+  html[data-theme="carrara-light"] .ai-pill-toggle {
+    border-color: rgba(24, 19, 12, 0.14);
+    background: rgba(255, 255, 255, 0.65);
+  }
+
+  /* Frosted Glass Context Menu for AI Cowork */
+  .ai-ctx-menu {
+    display: none;
+    position: fixed;
+    z-index: 9999;
+    min-width: 186px;
+    max-width: 248px;
+    padding: 6px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(16, 19, 27, 0.92);
+    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    color: var(--text-primary);
+    flex-direction: column;
+    gap: 2px;
+  }
+  html[data-theme="carrara-light"] .ai-ctx-menu {
+    background: rgba(250, 246, 238, 0.94);
+    border-color: rgba(122, 81, 11, 0.28);
+    box-shadow: 0 14px 34px rgba(48, 34, 12, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  .ai-ctx-menu.open { display: flex; }
+  .ai-ctx-menu button {
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    padding: 7px 10px;
+    text-align: left;
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ai-ctx-menu button:hover {
+    background: rgba(226, 190, 104, 0.16);
+    color: var(--accent-text);
+  }
+  .ai-ctx-menu button.danger:hover {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+  }
+  .ai-ctx-menu button:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .ai-ctx-sep {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+    margin: 3px 6px;
+  }
+  html[data-theme="carrara-light"] .ai-ctx-sep {
+    background: rgba(24, 19, 12, 0.1);
+  }
   .prompt-form {
     display: flex;
     gap: 6px;
@@ -1328,14 +1447,14 @@
       <button type="button" class="fb-sh-btn-pri" onclick="translatePendingChatImage()">🖼 Dịch ảnh</button>
       <button type="button" class="fb-sh-btn-sec" onclick="clearPendingChatImage()" title="Bỏ ảnh">✕</button>
     </div>
-    <div class="auto-min-bar" style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
-      <label class="chk-row" style="font-size:11px;" title="AI tự mở Tab riêng có nhãn AI để thao tác, không đụng vào Tab anh đang xem">
+    <div class="auto-min-bar">
+      <label class="ai-pill-toggle" title="AI tự mở Tab riêng có nhãn AI để thao tác, không đụng vào Tab anh đang xem">
         <input id="quick_worker_tab" type="checkbox" checked />
-        <span>Chạy trên Tab ngầm AI (không chiếm Tab chính)</span>
+        <span>🕶 Tab ngầm AI</span>
       </label>
-      <label class="chk-row" style="font-size:11px;">
+      <label class="ai-pill-toggle" title="Giao việc xong tự thu gọn thành Bong bóng">
         <input id="quick_auto_min" type="checkbox" checked onchange="syncAutoMinCheckbox(this.checked)" />
-        <span>Giao việc xong tự thu gọn thành Bong bóng</span>
+        <span>🫧 Tự thu gọn</span>
       </label>
     </div>
     <form class="prompt-form" onsubmit="handlePromptSubmit(event)">
@@ -2528,6 +2647,14 @@
 
     var pendingPrompt = "";
     var pendingImageBase64 = "";
+    var agentLoop = {
+      active: false,
+      prompt: "",
+      useWorker: true,
+      step: 0,
+      maxSteps: 6,
+      history: []
+    };
 
     window.triggerCoworkTask = function (promptText) {
       if (!promptText || !promptText.trim()) return;
@@ -2543,6 +2670,16 @@
       var useWorker = true;
       var wChk = document.getElementById("quick_worker_tab");
       if (wChk) useWorker = !!wChk.checked;
+
+      agentLoop = {
+        active: true,
+        prompt: pendingPrompt,
+        useWorker: useWorker,
+        step: 0,
+        maxSteps: 6,
+        history: []
+      };
+
       updateBubbleAndStatus(true, useWorker ? "⚡ AI đang chuẩn bị Tab ngầm riêng..." : "⚡ AI đang đọc nội dung trang đang mở...", "Đang xử lý: " + pendingPrompt);
 
       // Yêu cầu Rust lấy ngữ cảnh DOM (trên Tab ngầm AI riêng hoặc Tab đang mở)
@@ -2553,6 +2690,7 @@
       var p = (promptText && promptText.trim()) ? promptText.trim() : "Phân tích nội dung trong ảnh chụp màn hình này giúp anh.";
       pendingPrompt = p;
       pendingImageBase64 = String(imageB64 || "");
+      agentLoop = { active: false, prompt: p, useWorker: false, step: 0, maxSteps: 1, history: [] };
       var previewTag = pendingImageBase64
         ? '<div style="margin-bottom:6px;"><img src="data:image/png;base64,' + pendingImageBase64 + '" style="max-width:100%;max-height:150px;border-radius:8px;border:1px solid rgba(212,175,55,0.4);" /></div>'
         : "";
@@ -2563,7 +2701,7 @@
 
     // Rust gọi hàm này khi đã thu thập xong DOM của trang mục tiêu
     window.__tpReceiveDomContext = async function (ctx) {
-      var prompt = pendingPrompt || "Tóm tắt trang này";
+      var prompt = (agentLoop.active && agentLoop.prompt) ? agentLoop.prompt : (pendingPrompt || "Tóm tắt trang này");
       var activeUrl = (ctx && ctx.url) || "";
       currentActiveUrl = activeUrl;
       currentAiTargetTabId = (ctx && ctx.target_tab_id) ? ctx.target_tab_id : null;
@@ -2572,16 +2710,21 @@
       var elements = (ctx && ctx.elements) || [];
       var allTabs = (ctx && ctx.all_tabs) || [];
 
+      if (agentLoop.active) {
+        agentLoop.step += 1;
+      }
+      var stepTag = agentLoop.active ? (" [Bước " + agentLoop.step + "/" + agentLoop.maxSteps + "]") : "";
+
       document.getElementById("ctx_active_page").innerHTML =
         (ctx && ctx.is_worker ? "Tab ngầm AI: <b>" : "Đang nhìn: <b>") + escapeHtml(activeTitle || activeUrl || "Trang hiện tại") + "</b> (" + allTabs.length + " tab)";
 
-      updateBubbleAndStatus(true, "🔵 AI đang phân tích & áp dụng Skill...", "Đang phân tích trang: " + activeTitle);
+      updateBubbleAndStatus(true, "🔵 AI đang phân tích" + stepTag + "...", "Đang phân tích trang: " + activeTitle);
 
       var currentImgB64 = pendingImageBase64;
       pendingImageBase64 = "";
 
       try {
-        var result = await runAiOrSmartFallback(prompt, activeUrl, activeTitle, visibleText, elements, allTabs, currentImgB64);
+        var result = await runAiOrSmartFallback(prompt, activeUrl, activeTitle, visibleText, elements, allTabs, currentImgB64, agentLoop.history);
         var replyText = result.reply || "Đã hoàn thành yêu cầu.";
         var actions = Array.isArray(result.actions) ? result.actions : [];
 
@@ -2589,12 +2732,15 @@
           upsertSkill(result.save_skill);
         }
 
+        var hadNav = false;
         if (actions.length > 0) {
           for (var i = 0; i < actions.length; i++) {
             var act = actions[i];
-            var stepMsg = "🟢 AI đang thao tác (" + (i + 1) + "/" + actions.length + "): " + (act.type || "action");
+            var actType = String(act.type || "").toLowerCase();
+            if (actType === "navigate" || actType === "new_tab") hadNav = true;
+            var stepMsg = "🟢 AI thao tác" + stepTag + " (" + (i + 1) + "/" + actions.length + "): " + (act.type || "action");
             updateBubbleAndStatus(true, stepMsg, replyText);
-            appendMessage("system", "⚡ Thực thi trên trang: <b>" + escapeHtml(JSON.stringify(act)) + "</b>");
+            appendMessage("system", "⚡ Thực thi" + stepTag + ": <b>" + escapeHtml(JSON.stringify(act)) + "</b>");
             sendRust({
               cmd: "execute_dom_action",
               target_tab_id: currentAiTargetTabId,
@@ -2604,9 +2750,30 @@
           }
         }
 
+        if (agentLoop.active) {
+          agentLoop.history.push({
+            step: agentLoop.step,
+            url: activeUrl,
+            reply: replyText,
+            actions: actions
+          });
+        }
+
+        var shouldContinue = (result.done === false) && actions.length > 0 && agentLoop.active && agentLoop.step < agentLoop.maxSteps;
+        if (shouldContinue) {
+          var waitMs = (typeof result.wait_ms === "number" && result.wait_ms >= 500) ? Math.min(result.wait_ms, 5000) : (hadNav ? 2600 : 1500);
+          appendMessage("system", "⏳ Chờ trang cập nhật (" + waitMs + "ms) để AI thực hiện bước tiếp theo...");
+          updateBubbleAndStatus(true, "⏳ Đang chờ trang tải" + stepTag + "...", replyText);
+          await new Promise(function (r) { setTimeout(r, waitMs); });
+          sendRust({ cmd: "request_dom_context_for_ai", use_worker: agentLoop.useWorker, prompt: agentLoop.prompt });
+          return;
+        }
+
+        agentLoop.active = false;
         appendMessage("ai", escapeHtml(replyText).replace(/\n/g, "<br/>"));
         updateBubbleAndStatus(false, "✅ Đã xong: " + replyText.slice(0, 65), replyText);
       } catch (err) {
+        agentLoop.active = false;
         var errMsg = "Lỗi khi gọi AI: " + (err && err.message ? err.message : String(err));
         appendMessage("system", escapeHtml(errMsg));
         updateBubbleAndStatus(false, "⚠ " + errMsg.slice(0, 60), errMsg);
@@ -2621,8 +2788,22 @@
       });
     }
 
-    async function runAiOrSmartFallback(prompt, url, title, visibleText, elements, allTabs, imgB64) {
+    async function runAiOrSmartFallback(prompt, url, title, visibleText, elements, allTabs, imgB64, history) {
       var pLower = prompt.toLowerCase();
+
+      // 0a. Nhận diện Skill tích hợp sẵn: Mở trình đăng FB tự động từ Google Sheet
+      var isFbMentioned = pLower.includes("fb") || pLower.includes("facebook");
+      var isSheetSkillIntent = pLower.includes("sheet") || pLower.includes("hàng loạt") || pLower.includes("skill đăng") || pLower.includes("auto post") || pLower.includes("lịch đăng");
+      var isInlineSinglePost = pLower.includes("đăng bài là") || pLower.includes("nội dung là") || pLower.includes("status là");
+      if ((!history || history.length === 0) && isFbMentioned && isSheetSkillIntent && !isInlineSinglePost) {
+        if (typeof setAiViewMode === "function") setAiViewMode("fb_sheet");
+        sendRust({ cmd: "open_fb_sheet_poster" });
+        return {
+          reply: "Em đã mở Skill Tự động đăng bài Facebook từ Google Sheet ở tab 'Đăng FB' để anh chạy hàng loạt.",
+          actions: [],
+          done: true
+        };
+      }
 
       var matchedSkill = learnedSkills.find(function (s) {
         return s.name && pLower.includes(s.name.toLowerCase()) && Array.isArray(s.steps) && s.steps.length > 0;
@@ -2630,14 +2811,15 @@
       if (matchedSkill && !imgB64 && !pLower.includes("sửa") && !pLower.includes("lưu")) {
         return {
           reply: "Em đã nhận diện và chạy Skill '" + matchedSkill.name + "' (" + matchedSkill.steps.length + " bước chuẩn anh đã dạy).",
-          actions: matchedSkill.steps
+          actions: matchedSkill.steps,
+          done: true
         };
       }
 
       // 1. Kiểm tra nếu người dùng có nhập API Key (hoặc chọn OpenAI/9Router local)
       if (aiConfig.api_key || aiConfig.provider === "openai") {
         try {
-          return await callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64);
+          return await callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64, history);
         } catch (apiErr) {
           appendMessage("system", "Lưu ý API (" + escapeHtml(apiErr.message) + ") -> Chuyển sang bộ xử lý Cowork trực tiếp trên DOM.");
         }
@@ -2716,23 +2898,28 @@
       return { reply: reply, actions: actions };
     }
 
-    async function callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64) {
+    async function callConfiguredLlm(prompt, url, title, visibleText, elements, allTabs, imgB64, history) {
       var domainSkills = getRelevantSkillsForUrl(url);
       var sysPrompt =
-        "Bạn là trợ lý AI Cowork tích hợp trong trình duyệt Rust TPbrowser của anh Phú. " +
-        "Bạn có toàn quyền đọc nội dung trang đang mở và trả về các hành động thao tác DOM hộ người dùng.\n" +
-        "1. Mảng \"actions\" hỗ trợ: fill, click, scroll, navigate, new_tab, split_view (mỗi action có thể kèm target_id, label, selector, value).\n" +
-        "2. TỰ HỌC SKILL: Nếu anh Phú hướng dẫn cách làm, dặn quy tắc, hoặc bảo 'lưu thành skill', hãy trả về trường \"save_skill\": {\"name\": \"Tên ngắn gọn\", \"domain\": \"" +
+        "Bạn là trợ lý AI Cowork TỰ CHỦ 100% tích hợp trong trình duyệt Rust TPbrowser của anh Phú. " +
+        "Bạn có toàn quyền đọc DOM trang web, điều hướng URL, bấm nút, điền nội dung và hoàn thành trọn vẹn tác vụ qua nhiều bước (tối đa " + agentLoop.maxSteps + " bước).\n" +
+        "1. Mảng \"actions\" hỗ trợ: fill, click, scroll, navigate (kèm url), new_tab, split_view (mỗi action có thể kèm target_id, label, selector, value, url).\n" +
+        "2. CHẾ ĐỘ ĐA BƯỚC (AGENT LOOP):\n" +
+        "   - Nếu tác vụ chưa xong sau batch actions này (ví dụ vừa gọi navigate, hoặc vừa bấm mở khung soạn bài mới/popup mà chưa thấy ô nhập nội dung hay nút Đăng), BẮT BUỘC đặt \"done\": false và \"wait_ms\": 1800 (hoặc 2800 sau navigate) để hệ thống tự đọc lại DOM mới và giao cho bạn bước tiếp theo.\n" +
+        "   - Chỉ đặt \"done\": true khi tác vụ đã hoàn tất thực sự (ví dụ đã bấm nút Đăng/Post/Gửi cuối cùng hoặc chỉ trả lời thông tin).\n" +
+        "   - THỰC THI TỰ CHỦ: Thực hiện trọn vẹn tới bước bấm nút Đăng/Post/Gửi cuối cùng theo yêu cầu của anh Phú, KHÔNG dừng lại hỏi xác nhận giữa chừng.\n" +
+        "3. TỰ HỌC SKILL: Nếu anh Phú hướng dẫn cách làm, dặn quy tắc, hoặc bảo 'lưu thành skill', hãy trả về trường \"save_skill\": {\"name\": \"Tên ngắn gọn\", \"domain\": \"" +
         extractDomain(url) +
         "\", \"notes\": \"Quy tắc/hướng dẫn chi tiết\", \"steps\": [các bước actions chuẩn]}.\n" +
-        "3. Trả về ĐÚNG định dạng JSON: {\"reply\": \"Câu trả lời tiếng Việt ngắn gọn, rõ ràng\", \"actions\": [...], \"save_skill\": null}.";
+        "4. Trả về ĐÚNG định dạng JSON: {\"reply\": \"Câu trả lời tiếng Việt ngắn gọn, rõ ràng\", \"actions\": [...], \"done\": true, \"wait_ms\": 1800, \"save_skill\": null}.";
 
       var contextPayload =
         "YÊU CẦU CỦA ANH PHÚ: " + prompt + "\n\n" +
+        "LỊCH SỬ CÁC BƯỚC ĐÃ THỰC HIỆN TRONG PHIÊN NÀY: " + JSON.stringify(history || []) + "\n" +
         "CÁC SKILL ĐÃ HỌC CHO TRANG NÀY (" + extractDomain(url) + "): " + JSON.stringify(domainSkills) + "\n" +
         "TAB ĐANG MỞ: " + title + " (" + url + ")\n" +
         "DANH SÁCH TẤT CẢ CÁC TAB: " + JSON.stringify(allTabs) + "\n" +
-        "CÁC NÚT & Ô NHẬP LIỆU TRÊN TRANG (target_id, label, selector): " + JSON.stringify(elements.slice(0, 35)) + "\n" +
+        "CÁC NÚT & Ô NHẬP LIỆU TRÊN TRANG (target_id, label, selector): " + JSON.stringify(elements.slice(0, 45)) + "\n" +
         "NỘI DUNG VĂN BẢN TRÊN TRANG:\n" + (visibleText || "").slice(0, 8000);
 
       if (aiConfig.provider === "gemini") {
@@ -3394,6 +3581,108 @@
     setTimeout(function () {
       sendRust({ cmd: "ai_panel_ready" });
     }, 150);
+
+    (function initAiPanelContextMenu() {
+      var menu = document.createElement("div");
+      menu.id = "ai_ctx_menu";
+      menu.className = "ai-ctx-menu";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "Menu AI Cowork");
+      document.body.appendChild(menu);
+
+      function closeMenu() {
+        menu.classList.remove("open");
+        menu.replaceChildren();
+      }
+      function addItem(label, onClick, opts) {
+        opts = opts || {};
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        if (opts.danger) b.className = "danger";
+        if (opts.disabled) b.disabled = true;
+        b.textContent = label;
+        b.onclick = function () {
+          closeMenu();
+          if (!opts.disabled) onClick();
+        };
+        menu.appendChild(b);
+      }
+      function addSep() {
+        var s = document.createElement("div");
+        s.className = "ai-ctx-sep";
+        menu.appendChild(s);
+      }
+
+      document.addEventListener("contextmenu", function (ev) {
+        ev.preventDefault();
+        menu.replaceChildren();
+        var tgt = ev.target;
+        var inp = tgt && tgt.closest ? tgt.closest("input[type='text'], input:not([type]), textarea") : null;
+        var selText = "";
+        try {
+          if (inp && typeof inp.selectionStart === "number" && inp.selectionEnd > inp.selectionStart) {
+            selText = inp.value.slice(inp.selectionStart, inp.selectionEnd);
+          } else {
+            selText = String((window.getSelection && window.getSelection().toString()) || "").trim();
+          }
+        } catch (_) {}
+
+        if (inp) {
+          addItem("Cắt", function () {
+            if (!selText) return;
+            sendRust({ cmd: "copy_to_clipboard", text: selText });
+            var s = inp.selectionStart, e = inp.selectionEnd;
+            inp.value = inp.value.slice(0, s) + inp.value.slice(e);
+            inp.setSelectionRange(s, s);
+          }, { disabled: !selText });
+          addItem("Sao chép", function () {
+            if (selText) sendRust({ cmd: "copy_to_clipboard", text: selText });
+          }, { disabled: !selText });
+          addItem("Dán", function () {
+            inp.focus();
+            if (navigator.clipboard && navigator.clipboard.readText) {
+              navigator.clipboard.readText().then(function (txt) {
+                if (!txt) return;
+                var s = inp.selectionStart || 0, e = inp.selectionEnd || 0;
+                inp.value = inp.value.slice(0, s) + txt + inp.value.slice(e);
+                inp.setSelectionRange(s + txt.length, s + txt.length);
+              }).catch(function () {});
+            }
+          });
+          addSep();
+          addItem("Xóa ô nhập", function () { inp.value = ""; inp.focus(); }, { danger: true, disabled: !inp.value });
+        } else {
+          if (selText) {
+            addItem("Sao chép đoạn đã chọn", function () {
+              sendRust({ cmd: "copy_to_clipboard", text: selText });
+            });
+            addSep();
+          }
+          addItem("✨ Mở Gemini Web", function () { sendRust({ cmd: "open_gemini_web" }); });
+          addItem("⚙ Cài đặt AI (Alt+,)", function () { sendRust({ cmd: "open_settings_modal" }); });
+          addSep();
+          addItem("🗑 Xóa đoạn Chat", function () {
+            var cs = document.getElementById("chat_stream");
+            if (cs) cs.replaceChildren();
+          }, { danger: true });
+        }
+
+        menu.classList.add("open");
+        var mw = menu.offsetWidth || 196;
+        var mh = menu.offsetHeight || 160;
+        menu.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - mw - 8)) + "px";
+        menu.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - mh - 8)) + "px";
+      });
+
+      document.addEventListener("mousedown", function (ev) {
+        if (menu.classList.contains("open") && !menu.contains(ev.target)) closeMenu();
+      });
+      window.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") closeMenu();
+      });
+      window.addEventListener("blur", closeMenu);
+    })();
   </script>
 </body>
 </html>
