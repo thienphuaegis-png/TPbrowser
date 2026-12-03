@@ -1,12 +1,12 @@
 {
   "project": "TPbrowser",
   "version": "0.1.0",
-  "git_commit": "6f9affa",
-  "updated_at": "2026-12-01 16:38:47",
+  "git_commit": "85cea5e",
+  "updated_at": "2026-12-02 23:20:48",
   "codegraph_ast": {
     "files": 31,
-    "nodes": 1588,
-    "edges": 7056
+    "nodes": 1596,
+    "edges": 7096
   },
   "codegraph_commands": {
     "callers": "codegraph callers <symbol>",

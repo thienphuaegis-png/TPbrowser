@@ -595,7 +595,10 @@ def test_custom_and_per_space_wallpaper_contract():
     assert "effective_wallpaper_css_for_workspace" in main_rs
 
     assert "applyNewTabWallpaper" in newtab_html
+    assert 'typeof wallpaperCss === "string"' in newtab_html
+    assert "typeof cfg.wallpaper_css === \"string\" ? cfg.wallpaper_css : undefined" in newtab_html
     assert "nt_space_pill" in newtab_html
+    assert "var(--tp-aurelia-bg)" in main_rs and "wallpaper_backdrop" in main_rs
     assert "applyHistoryWallpaper" in history_html
     assert "wp_preview_dark" in settings_html and "wp_preview_light" in settings_html
     assert "applyWallpaperPreset" in settings_html
@@ -1342,11 +1345,19 @@ console.log(JSON.stringify({ resTopText, resShift, resInput, resIframe }));
     assert res["resShift"]["prevented"] is False
     assert res["resInput"]["prevented"] is False
 
-    # 3. Middle-click closes vertical and horizontal tabs (except bot/worker tabs)
-    assert 'row.addEventListener("auxclick"' in tab_shell
-    assert 'if (ev.button === 1 && !t.worker_kind)' in tab_shell
-    assert 'item.addEventListener("auxclick"' in titlebar
-    assert 'if (ev.button === 1 && !t.worker_kind)' in titlebar
+    # 3. Middle-click closes vertical and horizontal tabs (including worker/essential tabs) reliably across WebView2 events
+    assert "function bindMiddleClickCloseTab(el, tabId)" in tab_shell
+    assert 'el.addEventListener("pointerup", finish);' in tab_shell
+    assert 'el.addEventListener("mouseup", finish);' in tab_shell
+    assert 'el.addEventListener("auxclick", finish);' in tab_shell
+    assert "bindMiddleClickCloseTab(row, t.id);" in tab_shell
+    assert "function bindHorizMiddleClickCloseTab(el, tabId)" in titlebar
+    assert 'el.addEventListener("pointerup", finish);' in titlebar
+    assert 'el.addEventListener("mouseup", finish);' in titlebar
+    assert 'el.addEventListener("auxclick", finish);' in titlebar
+    assert "bindHorizMiddleClickCloseTab(item, t.id);" in titlebar
+    assert "let target_in_active_view = idx < self.tabs.len()" in main_rs
+    assert "tab.essential || tab.workspace_id == self.active_workspace_id" in main_rs
     assert titlebar.count('cmd: "close_tab_by_id"') >= 2
     assert tab_shell.count('cmd: "close_tab_by_id"') >= 2
 
@@ -1364,14 +1375,16 @@ console.log(JSON.stringify({ resTopText, resShift, resInput, resIframe }));
     assert 'id="lbl_sb_ai_hint"' in settings
     assert "9:16" in settings and "768×1344 px" in settings
 
-    # 6. Compact Sidebar: smooth hover reveal, right-click keeps sidebar visible, and 1-click Pin button
+    # 6. Compact Sidebar: smooth hover reveal, right-click keeps sidebar visible, visible top drag box, and clean Ghim/Bo ghim labels
     assert "COMPACT_MENU_OPEN" in main_rs
     assert "let left_trigger_px = (14.0 * scale).round() as i32;" in main_rs
     assert "if !hover && self.sidebar_menu_open {" in main_rs
     assert "body.modal-overlay-open.mode-vertical.compact-mode #vertical_root" in tab_shell
     assert "body.overlay-fullscreen.mode-vertical.compact-mode #vertical_root" not in tab_shell
-    assert 'id="v_compact_pin_btn"' in tab_shell
+    assert 'id="v_compact_pin_btn"' not in tab_shell
+    assert 'id="v_drag_region"' in tab_shell and "v-drag-dots" in tab_shell
     assert 'id="v_ctx_compact_btn"' in tab_shell
+    assert "📌 Ghim Sidebar" in tab_shell and "⇄ Bỏ ghim Sidebar" in tab_shell
 
 
 def test_zen_library_downloads_and_history_drawer():
@@ -1828,7 +1841,7 @@ def test_force_dark_glass_24px_15pct_contract():
 
     assert "WALLPAPER_BACKDROP_HTML" in main_rs
     assert "wallpaper_backdrop_shell" in main_rs
-    assert "force_dark_glass_opacity: 15" in main_rs
+    assert "force_dark_glass_opacity: 30" in main_rs
     assert "force_dark_glass_blur: 24" in main_rs
     assert "sync_tab_glass_backgrounds" in main_rs
     assert "ToggleForceDarkGlass" in main_rs
@@ -1837,6 +1850,13 @@ def test_force_dark_glass_24px_15pct_contract():
     assert "applyForceDarkGlassCss" in content_js
     assert "__tp_force_dark_glass_css" in content_js
     assert "softenOpaqueLightSurfaces" in content_js
+    assert "data-tp-glass-shell" in content_js
+    assert "data-tp-glass-text" in content_js
+    assert "data-tp-glass-icon" in content_js
+    assert "data-tp-glass-fill" in content_js
+    assert "stripWhiteLogoBorder" in content_js
+    assert "--yt-spec-frosted-glass-desktop" in content_js
+    assert "backdrop-filter: blur(18px)" in content_js
     assert "toggle_force_dark_domain" in content_js
     assert ".innerHTML" not in content_js
 
@@ -2048,20 +2068,21 @@ def test_silvermu_typography_and_ui_font_size_contract():
     titlebar = (ROOT / "src" / "titlebar.html").read_text(encoding="utf-8")
     settings_html = (ROOT / "src" / "settings_modal.html").read_text(encoding="utf-8")
 
-    # 1. Bundled WOFF2 subsets for EB Garamond (Vietnamese + Latin) & Cinzel (Display)
+    # 1. Bundled WOFF2 subsets for Lora (Vietnamese + Latin) & Philosopher (Display, Vietnamese + Latin)
     for asset in (
-        "EBGaramond-normal-vietnamese.woff2",
-        "EBGaramond-normal-latin.woff2",
-        "EBGaramond-italic-vietnamese.woff2",
-        "Cinzel-normal-latin.woff2",
+        "Lora-normal-400-700-vietnamese.woff2",
+        "Lora-normal-400-700-latin.woff2",
+        "Lora-italic-400-700-vietnamese.woff2",
+        "Philosopher-normal-400-vietnamese.woff2",
+        "Philosopher-normal-700-vietnamese.woff2",
     ):
         assert (ROOT / "assets" / "fonts" / asset).exists(), f"Missing font asset {asset}"
         assert asset in main_rs
 
     # 2. CSS tokens & preset/size switching in heading_font_css + Rust config
     for marker in (
-        "EB Garamond TP",
-        "Cinzel TP",
+        "Lora TP",
+        "Philosopher TP",
         "--tp-font-body",
         "--tp-font-display",
         "--tp-fs-base",
@@ -2114,6 +2135,21 @@ def test_translate_vn_font_fix_web_ctx_font_and_sidebar_url_nav_contract():
     for btn_id, cmd in (("v_nav_back", "nav_back"), ("v_nav_fwd", "nav_forward"), ("v_nav_reload", "reload")):
         assert f'id="{btn_id}"' in url_row
         assert f"cmd:'{cmd}'" in url_row
+
+
+def test_kurama_peeker_bottom_seam_overlay_contract():
+    main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
+    kurama_html = (ROOT / "src" / "kurama_peeker.html").read_text(encoding="utf-8")
+
+    assert 'include_str!("kurama_peeker.html")' in main_rs
+    assert "kurama_peeker_shell: Option<WebView>" in main_rs
+    assert "apply_kurama_window_region" in main_rs
+    assert "CreatePolygonRgn" in main_rs
+    assert "k_sb_h as i32 - kh as i32 - 68" in main_rs
+    assert "background: transparent !important;" in kurama_html
+    assert "kurama-idle" in kurama_html and "iris-look" in kurama_html
+    assert "doBlink(" in kurama_html and "__tpKuramaTrackCursor" in kurama_html
+    assert len(kurama_html.encode("utf-8")) < 250_000
 
 
 

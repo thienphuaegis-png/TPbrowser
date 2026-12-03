@@ -228,37 +228,47 @@
     background: #c42b1c;
     border-color: #c42b1c;
   }
-  .v-compact-pin-btn {
-    display: none;
-    width: 28px;
-    height: 28px;
-    justify-content: center;
-    padding: 0;
-    border-radius: 8px;
-    color: var(--accent-text);
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 44%, transparent);
-    flex-shrink: 0;
-  }
-  body.compact-mode:not(.collapsed) .v-compact-pin-btn {
-    display: inline-flex;
-  }
-  .v-compact-pin-btn:hover {
-    background: color-mix(in srgb, var(--accent-soft) 145%, var(--bg-hover));
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-  .v-compact-pin-btn .ui-ico {
-    width: 14px;
-    height: 14px;
-  }
   .v-drag-region {
     flex: 1;
-    min-width: 8px;
+    min-width: 24px;
     height: 26px;
+    border-radius: 8px;
+    border: 1px solid var(--gold-line);
+    background: rgba(255, 255, 255, 0.035);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: grab;
+    transition: background-color 0.14s var(--ease-ui), border-color 0.14s var(--ease-ui);
+  }
+  .v-drag-region:hover {
+    background: rgba(212, 175, 55, 0.10);
+    border-color: var(--gold-line-strong);
   }
   .v-drag-region:active { cursor: grabbing; }
+  .v-drag-dots {
+    display: grid;
+    grid-template-columns: repeat(4, 3px);
+    grid-template-rows: repeat(2, 3px);
+    gap: 3px;
+    pointer-events: none;
+  }
+  .v-drag-dots span {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--accent-text);
+    opacity: 0.65;
+    display: block;
+    transition: opacity 0.14s ease;
+  }
+  .v-drag-region:hover .v-drag-dots span { opacity: 0.95; }
+  html[data-theme="carrara-light"] .v-drag-region {
+    background: rgba(16, 24, 40, 0.04);
+  }
+  html[data-theme="carrara-light"] .v-drag-region:hover {
+    background: rgba(212, 175, 55, 0.14);
+  }
 
   /* Vertical Zen chrome: brand logo + native window controls stay visible. */
   .vertical-menu {
@@ -3300,10 +3310,9 @@
           <img id="vertical_brand_img" class="brand-logo-img" alt="" style="display:none;" />
           <span id="vertical_brand_fallback" class="brand-logo-fallback">TP</span>
         </button>
-        <div class="v-drag-region" onmousedown="if(event.button===0)sendRust({cmd:'drag_window'})" title="Kéo để di chuyển cửa sổ"></div>
-        <button class="ghost-btn v-compact-pin-btn" id="v_compact_pin_btn" type="button" onclick="sendRust({cmd:'toggle_compact_mode'})" title="Cố định thanh Sidebar luôn hiện (Ctrl+Alt+C)" aria-label="Cố định Sidebar">
-          <svg class="ui-ico" viewBox="0 0 16 16"><path d="M5.5 2.5h5l-.8 3.6 1.8 1.8v1.2H8.5v4.4l-.5.7-.5-.7V9.1H4.5V7.9l1.8-1.8z"/></svg>
-        </button>
+        <div class="v-drag-region" id="v_drag_region" onmousedown="if(event.button===0)sendRust({cmd:'drag_window'})" ondblclick="sendRust({cmd:'win_toggle_maximize'})" title="Kéo để di chuyển cửa sổ (Nhấp đúp để phóng to)">
+          <div class="v-drag-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        </div>
         <div class="v-window-controls">
           <button class="ghost-btn v-window-btn" id="v_win_min_btn" type="button" onclick="sendRust({cmd:'win_minimize'})" title="Thu nhỏ" aria-label="Thu nhỏ"><svg class="ui-ico" viewBox="0 0 16 16"><path d="M3 8.5h10"/></svg></button>
           <button class="ghost-btn v-window-btn" id="v_win_max_btn" type="button" onclick="sendRust({cmd:'win_toggle_maximize'})" title="Phóng to" aria-label="Phóng to"><svg class="ui-ico" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.8"/></svg></button>
@@ -3509,7 +3518,7 @@
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "start_area_screenshot" }); closeVerticalContextMenu();'>✂ Chụp vùng chọn</button>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "capture_screenshot", mode: "full", copy_clipboard: true, save_file: true }); closeVerticalContextMenu();'>📜 Chụp toàn trang</button>
       <div class="tab-context-sep"></div>
-      <button type="button" role="menuitem" id="v_ctx_compact_btn" onclick='sendRust({ cmd: "toggle_compact_mode" }); closeVerticalContextMenu();'>⇄ Bật/Tắt Compact Mode</button>
+      <button type="button" role="menuitem" id="v_ctx_compact_btn" onclick='sendRust({ cmd: "toggle_compact_mode" }); closeVerticalContextMenu();'>⇄ Bỏ ghim Sidebar</button>
       <button type="button" role="menuitem" onclick='sendRust({ cmd: "new_window" }); closeVerticalContextMenu();'>Cửa sổ mới</button>
     </div>
 
@@ -3908,6 +3917,9 @@
   <script>
     var currentTheme = document.documentElement.getAttribute("data-theme") || "obsidian-gold";
     var currentLogoStyle = "ribbon";
+    var lastShellLogoDataUrl = "";
+    var lastShellWallpaperCss = "";
+    var lastShellSidebarWpCss = "";
 
     function createSvgIcon(paths, className) {
       var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -3952,6 +3964,9 @@
       if (!t) return "";
       if (t.url === "tp://newtab" || t.url === "tp://history" || t.url === "tp://workspace") {
         return window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", currentLogoStyle, currentTheme) : "";
+      }
+      if (window.__tpResolveFaviconUrl) {
+        return window.__tpResolveFaviconUrl(t.url, t.favicon, 32);
       }
       if (t.favicon) return t.favicon;
       try {
@@ -4162,8 +4177,8 @@
       var compactMenuBtn = document.getElementById("v_ctx_compact_btn");
       if (compactMenuBtn) {
         compactMenuBtn.textContent = (lastShellState && lastShellState.compact_mode)
-          ? "📌 Cố định thanh Sidebar (Tắt Compact)"
-          : "⇄ Bật Compact Mode (Ẩn gọn cạnh trái)";
+          ? "📌 Ghim Sidebar"
+          : "⇄ Bỏ ghim Sidebar";
       }
       var seps = verticalContextMenu.querySelectorAll(".tab-context-sep");
       for (var i = 0; i < seps.length; i++) {
@@ -4456,7 +4471,7 @@
           { title: "Chia lưới 2×2 (3–4 Tab)", sub: "Mở bố cục đa khung Grid", cmd: "set_split_mode", payload: { mode: "grid" }, ico: "⊞" },
           { title: "Hủy chia khung (1 Tab)", sub: "Trở về hiển thị đơn", cmd: "unsplit", payload: {}, ico: "◻" },
           { title: "Chế độ đọc tập trung (Alt+R)", sub: "Zen Reader Mode v2", cmd: "reader_mode", payload: {}, ico: "📖" },
-          { title: "Bật / Tắt Compact Mode (Ctrl+Alt+C)", sub: "Ẩn thanh bên mở rộng khung xem", cmd: "toggle_compact_mode", payload: {}, ico: "⇄" },
+          { title: "Ghim / Bỏ ghim Sidebar (Ctrl+Alt+C)", sub: "Cố định hoặc ẩn gọn thanh bên", cmd: "toggle_compact_mode", payload: {}, ico: "⇄" },
           { title: "Mở ngăn Tải xuống (Ctrl+J)", sub: "Zen Downloads Library", cmd: "open_downloads_drawer", payload: {}, ico: "⬇" },
           { title: "Mở Tab riêng tư (Alt+P)", sub: "Container tách biệt cookie", cmd: "new_private_tab", payload: { url: "tp://newtab" }, ico: "🕶" },
           { title: "Chụp khung xem màn hình (Ctrl+Shift+S)", sub: "Lưu ảnh & chép clipboard", cmd: "capture_screenshot", payload: { mode: "viewport", copy_clipboard: true, save_file: true }, ico: "📸" },
@@ -7028,7 +7043,7 @@
         { label: "Chia khung: Xoay vòng vị trí ô", cmd: "rotate_split_panes" },
         { label: "Chia khung: Đảo vị trí", cmd: "swap_split_tabs" },
         { label: "Chia khung: Hủy chia", cmd: "unsplit" },
-        { label: "Bật/Tắt Compact Mode (Ctrl+Alt+C)", cmd: "toggle_compact_mode" },
+        { label: "Ghim / Bỏ ghim Sidebar (Ctrl+Alt+C)", cmd: "toggle_compact_mode" },
         { label: "Bật/Tắt Thanh Dấu Trang (Bookmarks)", cmd: "toggle_bookmarks_bar" },
         { label: "Bật/Tắt Chế độ đọc tập trung (Alt+R)", cmd: "reader_mode" },
         { label: "Dịch toàn trang / Khôi phục bản gốc", cmd: "translate_active_page" },
@@ -7785,6 +7800,56 @@
       container.appendChild(zone);
     }
 
+    var midCloseState = null;
+    var lastMidCloseByTab = Object.create(null);
+    function clearMidCloseSoon() {
+      setTimeout(function() { midCloseState = null; }, 0);
+    }
+    window.addEventListener("pointerup", function(ev) {
+      if (ev.button === 1 && midCloseState) clearMidCloseSoon();
+    }, true);
+    window.addEventListener("mouseup", function(ev) {
+      if (ev.button === 1 && midCloseState) clearMidCloseSoon();
+    }, true);
+    window.addEventListener("blur", function() { midCloseState = null; });
+
+    function bindMiddleClickCloseTab(el, tabId) {
+      function arm(ev) {
+        if (ev.button !== 1) return;
+        if (!midCloseState || midCloseState.tabId !== tabId || midCloseState.closed) {
+          midCloseState = { tabId: tabId, at: Date.now(), closed: false };
+        }
+      }
+      function finish(ev) {
+        if (ev.button !== 1) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var now = Date.now();
+        if (midCloseState && midCloseState.tabId === tabId) {
+          if (midCloseState.closed) return;
+          midCloseState.closed = true;
+          lastMidCloseByTab[tabId] = now;
+          sendRust({ cmd: "close_tab_by_id", tab_id: tabId });
+          return;
+        }
+        if (ev.type === "auxclick" && (!lastMidCloseByTab[tabId] || (now - lastMidCloseByTab[tabId]) > 250)) {
+          lastMidCloseByTab[tabId] = now;
+          sendRust({ cmd: "close_tab_by_id", tab_id: tabId });
+        }
+      }
+      el.addEventListener("pointerdown", arm);
+      el.addEventListener("mousedown", function(ev) {
+        if (ev.button === 1) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          arm(ev);
+        }
+      });
+      el.addEventListener("pointerup", finish);
+      el.addEventListener("mouseup", finish);
+      el.addEventListener("auxclick", finish);
+    }
+
     function renderVerticalTab(t, isAct, iconOnly) {
       var title = t.title || (t.url === "tp://newtab" ? "Không gian bắt đầu" : t.url);
       if (title === "Trang Bắt Đầu Trắng") title = "Không gian bắt đầu";
@@ -7857,6 +7922,7 @@
         });
       }
       row.onclick = function(event) {
+        if (event && event.button === 1) return;
         if (t.worker_kind) { sendRust({ cmd: "focus_tab_by_id", tab_id: t.id }); return; }
         var mode = event.ctrlKey || event.metaKey ? "toggle" : (event.shiftKey ? "range" : "replace");
         if (mode !== "replace") {
@@ -7867,23 +7933,13 @@
         sendRust({ cmd: "focus_tab_by_id", tab_id: t.id });
       };
       row.addEventListener("mousedown", function(ev) {
-        if (ev.button === 1 && !t.worker_kind) {
-          ev.preventDefault();
-          return;
-        }
         if (ev.button === 0 && !t.worker_kind && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
           if (!ev.target || !ev.target.closest || !ev.target.closest(".tab-close, .tab-audio-btn")) {
             applyOptimisticVerticalActiveTab(t.id);
           }
         }
       });
-      row.addEventListener("auxclick", function(ev) {
-        if (ev.button === 1 && !t.worker_kind) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          sendRust({ cmd: "close_tab_by_id", tab_id: t.id });
-        }
-      });
+      bindMiddleClickCloseTab(row, t.id);
 
       var img = document.createElement("img");
       img.className = "tab-fav";
@@ -8557,10 +8613,19 @@
       if (state.logo_style) {
         currentLogoStyle = state.logo_style;
       }
-      syncVerticalBrandLogo(state.custom_logo_data_url || "");
+      if (typeof state.custom_logo_data_url === "string") {
+        lastShellLogoDataUrl = state.custom_logo_data_url;
+      }
+      syncVerticalBrandLogo(lastShellLogoDataUrl);
       syncVerticalWindowMaximizeBtn(state.maximized !== undefined ? state.maximized : state.is_maximized);
       var sideGlassBg = document.getElementById("v_side_glass_bg");
-      var sbWpCss = state.sidebar_wallpaper_css || state.wallpaper_css || "";
+      if (typeof state.wallpaper_css === "string") {
+        lastShellWallpaperCss = state.wallpaper_css;
+      }
+      if (typeof state.sidebar_wallpaper_css === "string") {
+        lastShellSidebarWpCss = state.sidebar_wallpaper_css;
+      }
+      var sbWpCss = lastShellSidebarWpCss || lastShellWallpaperCss || "";
       var hasCustomSbBg = !!(state.sidebar_wallpaper && String(state.sidebar_wallpaper).trim());
       document.body.classList.toggle("has-custom-sb-bg", hasCustomSbBg);
       if (sideGlassBg) {
@@ -9136,7 +9201,7 @@
       });
     }
 
-    function makeSafeFaviconBox(rawUrl) {
+    function makeSafeFaviconBox(rawUrl, explicitFav) {
       var ico = document.createElement("div");
       ico.className = "zd-ico";
       var host = getHostFromUrl(rawUrl).replace(/^www\./i, "");
@@ -9155,7 +9220,9 @@
         img.onerror = function() {
           img.remove();
         };
-        img.src = "https://www.google.com/s2/favicons?sz=32&domain_url=" + encodeURIComponent(rawUrl);
+        img.src = window.__tpResolveFaviconUrl
+          ? window.__tpResolveFaviconUrl(rawUrl, explicitFav, 32)
+          : ("https://www.google.com/s2/favicons?sz=32&domain_url=" + encodeURIComponent(rawUrl));
         ico.appendChild(img);
       }
       return ico;
@@ -9192,6 +9259,16 @@
         closedFiltered.forEach(function(url) {
           var row = document.createElement("div");
           row.className = "zd-item clickable";
+          row.addEventListener("mousedown", function(ev) {
+            if (ev.button === 1) ev.preventDefault();
+          });
+          row.addEventListener("auxclick", function(ev) {
+            if (ev.button === 1) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              sendRust({ cmd: "new_tab", url: url, isolated: false });
+            }
+          });
           row.onclick = function(ev) {
             if (ev.target && ev.target.closest && ev.target.closest(".zd-btns")) return;
             sendRust({ cmd: "new_tab", url: url, isolated: false });
@@ -9263,6 +9340,16 @@
         var titleText = String(item.title || "").trim() || host || url;
         var row = document.createElement("div");
         row.className = "zd-item clickable";
+        row.addEventListener("mousedown", function(ev) {
+          if (ev.button === 1) ev.preventDefault();
+        });
+        row.addEventListener("auxclick", function(ev) {
+          if (ev.button === 1) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            sendRust({ cmd: "new_tab", url: url, isolated: false });
+          }
+        });
         row.onclick = function(ev) {
           if (ev.target && ev.target.closest && ev.target.closest(".zd-btns")) return;
           sendRust({ cmd: "new_tab", url: url, isolated: false });
@@ -9405,6 +9492,9 @@
       var nextList = getShellBookmarksList().slice();
       var entry = { title: title, url: url, folder: folder, tags: tags, keyword: keyword };
       if (zbEditingIdx >= 0 && zbEditingIdx < nextList.length) {
+        if (nextList[zbEditingIdx] && nextList[zbEditingIdx].favicon) {
+          entry.favicon = nextList[zbEditingIdx].favicon;
+        }
         nextList[zbEditingIdx] = entry;
       } else {
         nextList.push(entry);
@@ -9495,12 +9585,22 @@
         var row = document.createElement("div");
         row.className = "zd-item clickable";
         if (indentPx > 0) row.style.marginLeft = indentPx + "px";
+        row.addEventListener("mousedown", function(ev) {
+          if (ev.button === 1) ev.preventDefault();
+        });
+        row.addEventListener("auxclick", function(ev) {
+          if (ev.button === 1) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            sendRust({ cmd: "new_tab", url: url, isolated: false });
+          }
+        });
         row.onclick = function(ev) {
           if (ev.target && ev.target.closest && ev.target.closest(".zd-btns")) return;
           sendRust({ cmd: "new_tab", url: url, isolated: false });
           closeDownloadsDrawer(false);
         };
-        row.appendChild(makeSafeFaviconBox(url));
+        row.appendChild(makeSafeFaviconBox(url, bm.favicon));
         var meta = document.createElement("div");
         meta.className = "zd-meta";
         var nm = document.createElement("div");

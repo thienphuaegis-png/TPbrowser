@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="obsidian-gold">
+<head>
+<meta charset="UTF-8" />
+<title>Demo Thiết Kế Trang Ghim Nhanh — TPbrowser AURELIA</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100vh;
+    background: #0B0D12;
+    color: #F5F2EB;
+    font-family: "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  html[data-theme="carrara-light"], html[data-theme="carrara-light"] body {
+    background: #F4EFE6;
+    color: #18130C;
+  }
+
+  /* Control bar */
+  .demo-bar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 24px;
+    background: rgba(14, 16, 22, 0.94);
+    border-bottom: 1px solid rgba(226, 190, 104, 0.24);
+  }
+  html[data-theme="carrara-light"] .demo-bar {
+    background: rgba(250, 246, 238, 0.96);
+    border-bottom-color: rgba(122, 81, 11, 0.2);
+  }
+  .demo-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .demo-title strong {
+    font-size: 14px;
+    color: #E2BE68;
+    letter-spacing: 0.4px;
+  }
+  html[data-theme="carrara-light"] .demo-title strong { color: #7A510B; }
+  .demo-title span {
+    font-size: 12px;
+    color: #A8A296;
+  }
+  html[data-theme="carrara-light"] .demo-title span { color: #5C4D3A; }
+
+  .demo-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .d-btn {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #E5E0D5;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  html[data-theme="carrara-light"] .d-btn {
+    border-color: rgba(24, 24, 27, 0.16);
+    background: rgba(255, 255, 255, 0.72);
+    color: #2B2216;
+  }
+  .d-btn:hover {
+    border-color: rgba(226, 190, 104, 0.65);
+  }
+  .d-btn.active {
+    background: linear-gradient(135deg, #E2BE68 0%, #B5872E 100%);
+    border-color: transparent;
+    color: #14110C;
+    font-weight: 700;
+  }
+  .d-sep {
+    width: 1px;
+    height: 22px;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 4px;
+  }
+  html[data-theme="carrara-light"] .d-sep {
+    background: rgba(24, 24, 27, 0.14);
+  }
+
+  /* Simulated NewTab Stage */
+  .stage {
+    position: relative;
+    min-height: calc(100vh - 64px);
+    padding: 36px 28px 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 82% 28%, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.12) 26%, transparent 52%),
+      radial-gradient(circle at 18% 72%, rgba(212, 175, 55, 0.12) 0%, transparent 45%),
+      linear-gradient(135deg, #0D0F14 0%, #17130E 55%, #0A0C10 100%);
+  }
+  html[data-theme="carrara-light"] .stage {
+    background:
+      radial-gradient(circle at 82% 26%, rgba(212, 175, 55, 0.28) 0%, rgba(245, 158, 11, 0.10) 28%, transparent 54%),
+      radial-gradient(circle at 15% 75%, rgba(168, 116, 26, 0.10) 0%, transparent 46%),
+      linear-gradient(135deg, #FBF8F2 0%, #EFE5D3 58%, #F8F3EA 100%);
+  }
+
+  .nt-shell {
+    width: 100%;
+    max-width: 920px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .clock-hero {
+    text-align: center;
+    margin-top: 8px;
+    margin-bottom: 24px;
+  }
+  .clock-num {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 62px;
+    font-weight: 700;
+    line-height: 1;
+    color: #E2BE68;
+    letter-spacing: 3px;
+    text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  }
+  html[data-theme="carrara-light"] .clock-num {
+    color: #7A510B;
+    text-shadow: none;
+  }
+  .clock-date {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #C8C0B0;
+  }
+  html[data-theme="carrara-light"] .clock-date {
+    color: #4A3B27;
+  }
+
+  .omni-mock {
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 6px 6px 18px;
+    border-radius: 999px;
+    background: rgba(15, 17, 23, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    margin-bottom: 30px;
+  }
+  html[data-theme="carrara-light"] .omni-mock {
+    background: rgba(255, 253, 249, 0.88);
+    border-color: rgba(24, 24, 27, 0.14);
+    box-shadow: 0 8px 24px rgba(48, 34, 12, 0.10);
+  }
+  .omni-mock span {
+    flex: 1;
+    font-size: 13.5px;
+    color: #8E8779;
+  }
+  .omni-mock .go-btn {
+    background: linear-gradient(135deg, #E2BE68 0%, #B5872E 100%);
+    color: #14110C;
+    font-weight: 700;
+    font-size: 11px;
+    padding: 9px 18px;
+    border-radius: 999px;
+    letter-spacing: 0.6px;
+  }
+
+  /* Variant explanation banner */
+  .stance-note {
+    width: 100%;
+    max-width: 880px;
+    margin-bottom: 22px;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: rgba(16, 19, 27, 0.65);
+    border: 1px solid rgba(226, 190, 104, 0.26);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  html[data-theme="carrara-light"] .stance-note {
+    background: rgba(255, 252, 246, 0.86);
+    border-color: rgba(122, 81, 11, 0.24);
+  }
+  .stance-note b { color: #E2BE68; }
+  html[data-theme="carrara-light"] .stance-note b { color: #7A510B; }
+
+  /* Common interactive controls */
+  .bm-area { width: 100%; max-width: 880px; }
+  .hidden { display: none !important; }
+
+  /* ================= CURRENT BASELINE ================= */
+  .cur-box {
+    background: rgba(18, 20, 26, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    padding: 16px 18px 18px;
+  }
+  html[data-theme="carrara-light"] .cur-box {
+    background: rgba(255, 252, 247, 0.78);
+    border-color: rgba(24, 24, 27, 0.14);
+  }
+  .cur-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .cur-head span {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: #E2BE68;
+  }
+  html[data-theme="carrara-light"] .cur-head span { color: #7A510B; }
+  .cur-add {
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(22, 25, 33, 0.78);
+    color: #C8C0B0;
+  }
+  .cur-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .cur-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(22, 25, 33, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 13px;
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  html[data-theme="carrara-light"] .cur-tile {
+    background: rgba(255, 252, 247, 0.9);
+    border-color: rgba(24, 24, 27, 0.14);
+  }
+  .cur-ico {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: rgba(212, 175, 55, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; font-size: 14px; font-weight: 800;
+  }
+  .cur-info { flex: 1; min-width: 0; }
+  .cur-t { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cur-u { font-size: 10px; color: #8E8779; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ================= VARIANT A: ZEN MINIMAL APP ICONS ================= */
+  .va-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+    padding: 0 6px;
+  }
+  .va-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .va-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #C8C0B0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  html[data-theme="carrara-light"] .va-pill {
+    background: rgba(255, 255, 255, 0.65);
+    border-color: rgba(24, 24, 27, 0.12);
+    color: #4A3B27;
+  }
+  .va-pill.active, .va-pill:hover {
+    background: rgba(226, 190, 104, 0.16);
+    border-color: rgba(226, 190, 104, 0.55);
+    color: #F5F2EB;
+  }
+  html[data-theme="carrara-light"] .va-pill.active,
+  html[data-theme="carrara-light"] .va-pill:hover {
+    background: rgba(122, 81, 11, 0.14);
+    border-color: rgba(122, 81, 11, 0.45);
+    color: #18130C;
+  }
+  .va-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+    gap: 18px 12px;
+    justify-items: center;
+  }
+  .va-item {
+    position: relative;
+    width: 100%;
+    max-width: 108px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 4px;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+  }
+  .va-item:hover {
+    transform: translateY(-4px);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  html[data-theme="carrara-light"] .va-item:hover {
+    background: rgba(24, 24, 27, 0.05);
+  }
+  .va-squircle {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: rgba(16, 19, 27, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  }
+  html[data-theme="carrara-light"] .va-squircle {
+    background: rgba(255, 252, 247, 0.84);
+    border-color: rgba(24, 24, 27, 0.12);
+    box-shadow: 0 8px 20px rgba(48, 34, 12, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .va-item:hover .va-squircle {
+    border-color: rgba(226, 190, 104, 0.68);
+    box-shadow: 0 12px 30px rgba(226, 190, 104, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  .va-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #F2EEE5;
+    text-align: center;
+    line-height: 1.3;
+    max-width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
+  }
+  html[data-theme="carrara-light"] .va-label {
+    color: #1A150E;
+    text-shadow: 0 1px 4px rgba(255, 255, 255, 0.8);
+  }
+  .va-actions {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    display: flex;
+    gap: 3px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .va-item:hover .va-actions { opacity: 1; }
+  .mini-act {
+    width: 20px; height: 20px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(14, 16, 22, 0.88);
+    color: #E5E0D5;
+    font-size: 10px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .mini-act.del:hover { color: #F87171; border-color: rgba(248, 113, 113, 0.6); }
+  .mini-act:hover { border-color: #E2BE68; color: #E2BE68; }
+  .va-add-squircle {
+    border-style: dashed;
+    border-color: rgba(226, 190, 104, 0.42);
+    background: rgba(226, 190, 104, 0.06);
+    color: #E2BE68;
+    font-size: 22px;
+  }
+
+  /* ================= VARIANT B: BENTO GLASS PILLS ================= */
+  .vb-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(192px, 1fr));
+    gap: 10px;
+  }
+  .vb-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 15px;
+    background: rgba(16, 19, 27, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    cursor: pointer;
+    min-width: 0;
+    transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html[data-theme="carrara-light"] .vb-card {
+    background: rgba(255, 252, 247, 0.80);
+    border-color: rgba(24, 24, 27, 0.11);
+    box-shadow: 0 6px 18px rgba(48, 34, 12, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .vb-card:hover {
+    transform: translateY(-2px);
+    background: rgba(24, 28, 40, 0.78);
+    border-color: rgba(226, 190, 104, 0.58);
+  }
+  html[data-theme="carrara-light"] .vb-card:hover {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(122, 81, 11, 0.45);
+  }
+  .vb-ico {
+    width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .vb-text {
+    flex: 1; min-width: 0;
+  }
+  .vb-title {
+    font-size: 13px; font-weight: 600;
+    color: #F5F2EB;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html[data-theme="carrara-light"] .vb-title { color: #18130C; }
+  .vb-sub {
+    font-size: 11px; color: #9A9386; margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .vb-hover-btns {
+    display: flex; gap: 4px; opacity: 0; transition: opacity 0.14s ease;
+  }
+  .vb-card:hover .vb-hover-btns { opacity: 1; }
+
+  /* ================= VARIANT C: FLOATING MACOS DOCK ================= */
+  .vc-stage-wrap {
+    margin-top: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .vc-dock {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 24px;
+    background: rgba(14, 17, 24, 0.64);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  html[data-theme="carrara-light"] .vc-dock {
+    background: rgba(255, 252, 246, 0.84);
+    border-color: rgba(24, 24, 27, 0.12);
+    box-shadow: 0 14px 36px rgba(48, 34, 12, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .vc-dock-item {
+    position: relative;
+    width: 48px; height: 48px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease;
+  }
+  html[data-theme="carrara-light"] .vc-dock-item {
+    background: rgba(24, 24, 27, 0.04);
+    border-color: rgba(24, 24, 27, 0.10);
+  }
+  .vc-dock-item:hover {
+    transform: translateY(-6px) scale(1.12);
+    background: rgba(226, 190, 104, 0.16);
+    border-color: rgba(226, 190, 104, 0.65);
+  }
+  .vc-tooltip {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: #141720;
+    border: 1px solid rgba(226, 190, 104, 0.45);
+    color: #F5F2EB;
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+  .vc-dock-item:hover .vc-tooltip { opacity: 1; }
+  .vc-dock-sep {
+    width: 1px; height: 28px;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 2px;
+  }
+  html[data-theme="carrara-light"] .vc-dock-sep {
+    background: rgba(24, 24, 27, 0.14);
+  }
+</style>
+</head>
+<body>
+  <div class="demo-bar">
+    <div class="demo-title">
+      <strong>DEMO TRANG GHIM NHANH — CHỌN PHONG CÁCH ANH THÍCH</strong>
+      <span>So sánh bản Hiện tại với 3 bố cục mới (không cắt chữ, không che hình nền Kurama)</span>
+    </div>
+    <div class="demo-tabs">
+      <button type="button" class="d-btn" data-view="current" onclick="switchView('current', this)">Hiện tại (Cũ)</button>
+      <button type="button" class="d-btn active" data-view="A" onclick="switchView('A', this)">A. Zen Minimal Icons (Đề xuất)</button>
+      <button type="button" class="d-btn" data-view="B" onclick="switchView('B', this)">B. Bento Glass Pills (4 cột)</button>
+      <button type="button" class="d-btn" data-view="C" onclick="switchView('C', this)">C. Floating Dock 1 hàng</button>
+      <div class="d-sep"></div>
+      <button type="button" class="d-btn" id="btn_theme" onclick="toggleTheme()">🌙 Đổi Sáng / Tối</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="nt-shell">
+      <div class="clock-hero">
+        <div class="clock-num">20:39</div>
+        <div class="clock-date">Thứ Tư, 2 Tháng 12, 2026</div>
+      </div>
+
+      <div class="omni-mock">
+        <span>Nhập địa chỉ web, từ khóa tìm kiếm, hoặc gõ @ai ...</span>
+        <div class="go-btn">MỞ TRANG</div>
+      </div>
+
+      <div class="stance-note" id="stance_note"></div>
+
+      <!-- CURRENT BASELINE -->
+      <div class="bm-area hidden" id="view_current">
+        <div class="cur-box">
+          <div class="cur-head">
+            <span>◆ TRANG GHIM NHANH</span>
+            <div class="cur-add">+ Thêm trang</div>
+          </div>
+          <div class="cur-grid" id="cur_grid"></div>
+        </div>
+      </div>
+
+      <!-- VARIANT A -->
+      <div class="bm-area" id="view_A">
+        <div class="va-toolbar">
+          <div class="va-pills" id="va_pills"></div>
+          <button type="button" class="va-pill" onclick="alert('Mở hộp thoại + Thêm trang')">+ Thêm trang</button>
+        </div>
+        <div class="va-grid" id="va_grid"></div>
+      </div>
+
+      <!-- VARIANT B -->
+      <div class="bm-area hidden" id="view_B">
+        <div class="va-toolbar">
+          <div class="va-pills" id="vb_pills"></div>
+          <button type="button" class="va-pill" onclick="alert('Mở hộp thoại + Thêm trang')">+ Thêm trang</button>
+        </div>
+        <div class="vb-grid" id="vb_grid"></div>
+      </div>
+
+      <!-- VARIANT C -->
+      <div class="bm-area hidden" id="view_C">
+        <div class="vc-stage-wrap">
+          <div class="va-pills" id="vc_pills"></div>
+          <div class="vc-dock" id="vc_dock"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var ITEMS = [
+      { title: "Google Docs", host: "docs.google.com", folder: "Công việc", bg: "#2563EB", ico: "G" },
+      { title: "Gmail", host: "mail.google.com", folder: "Công việc", bg: "#EA4335", ico: "M" },
+      { title: "Google Drive", host: "drive.google.com", folder: "Công việc", bg: "#10B981", ico: "▲" },
+      { title: "FB Messenger", host: "messenger.com", folder: "Liên lạc", bg: "#0084FF", ico: "⚡" },
+      { title: "Zalo Web", host: "chat.zalo.me", folder: "Liên lạc", bg: "#0068FF", ico: "Z" },
+      { title: "YouTube", host: "youtube.com", folder: "Giải trí", bg: "#FF0000", ico: "▶" },
+      { title: "Google Gemini", host: "gemini.google.com", folder: "AI", bg: "#6366F1", ico: "✦" },
+      { title: "Tài khoản Google", host: "myaccount.google.com", folder: "Tiện ích", bg: "#F59E0B", ico: "G" }
+    ];
+    var FOLDERS = ["Tất cả", "Công việc", "Liên lạc", "Giải trí", "AI"];
+    var activeFolder = "Tất cả";
+
+    var NOTES = {
+      current: "<b>Hiện tại (Cũ):</b> Hộp khung đặc to che mất ảnh nền Kurama; 5 cột hẹp khiến tên nào cũng bị cắt <code>Googl...</code>, <code>FB Me...</code>; icon cây bút <code>✎</code> lộ liên tục gây rối mắt.",
+      A: "<b>Phương án A — Zen Minimal Icons (Đề xuất):</b> Bỏ hoàn toàn khung bọc ngoài để hình nền tỏa sáng. Ô icon bo tròn <code>60×60px</code> kiểu macOS/Zen, hiện <b>đầy đủ tên trang</b> không bị <code>...</code>, nút Sửa/Xóa chỉ hiện khi rê chuột.",
+      B: "<b>Phương án B — Bento Glass Pills (4 cột thoáng):</b> Bỏ hộp lớn bao ngoài, giữ dạng thẻ ngang kính mờ <b>4 cột rộng</b> đủ hiển thị trọn vẹn tên + domain, bỏ icon bút lộ sẵn.",
+      C: "<b>Phương án C — Floating Dock 1 hàng:</b> Thu gọn toàn bộ trang ghim thành 1 thanh Dock kính nổi tinh tế, rê chuột phóng nhẹ + hiện tên, nhường tối đa không gian cho hình nền."
+    };
+
+    function makeBadgeSvg(item, size) {
+      var s = size || 28;
+      return '<div style="width:' + s + 'px;height:' + s + 'px;border-radius:' + Math.round(s * 0.28) + 'px;background:' + item.bg + ';color:#fff;font-weight:800;font-size:' + Math.round(s * 0.46) + 'px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.28);">' + item.ico + '</div>';
+    }
+
+    function filteredItems() {
+      if (activeFolder === "Tất cả") return ITEMS;
+      return ITEMS.filter(function (x) { return x.folder === activeFolder; });
+    }
+
+    function renderFolderPills(containerId) {
+      var box = document.getElementById(containerId);
+      if (!box) return;
+      box.innerHTML = FOLDERS.map(function (f) {
+        return '<button type="button" class="va-pill' + (f === activeFolder ? ' active' : '') + '" onclick="pickFolder(\'' + f + '\')">' + f + '</button>';
+      }).join("");
+    }
+
+    function pickFolder(f) {
+      activeFolder = f;
+      renderAll();
+    }
+
+    function renderAll() {
+      var list = filteredItems();
+      document.getElementById("cur_grid").innerHTML = list.map(function (it) {
+        return '<div class="cur-tile"><div class="cur-ico">' + makeBadgeSvg(it, 20) + '</div><div class="cur-info"><div class="cur-t">' + it.title + '</div><div class="cur-u">' + it.host + '</div></div><span style="opacity:0.55;font-size:11px;">✎</span></div>';
+      }).join("");
+
+      renderFolderPills("va_pills");
+      document.getElementById("va_grid").innerHTML = list.map(function (it) {
+        return '<div class="va-item" title="' + it.host + '"><div class="va-actions"><button type="button" class="mini-act" title="Sửa">✎</button><button type="button" class="mini-act del" title="Xóa">×</button></div><div class="va-squircle">' + makeBadgeSvg(it, 30) + '</div><div class="va-label">' + it.title + '</div></div>';
+      }).join("");
+
+      renderFolderPills("vb_pills");
+      document.getElementById("vb_grid").innerHTML = list.map(function (it) {
+        return '<div class="vb-card"><div class="vb-ico">' + makeBadgeSvg(it, 28) + '</div><div class="vb-text"><div class="vb-title">' + it.title + '</div><div class="vb-sub">' + it.host + '</div></div><div class="vb-hover-btns"><button type="button" class="mini-act" title="Sửa">✎</button><button type="button" class="mini-act del" title="Xóa">×</button></div></div>';
+      }).join("");
+
+      renderFolderPills("vc_pills");
+      document.getElementById("vc_dock").innerHTML = list.map(function (it) {
+        return '<div class="vc-dock-item"><div class="vc-tooltip">' + it.title + '</div>' + makeBadgeSvg(it, 28) + '</div>';
+      }).join("") + '<div class="vc-dock-sep"></div><div class="vc-dock-item" title="Thêm trang" style="color:#E2BE68;font-size:20px;font-weight:700;">+<div class="vc-tooltip">Thêm trang</div></div>';
+    }
+
+    function switchView(v, btn) {
+      document.querySelectorAll(".d-btn[data-view]").forEach(function (b) { b.classList.remove("active"); });
+      if (btn) btn.classList.add("active");
+      ["current", "A", "B", "C"].forEach(function (k) {
+        document.getElementById("view_" + k).classList.toggle("hidden", k !== v);
+      });
+      document.getElementById("stance_note").innerHTML = NOTES[v] || "";
+    }
+
+    function toggleTheme() {
+      var cur = document.documentElement.getAttribute("data-theme");
+      var next = cur === "carrara-light" ? "obsidian-gold" : "carrara-light";
+      document.documentElement.setAttribute("data-theme", next);
+      document.getElementById("btn_theme").textContent = next === "carrara-light" ? "☀ Giao diện Sáng" : "🌙 Đổi Sáng / Tối";
+    }
+
+    renderAll();
+    switchView("A", document.querySelector('.d-btn[data-view="A"]'));
+  </script>
+</body>
+</html>

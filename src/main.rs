@@ -264,6 +264,12 @@ extern "system" {
     fn UnregisterHotKey(hwnd: isize, id: i32) -> i32;
     fn SetWindowRgn(hwnd: isize, hrgn: isize, b_redraw: i32) -> i32;
     fn EnableWindow(hwnd: isize, b_enable: i32) -> i32;
+    fn EnumWindows(
+        lp_enum_func: unsafe extern "system" fn(isize, isize) -> i32,
+        l_param: isize,
+    ) -> i32;
+    fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
 }
 
 #[cfg(target_os = "windows")]
@@ -271,6 +277,7 @@ extern "system" {
 #[allow(dead_code)]
 extern "system" {
     fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
+    fn CreatePolygonRgn(apt: *const WinPoint, c_point: i32, i_mode: i32) -> isize;
     fn DeleteObject(ho: isize) -> i32;
 }
 
@@ -408,6 +415,7 @@ extern "system" {
     fn CreateMutexA(lp_mutex_attributes: *mut std::ffi::c_void, b_initial_owner: i32, lp_name: *const u8) -> isize;
     fn GetLastError() -> u32;
     fn CloseHandle(hobject: isize) -> i32;
+    fn GetCurrentProcessId() -> u32;
 }
 
 const CHROME_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -421,6 +429,7 @@ const CHAT_HEADER_HTML: &str = include_str!("chat_header.html");
 const TITLEBAR_HTML: &str = include_str!("titlebar.html");
 const DOCK_RESIZER_HTML: &str = include_str!("dock_resizer.html");
 const SIDEBAR_RESIZER_HTML: &str = include_str!("sidebar_resizer.html");
+const KURAMA_PEEKER_HTML: &str = include_str!("kurama_peeker.html");
 const SPLIT_RESIZER_HTML: &str = include_str!("split_resizer.html");
 const SETTINGS_MODAL_HTML: &str = include_str!("settings_modal.html");
 const GLANCE_HEADER_HTML: &str = include_str!("glance_header.html");
@@ -458,8 +467,7 @@ const WALLPAPER_BACKDROP_HTML: &str = r##"<!DOCTYPE html><html data-theme="obsid
 /*__TP_AURELIA_BG_CSS__*/
 html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background:#0B0D12;pointer-events:none;user-select:none;}
 html[data-theme="carrara-light"],html[data-theme="carrara-light"] body{background:#F6F2EA;}
-#tp_wp_layer{position:fixed;inset:-44px;background-color:transparent;background-image:var(--tp-aurelia-dark-bg);background-size:cover;background-position:center;filter:blur(24px) saturate(135%);transform:scale(1.04);transition:filter 0.16s ease;}
-html[data-theme="carrara-light"] #tp_wp_layer{background-image:var(--tp-aurelia-light-bg);}
+#tp_wp_layer{position:fixed;inset:-44px;background-color:transparent;background-image:var(--tp-aurelia-bg);background-size:cover;background-position:center;filter:blur(24px) saturate(135%);transform:scale(1.04);transition:filter 0.16s ease;}
 </style></head><body><div id="tp_wp_layer"></div><script>
 window.__tpSyncContentWallpaper=function(d){
   if(!d)return;
@@ -471,6 +479,7 @@ window.__tpSyncContentWallpaper=function(d){
   var blurPx=(typeof d.blur_px==='number')?Math.max(0,Math.min(40,d.blur_px)):24;
   layer.style.filter='blur('+blurPx+'px) saturate(135%)';
 };
+try{var bus=(window.chrome&&window.chrome.webview)||window.ipc;if(bus&&typeof bus.postMessage==='function')bus.postMessage(JSON.stringify({cmd:'ui_shell_ready',shell:'wallpaper_backdrop'}));}catch(_){}
 </script></body></html>"##;
 const CONTENT_AGENT_JS: &str = include_str!("content_agent.js");
 
@@ -2409,16 +2418,22 @@ const WEBCHAT_BRIDGE_JS: &str = r##"(function(){
   };
 })();"##;
 
-const EB_GARAMOND_VN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/EBGaramond-normal-vietnamese.woff2");
-const EB_GARAMOND_LATIN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/EBGaramond-normal-latin.woff2");
-const EB_GARAMOND_ITALIC_VN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/EBGaramond-italic-vietnamese.woff2");
-const EB_GARAMOND_ITALIC_LATIN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/EBGaramond-italic-latin.woff2");
-const CINZEL_LATIN_WOFF2: &[u8] =
-    include_bytes!("../assets/fonts/Cinzel-normal-latin.woff2");
+const LORA_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Lora-normal-400-700-vietnamese.woff2");
+const LORA_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Lora-normal-400-700-latin.woff2");
+const LORA_ITALIC_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Lora-italic-400-700-vietnamese.woff2");
+const LORA_ITALIC_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Lora-italic-400-700-latin.woff2");
+const PHILOSOPHER_400_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Philosopher-normal-400-vietnamese.woff2");
+const PHILOSOPHER_400_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Philosopher-normal-400-latin.woff2");
+const PHILOSOPHER_700_VN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Philosopher-normal-700-vietnamese.woff2");
+const PHILOSOPHER_700_LATIN_WOFF2: &[u8] =
+    include_bytes!("../assets/fonts/Philosopher-normal-700-latin.woff2");
 
 const LOGO_RIBBON_LIGHT_PNG: &[u8] = include_bytes!("../assets/icons/logo_ribbon_light.png");
 const LOGO_RIBBON_DARK_PNG: &[u8] = include_bytes!("../assets/icons/logo_ribbon_dark.png");
@@ -2476,15 +2491,18 @@ fn encode_base64(input: &[u8]) -> String {
 fn heading_font_css() -> &'static str {
     HEADING_FONT_CSS
         .get_or_init(|| {
-            let eb_vn_b64 = encode_base64(EB_GARAMOND_VN_WOFF2);
-            let eb_lat_b64 = encode_base64(EB_GARAMOND_LATIN_WOFF2);
-            let eb_ivn_b64 = encode_base64(EB_GARAMOND_ITALIC_VN_WOFF2);
-            let eb_ilat_b64 = encode_base64(EB_GARAMOND_ITALIC_LATIN_WOFF2);
-            let cz_lat_b64 = encode_base64(CINZEL_LATIN_WOFF2);
+            let lora_vn_b64 = encode_base64(LORA_VN_WOFF2);
+            let lora_lat_b64 = encode_base64(LORA_LATIN_WOFF2);
+            let lora_ivn_b64 = encode_base64(LORA_ITALIC_VN_WOFF2);
+            let lora_ilat_b64 = encode_base64(LORA_ITALIC_LATIN_WOFF2);
+            let phil400_vn_b64 = encode_base64(PHILOSOPHER_400_VN_WOFF2);
+            let phil400_lat_b64 = encode_base64(PHILOSOPHER_400_LATIN_WOFF2);
+            let phil700_vn_b64 = encode_base64(PHILOSOPHER_700_VN_WOFF2);
+            let phil700_lat_b64 = encode_base64(PHILOSOPHER_700_LATIN_WOFF2);
             format!(
                 concat!(
                     "@font-face {{\n",
-                    "  font-family: \"EB Garamond TP\";\n",
+                    "  font-family: \"Lora TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
                     "  font-weight: 400 700;\n",
                     "  font-style: normal;\n",
@@ -2492,7 +2510,7 @@ fn heading_font_css() -> &'static str {
                     "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
                     "}}\n",
                     "@font-face {{\n",
-                    "  font-family: \"EB Garamond TP\";\n",
+                    "  font-family: \"Lora TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
                     "  font-weight: 400 700;\n",
                     "  font-style: normal;\n",
@@ -2500,23 +2518,47 @@ fn heading_font_css() -> &'static str {
                     "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
                     "}}\n",
                     "@font-face {{\n",
-                    "  font-family: \"EB Garamond TP\";\n",
+                    "  font-family: \"Lora TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
-                    "  font-weight: 400 600;\n",
+                    "  font-weight: 400 700;\n",
                     "  font-style: italic;\n",
                     "  font-display: swap;\n",
                     "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
                     "}}\n",
                     "@font-face {{\n",
-                    "  font-family: \"EB Garamond TP\";\n",
+                    "  font-family: \"Lora TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
-                    "  font-weight: 400 600;\n",
+                    "  font-weight: 400 700;\n",
                     "  font-style: italic;\n",
                     "  font-display: swap;\n",
                     "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
                     "}}\n",
                     "@font-face {{\n",
-                    "  font-family: \"Cinzel TP\";\n",
+                    "  font-family: \"Philosopher TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 400;\n",
+                    "  font-style: normal;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"Philosopher TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 400;\n",
+                    "  font-style: normal;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"Philosopher TP\";\n",
+                    "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
+                    "  font-weight: 600 700;\n",
+                    "  font-style: normal;\n",
+                    "  font-display: swap;\n",
+                    "  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;\n",
+                    "}}\n",
+                    "@font-face {{\n",
+                    "  font-family: \"Philosopher TP\";\n",
                     "  src: url(\"data:font/woff2;base64,{}\") format(\"woff2\");\n",
                     "  font-weight: 600 700;\n",
                     "  font-style: normal;\n",
@@ -2524,8 +2566,8 @@ fn heading_font_css() -> &'static str {
                     "  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n",
                     "}}\n",
                     ":root {{\n",
-                    "  --tp-font-body: \"EB Garamond TP\", \"Segoe UI Variable\", Georgia, serif;\n",
-                    "  --tp-font-display: \"Cinzel TP\", \"EB Garamond TP\", Georgia, serif;\n",
+                    "  --tp-font-body: \"Lora TP\", \"Segoe UI Variable\", Georgia, serif;\n",
+                    "  --tp-font-display: \"Philosopher TP\", \"Lora TP\", Georgia, serif;\n",
                     "  --tp-fs-xs: 11.5px;\n",
                     "  --tp-fs-sm: 13px;\n",
                     "  --tp-fs-base: 14px;\n",
@@ -2533,7 +2575,7 @@ fn heading_font_css() -> &'static str {
                     "}}\n",
                     "html[data-ui-font=\"system\"] {{\n",
                     "  --tp-font-body: \"Segoe UI Variable\", \"Segoe UI\", sans-serif;\n",
-                    "  --tp-font-display: \"Cormorant Garamond\", Georgia, serif;\n",
+                    "  --tp-font-display: \"Segoe UI Variable\", \"Segoe UI\", sans-serif;\n",
                     "}}\n",
                     "html[data-ui-font-size=\"medium\"] {{\n",
                     "  --tp-fs-xs: 10.5px;\n",
@@ -2566,7 +2608,14 @@ fn heading_font_css() -> &'static str {
                     "  font-optical-sizing: auto;\n",
                     "}}"
                 ),
-                eb_vn_b64, eb_lat_b64, eb_ivn_b64, eb_ilat_b64, cz_lat_b64
+                lora_vn_b64,
+                lora_lat_b64,
+                lora_ivn_b64,
+                lora_ilat_b64,
+                phil400_vn_b64,
+                phil400_lat_b64,
+                phil700_vn_b64,
+                phil700_lat_b64
             )
         })
         .as_str()
@@ -2599,6 +2648,55 @@ fn brand_assets_js() -> &'static str {
                     "  if (!src) return;\n",
                     "  var link = document.getElementById(\"tp_favicon\") || document.querySelector(\"link[rel~='icon']\");\n",
                     "  if (link && link.getAttribute(\"href\") !== src) link.setAttribute(\"href\", src);\n",
+                    "}};\n",
+                    "window.__tpFaviconFallbackUrl = function(rawUrl, sz) {{\n",
+                    "  try {{\n",
+                    "    var u = /^https?:\\/\\//i.test(String(rawUrl || \"\")) ? rawUrl : (\"https://\" + String(rawUrl || \"\"));\n",
+                    "    var h = new URL(u).hostname.replace(/^www\\./i, \"\");\n",
+                    "    if (!h) return \"\";\n",
+                    "    return \"https://www.google.com/s2/favicons?sz=\" + (sz || 64) + \"&domain=\" + encodeURIComponent(h);\n",
+                    "  }} catch (_) {{ return \"\"; }}\n",
+                    "}};\n",
+                    "window.__tpResolveFaviconUrl = function(rawUrl, explicitFav, sz) {{\n",
+                    "  var fav = String(explicitFav || \"\").trim();\n",
+                    "  if (/^(https?:\\/\\/|data:image\\/)/i.test(fav)) return fav;\n",
+                    "  var raw = String(rawUrl || \"\").trim();\n",
+                    "  if (!raw) return \"\";\n",
+                    "  try {{\n",
+                    "    var parsed = new URL(/^https?:\\/\\//i.test(raw) ? raw : (\"https://\" + raw));\n",
+                    "    var host = (parsed.hostname || \"\").toLowerCase().replace(/^www\\./, \"\");\n",
+                    "    var path = (parsed.pathname || \"/\").toLowerCase();\n",
+                    "    if (!host) return \"\";\n",
+                    "    if (host === \"docs.google.com\") {{\n",
+                    "      if (path.indexOf(\"/spreadsheets\") === 0) return \"https://ssl.gstatic.com/docs/spreadsheets/spreadsheets_2023q4.ico\";\n",
+                    "      if (path.indexOf(\"/presentation\") === 0) return \"https://ssl.gstatic.com/docs/presentations/images/favicon-2023q4.ico\";\n",
+                    "      if (path.indexOf(\"/forms\") === 0) return \"https://ssl.gstatic.com/docs/spreadsheets/forms/forms_icon_2023q4.ico\";\n",
+                    "      return \"https://ssl.gstatic.com/docs/documents/images/kix-favicon-2023q4.ico\";\n",
+                    "    }}\n",
+                    "    var googleHostIcons = {{\n",
+                    "      \"sheets.google.com\": \"https://ssl.gstatic.com/docs/spreadsheets/spreadsheets_2023q4.ico\",\n",
+                    "      \"slides.google.com\": \"https://ssl.gstatic.com/docs/presentations/images/favicon-2023q4.ico\",\n",
+                    "      \"forms.google.com\": \"https://ssl.gstatic.com/docs/spreadsheets/forms/forms_icon_2023q4.ico\",\n",
+                    "      \"mail.google.com\": \"https://ssl.gstatic.com/ui/v1/icons/mail/images/favicon_gmail_2026_v2.ico\",\n",
+                    "      \"drive.google.com\": \"https://ssl.gstatic.com/images/branding/productlogos/drive_2026/v2/ico/drive_2026_32dp.ico\",\n",
+                    "      \"calendar.google.com\": \"https://calendar.google.com/googlecalendar/images/favicons_2020q4/calendar_31.ico\",\n",
+                    "      \"meet.google.com\": \"https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v1/web-64dp/logo_meet_2020q4_color_2x_web_64dp.png\",\n",
+                    "      \"keep.google.com\": \"https://ssl.gstatic.com/keep/icon_2020q4v2_128.png\",\n",
+                    "      \"translate.google.com\": \"https://ssl.gstatic.com/translate/favicon.ico\",\n",
+                    "      \"translate.google.com.vn\": \"https://ssl.gstatic.com/translate/favicon.ico\",\n",
+                    "      \"photos.google.com\": \"https://ssl.gstatic.com/social/photosui/images/logo/favicon_alldp.ico\",\n",
+                    "      \"maps.google.com\": \"https://www.google.com/images/branding/product/ico/maps15_bnuw3a_32dp.ico\",\n",
+                    "      \"contacts.google.com\": \"https://ssl.gstatic.com/images/branding/product/2x/contacts_2022_48dp.png\",\n",
+                    "      \"gemini.google.com\": \"https://www.gstatic.com/lamda/images/gemini_favicon_f069958c85030456e93de685481c559f160ea06b.png\",\n",
+                    "      \"myaccount.google.com\": \"https://ssl.gstatic.com/images/branding/product/2x/avatar_circle_blue_48dp.png\",\n",
+                    "      \"notebooklm.google.com\": \"https://notebooklm.google.com/favicon.ico\"\n",
+                    "    }};\n",
+                    "    if (googleHostIcons[host]) return googleHostIcons[host];\n",
+                    "    if ((host === \"google.com\" || host === \"google.com.vn\") && path.indexOf(\"/maps\") === 0) {{\n",
+                    "      return \"https://www.google.com/images/branding/product/ico/maps15_bnuw3a_32dp.ico\";\n",
+                    "    }}\n",
+                    "    return \"https://www.google.com/s2/favicons?sz=\" + (sz || 64) + \"&domain=\" + encodeURIComponent(host);\n",
+                    "  }} catch (_) {{ return \"\"; }}\n",
                     "}};"
                 ),
                 encode_base64(LOGO_RIBBON_LIGHT_PNG),
@@ -3583,6 +3681,7 @@ enum AppCmd {
         ok: bool,
         reply: String,
     },
+    SyncWebPopupThemes,
     PickWallpaper {
         scope: String,
         target_id: String,
@@ -4430,6 +4529,7 @@ struct BrowserTab {
     muted: bool,
     media_title: String,
     media_artist: String,
+    last_nt_media_sig: RefCell<String>,
     webview: WebView,
     #[cfg(target_os = "windows")]
     navigation_events: NavigationCorrelationRegistration,
@@ -4505,6 +4605,8 @@ struct TpBrowserApp {
     titlebar_shell: WebView,
     tab_shell: WebView,
     sidebar_resizer_shell: Option<WebView>,
+    kurama_peeker_shell: Option<WebView>,
+    kurama_peeker_rgn_dpi: std::cell::Cell<u32>,
     chat_header_shell: Option<WebView>,
     dock_resizer_shell: Option<WebView>,
     split_resizer_shell: Option<WebView>,
@@ -4666,6 +4768,7 @@ struct TpBrowserApp {
     startup_mode: String,
     background_mode: bool,
     startup_boost: bool,
+    deferred_session_restore: bool,
     media_jpg_quality: u8,
     media_last_save_dir: String,
     media_ffmpeg_path: String,
@@ -4693,6 +4796,8 @@ struct TpBrowserApp {
     last_tb_history_rev: Cell<u64>,
     last_sb_history_rev: Cell<u64>,
     last_sb_skills_rev: Cell<u64>,
+    last_tb_logo_sig: RefCell<String>,
+    last_sb_media_sig: RefCell<String>,
     pending_open_fb_sheet_in_cowork: bool,
     fb_sheet_restore_ai_mode: Option<AiDisplayMode>,
     fb_sheet_return_tab_id: Option<u64>,
@@ -5130,7 +5235,10 @@ impl TpBrowserApp {
     }
 
     #[cfg(target_os = "windows")]
-    fn sync_window_titlebar_theme(&self) {
+    fn apply_dwm_window_theme(hwnd: isize, is_light: bool) {
+        if hwnd == 0 {
+            return;
+        }
         const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
         const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
         const DWMWA_BORDER_COLOR: u32 = 34;
@@ -5138,8 +5246,6 @@ impl TpBrowserApp {
         const DWMWCP_ROUND: u32 = 2;
         const DWMSBT_TRANSIENTWINDOW: u32 = 3;
 
-        let hwnd = self.window.hwnd();
-        let is_light = self.ui_theme == "carrara-light";
         let dark_mode: i32 = if is_light { 0 } else { 1 };
         let backdrop_type: u32 = DWMSBT_TRANSIENTWINDOW;
         let corner_pref: u32 = DWMWCP_ROUND;
@@ -5171,7 +5277,6 @@ impl TpBrowserApp {
                 &backdrop_type as *const u32 as *const std::ffi::c_void,
                 std::mem::size_of::<u32>() as u32,
             );
-
             let _ = dwm_set(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -5185,6 +5290,43 @@ impl TpBrowserApp {
                 std::mem::size_of::<u32>() as u32,
             );
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn sync_process_windows_dwm_theme(is_light: bool) {
+        struct EnumCtx {
+            pid: u32,
+            is_light: bool,
+        }
+        unsafe extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
+            let ctx = &*(lparam as *const EnumCtx);
+            if IsWindowVisible(hwnd) != 0 {
+                let mut win_pid: u32 = 0;
+                GetWindowThreadProcessId(hwnd, &mut win_pid);
+                if win_pid == ctx.pid {
+                    TpBrowserApp::apply_dwm_window_theme(hwnd, ctx.is_light);
+                }
+            }
+            1
+        }
+        let ctx = EnumCtx {
+            pid: unsafe { GetCurrentProcessId() },
+            is_light,
+        };
+        unsafe {
+            EnumWindows(enum_cb, &ctx as *const EnumCtx as isize);
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn apply_dwm_window_theme(_hwnd: isize, _is_light: bool) {}
+
+    #[cfg(not(target_os = "windows"))]
+    fn sync_process_windows_dwm_theme(_is_light: bool) {}
+
+    #[cfg(target_os = "windows")]
+    fn sync_window_titlebar_theme(&self) {
+        Self::apply_dwm_window_theme(self.window.hwnd() as isize, self.ui_theme == "carrara-light");
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -5314,13 +5456,6 @@ impl TpBrowserApp {
             _stdin: stdin,
         });
         Some(port)
-    }
-
-    fn spawn_local_tts_daemon(&self) {
-        let exe_dir = self.exe_dir.clone();
-        std::thread::spawn(move || {
-            let _ = Self::start_local_tts_daemon_blocking(&exe_dir);
-        });
     }
 
     fn stop_local_tts_stream() {
@@ -6223,6 +6358,58 @@ impl TpBrowserApp {
     fn apply_webview_rounded_corners(_wv: &WebView, _radius_logical: i32, _logical_w: u32, _logical_h: u32) {}
 
     #[cfg(target_os = "windows")]
+    fn apply_kurama_window_region(&self) {
+        let Some(wv) = &self.kurama_peeker_shell else {
+            return;
+        };
+        let hwnd = wv.hwnd().0 as isize;
+        unsafe {
+            let dpi = GetDpiForWindow(hwnd).max(96);
+            if self.kurama_peeker_rgn_dpi.get() == dpi {
+                return;
+            }
+            let scale = dpi as f64 / 96.0;
+            // Full silhouette contour (+9px safety margin) inside 164x178 logical box so tails, ears & fur never clip.
+            let pts: [WinPoint; 23] = [
+                WinPoint { x: (10.0 * scale).round() as i32, y: (85.0 * scale).round() as i32 },
+                WinPoint { x: (26.0 * scale).round() as i32, y: (60.0 * scale).round() as i32 },
+                WinPoint { x: (13.0 * scale).round() as i32, y: (13.0 * scale).round() as i32 },
+                WinPoint { x: (22.0 * scale).round() as i32, y: (4.0 * scale).round() as i32 },
+                WinPoint { x: (48.0 * scale).round() as i32, y: (8.0 * scale).round() as i32 },
+                WinPoint { x: (94.0 * scale).round() as i32, y: (6.0 * scale).round() as i32 },
+                WinPoint { x: (125.0 * scale).round() as i32, y: (17.0 * scale).round() as i32 },
+                WinPoint { x: (145.0 * scale).round() as i32, y: (24.0 * scale).round() as i32 },
+                WinPoint { x: (157.0 * scale).round() as i32, y: (39.0 * scale).round() as i32 },
+                WinPoint { x: (157.0 * scale).round() as i32, y: (56.0 * scale).round() as i32 },
+                WinPoint { x: (147.0 * scale).round() as i32, y: (76.0 * scale).round() as i32 },
+                WinPoint { x: (147.0 * scale).round() as i32, y: (102.0 * scale).round() as i32 },
+                WinPoint { x: (152.0 * scale).round() as i32, y: (121.0 * scale).round() as i32 },
+                WinPoint { x: (156.0 * scale).round() as i32, y: (144.0 * scale).round() as i32 },
+                WinPoint { x: (142.0 * scale).round() as i32, y: (158.0 * scale).round() as i32 },
+                WinPoint { x: (117.0 * scale).round() as i32, y: (170.0 * scale).round() as i32 },
+                WinPoint { x: (105.0 * scale).round() as i32, y: (174.0 * scale).round() as i32 },
+                WinPoint { x: (90.0 * scale).round() as i32, y: (174.0 * scale).round() as i32 },
+                WinPoint { x: (52.0 * scale).round() as i32, y: (163.0 * scale).round() as i32 },
+                WinPoint { x: (14.0 * scale).round() as i32, y: (170.0 * scale).round() as i32 },
+                WinPoint { x: (3.0 * scale).round() as i32, y: (160.0 * scale).round() as i32 },
+                WinPoint { x: (26.0 * scale).round() as i32, y: (111.0 * scale).round() as i32 },
+                WinPoint { x: (13.0 * scale).round() as i32, y: (89.0 * scale).round() as i32 },
+            ];
+            let rgn = CreatePolygonRgn(pts.as_ptr(), pts.len() as i32, 1);
+            if rgn != 0 {
+                if SetWindowRgn(hwnd, rgn, 1) == 0 {
+                    let _ = DeleteObject(rgn);
+                } else {
+                    self.kurama_peeker_rgn_dpi.set(dpi);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn apply_kurama_window_region(&self) {}
+
+    #[cfg(target_os = "windows")]
     fn init_system_tray(&self) {
         let hwnd = self.window.hwnd() as isize;
         let _ = TRAY_PROXY.set(self.proxy.clone());
@@ -6310,7 +6497,43 @@ impl TpBrowserApp {
     #[cfg(not(target_os = "windows"))]
     fn remove_system_tray(&self) {}
 
+    fn pause_all_tab_media(&self) {
+        const PAUSE_MEDIA_SCRIPT: &str = "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){try{if(!m.paused)m.pause();}catch(_){}});}catch(_){}})();";
+        for tab in &self.tabs {
+            if tab.is_loaded && !tab.url.starts_with("tp://") {
+                let _ = tab.webview.evaluate_script(PAUSE_MEDIA_SCRIPT);
+            }
+        }
+        for wv in self.glance_body_shells.values() {
+            let _ = wv.evaluate_script(PAUSE_MEDIA_SCRIPT);
+        }
+        if let Some(wv) = &self.fb_shell {
+            let _ = wv.evaluate_script(PAUSE_MEDIA_SCRIPT);
+        }
+        if let Some(wv) = &self.zalo_shell {
+            let _ = wv.evaluate_script(PAUSE_MEDIA_SCRIPT);
+        }
+        if let Some(wv) = &self.custom_popup_shell {
+            let _ = wv.evaluate_script(PAUSE_MEDIA_SCRIPT);
+        }
+    }
+
+    fn ensure_deferred_session_restored(&mut self) -> bool {
+        if !self.deferred_session_restore {
+            return false;
+        }
+        self.deferred_session_restore = false;
+        self.load_session_or_default();
+        let preload_proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let _ = preload_proxy.send_event(AppCmd::UiShellReady("boot_settle".to_string()));
+        });
+        true
+    }
+
     fn wake_and_show_window(&mut self) {
+        self.ensure_deferred_session_restored();
         self.window.set_visible(true);
         let _ = self.window.set_skip_taskbar(false);
         self.window.set_minimized(false);
@@ -6381,6 +6604,17 @@ impl TpBrowserApp {
         exe_dir: PathBuf,
         restore_session: bool,
         secondary_runtime: bool,
+    ) -> wry::Result<Self> {
+        Self::new_with_silent(window, proxy, exe_dir, restore_session, secondary_runtime, false)
+    }
+
+    fn new_with_silent(
+        window: Window,
+        proxy: WindowProxy,
+        exe_dir: PathBuf,
+        restore_session: bool,
+        secondary_runtime: bool,
+        start_silent: bool,
     ) -> wry::Result<Self> {
         let data_dir = exe_dir.join("user_data");
         let _ = fs::create_dir_all(&data_dir);
@@ -6559,6 +6793,8 @@ impl TpBrowserApp {
             titlebar_shell,
             tab_shell,
             sidebar_resizer_shell: None,
+            kurama_peeker_shell: None,
+            kurama_peeker_rgn_dpi: std::cell::Cell::new(0),
             chat_header_shell: None,
             dock_resizer_shell: None,
             split_resizer_shell: None,
@@ -6708,7 +6944,7 @@ impl TpBrowserApp {
             sidebar_wallpaper_opacity: 44,
             sidebar_wallpaper_blur: 26,
             force_dark_glass: true,
-            force_dark_glass_opacity: 15,
+            force_dark_glass_opacity: 30,
             force_dark_glass_blur: 24,
             force_dark_glass_excluded_domains: String::new(),
             wallpaper_backdrop_shell: None,
@@ -6717,6 +6953,7 @@ impl TpBrowserApp {
             startup_mode: "restore".to_string(),
             background_mode: true,
             startup_boost: false,
+            deferred_session_restore: start_silent && !secondary_runtime,
             media_jpg_quality: 90,
             media_last_save_dir: String::new(),
             media_ffmpeg_path: String::new(),
@@ -6744,6 +6981,8 @@ impl TpBrowserApp {
             last_tb_history_rev: Cell::new(0),
             last_sb_history_rev: Cell::new(0),
             last_sb_skills_rev: Cell::new(0),
+            last_tb_logo_sig: RefCell::new("__init__".to_string()),
+            last_sb_media_sig: RefCell::new("__init__".to_string()),
             pending_open_fb_sheet_in_cowork: false,
             fb_sheet_restore_ai_mode: None,
             fb_sheet_return_tab_id: None,
@@ -6839,7 +7078,6 @@ impl TpBrowserApp {
         // It must not restore the primary session or register process-global tray and
         // compact-sidebar services while it is being staged for a detach transaction.
         if !secondary_runtime {
-            app.ensure_optional_shells();
             app.init_system_tray();
             app.load_skills();
             app.load_fb_sheet_state();
@@ -6847,16 +7085,17 @@ impl TpBrowserApp {
             app.load_history();
             app.load_downloads();
             app.load_exports_cache();
-            app.load_session_or_default();
             app.spawn_compact_sidebar_watcher();
             app.spawn_fb_sheet_auto_watcher();
-            app.spawn_local_tts_daemon();
-            let preload_proxy = app.proxy.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(250));
-                let _ = preload_proxy.send_event(AppCmd::UiShellReady("boot_settle".to_string()));
-                // Đã tắt tự động Preload Messenger & Zalo để khởi động nhanh tức thì và tiết kiệm 400MB RAM
-            });
+            if !app.deferred_session_restore {
+                app.load_session_or_default();
+                let preload_proxy = app.proxy.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    let _ = preload_proxy.send_event(AppCmd::UiShellReady("boot_settle".to_string()));
+                    // Hoãn khởi tạo optional shells & TTS daemon để mở cửa sổ tức thì
+                });
+            }
         }
         Ok(app)
     }
@@ -6956,6 +7195,24 @@ impl TpBrowserApp {
             Self::log_perf("secondary hydrate sidebar resizer shell", started.elapsed().as_secs_f64() * 1000.0);
         }
         self.ensure_split_resizer_shell();
+        if self.kurama_peeker_shell.is_none() {
+            if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+                .with_environment(shared_env.clone())
+                .with_profile_name("default".to_string())
+                .with_transparent(true)
+                .with_autoplay(false)
+                .with_theme(Theme::Light)
+                .with_visible(false)
+                .with_html(KURAMA_PEEKER_HTML)
+                .with_bounds(Rect {
+                    position: LogicalPosition::new(90, 500).into(),
+                    size: LogicalSize::new(164, 178).into(),
+                })
+                .build_as_child(&self.window)
+            {
+                self.kurama_peeker_shell = Some(wv);
+            }
+        }
         if self.settings_shell.is_none() {
             let started = Instant::now();
             let proxy = self.proxy.clone();
@@ -7150,6 +7407,13 @@ impl TpBrowserApp {
         }
 
         if Self::is_legitimate_auth_or_call_popup(&popup_url, features.size.is_some()) {
+            let popup_proxy = proxy.clone();
+            std::thread::spawn(move || {
+                for delay_ms in [70u64, 280u64] {
+                    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                    let _ = popup_proxy.send_event(AppCmd::SyncWebPopupThemes);
+                }
+            });
             NewWindowResponse::Allow
         } else {
             let _ = proxy.send_event(AppCmd::NewTab {
@@ -7267,7 +7531,7 @@ impl TpBrowserApp {
             builder = builder
                 .with_browser_extensions_enabled(allow_exts)
                 .with_user_agent(effective_ua)
-                .with_autoplay(true)
+                .with_autoplay(false)
                 .with_clipboard(true)
                 .with_theme(Theme::Light)
                 .with_visible(false)
@@ -7734,7 +7998,7 @@ impl TpBrowserApp {
         let needs_profile_ext_init = allow_exts && !self.initialized_ext_profiles.contains(&ext_init_key);
         builder = builder
             .with_user_agent(effective_ua)
-            .with_autoplay(true)
+            .with_autoplay(false)
             .with_clipboard(true)
             .with_devtools(true)
             .with_theme(Theme::Light)
@@ -7869,7 +8133,8 @@ impl TpBrowserApp {
             // sessions usable without loading the removed e-commerce dashboard.
             builder.with_html(cached_newtab_html(&self.ui_theme))
         } else if is_ext_url {
-            builder.with_html("<html><body style='background:#f8fafc;'></body></html>")
+            let ext_bg = if self.ui_theme == "carrara-light" { "#faf8f5" } else { "#0e1015" };
+            builder.with_html(format!("<html><body style='background:{};'></body></html>", ext_bg))
         } else {
             builder.with_url(url)
         };
@@ -8085,6 +8350,7 @@ impl TpBrowserApp {
                 muted: false,
                 media_title: String::new(),
                 media_artist: String::new(),
+                last_nt_media_sig: RefCell::new(String::new()),
                 webview,
                 #[cfg(target_os = "windows")]
                 navigation_events,
@@ -8263,6 +8529,7 @@ impl TpBrowserApp {
                 muted: false,
                 media_title: String::new(),
                 media_artist: String::new(),
+                last_nt_media_sig: RefCell::new(String::new()),
                 webview: built.webview,
                 #[cfg(target_os = "windows")]
                 navigation_events: built.navigation_events,
@@ -8808,6 +9075,52 @@ impl TpBrowserApp {
             Self::bring_webview_to_front(&self.tab_shell);
         }
 
+        let (k_sb_x, k_sb_y, k_sb_w, k_sb_h) = if self.tab_orientation == TabOrientation::VerticalLeft && self.compact_mode {
+            (
+                0,
+                top_reserved as i32,
+                self.sidebar_width.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH),
+                logical.height.saturating_sub(top_reserved),
+            )
+        } else {
+            (shell.tab_bar.x, shell.tab_bar.y, shell.tab_bar.width, shell.tab_bar.height)
+        };
+        let show_kurama = self.tab_orientation == TabOrientation::VerticalLeft
+            && !full_overlay_active
+            && !self.sidebar_collapsed
+            && (!self.compact_mode || self.compact_sidebar_hover)
+            && self.window.fullscreen().is_none()
+            && !self.settings_open
+            && !self.glance_open
+            && k_sb_w >= 150
+            && k_sb_h >= 240;
+        if show_kurama && self.kurama_peeker_shell.is_some() {
+            let kw: u32 = 164;
+            let kh: u32 = 178;
+            let kx = (k_sb_x + k_sb_w as i32 - 137).max(0);
+            let ky = (k_sb_y + k_sb_h as i32 - kh as i32 - 68)
+                .max(k_sb_y + 40);
+            // Keep sidebar_resizer_shell behind kurama_peeker_shell so Kurama's paws sit ON TOP of the divider line.
+            #[cfg(target_os = "windows")]
+            if !self.compact_mode {
+                if let Some(resizer) = &self.sidebar_resizer_shell {
+                    Self::bring_webview_to_front(resizer);
+                }
+            }
+            if let Some(kp) = &self.kurama_peeker_shell {
+                let _ = kp.set_bounds(Rect {
+                    position: LogicalPosition::new(kx, ky).into(),
+                    size: LogicalSize::new(kw, kh).into(),
+                });
+                let _ = kp.set_visible(true);
+                #[cfg(target_os = "windows")]
+                Self::bring_webview_to_front(kp);
+            }
+            self.apply_kurama_window_region();
+        } else if let Some(kp) = &self.kurama_peeker_shell {
+            let _ = kp.set_visible(false);
+        }
+
         if self.settings_open {
             let _ = self.settings_shell.set_visible(true);
             let _ = self.settings_shell.set_bounds(Rect {
@@ -9045,6 +9358,17 @@ impl TpBrowserApp {
                 .and_then(JsonVal::as_str)
                 .map(|s| s.split_whitespace().collect::<Vec<_>>().join("").to_ascii_lowercase())
                 .unwrap_or_default();
+            let favicon = item
+                .get("favicon")
+                .and_then(JsonVal::as_str)
+                .map(str::trim)
+                .filter(|s| {
+                    !s.is_empty()
+                        && (s.starts_with("http://")
+                            || s.starts_with("https://")
+                            || s.starts_with("data:image/"))
+                })
+                .unwrap_or("");
 
             let mut tags_vec: Vec<String> = Vec::new();
             let mut seen_tags: HashSet<String> = HashSet::new();
@@ -9070,7 +9394,7 @@ impl TpBrowserApp {
                 }
             }
 
-            normalized.push(JsonVal::obj(vec![
+            let mut fields = vec![
                 ("title", JsonVal::Str(title.to_string())),
                 ("url", JsonVal::Str(url.to_string())),
                 ("folder", JsonVal::Str(folder.to_string())),
@@ -9079,9 +9403,68 @@ impl TpBrowserApp {
                     JsonVal::Arr(tags_vec.into_iter().map(JsonVal::Str).collect()),
                 ),
                 ("keyword", JsonVal::Str(keyword)),
-            ]));
+            ];
+            if !favicon.is_empty() {
+                fields.push(("favicon", JsonVal::Str(favicon.to_string())));
+            }
+            normalized.push(JsonVal::obj(fields));
         }
         Some(JsonVal::Arr(normalized).to_json())
+    }
+
+    fn is_valid_favicon_url(raw: &str) -> bool {
+        let s = raw.trim();
+        !s.is_empty()
+            && (s.starts_with("http://")
+                || s.starts_with("https://")
+                || s.starts_with("data:image/"))
+    }
+
+    fn sync_bookmark_favicon_for_url(&mut self, page_url: &str, favicon_url: &str) -> bool {
+        let target_fav = favicon_url.trim();
+        if !Self::is_valid_favicon_url(target_fav) {
+            return false;
+        }
+        let target_norm = page_url.trim().trim_end_matches('/');
+        if target_norm.is_empty() {
+            return false;
+        }
+        let Ok(JsonVal::Arr(mut items)) = parse_json(&self.bookmarks_json) else {
+            return false;
+        };
+        let mut updated = false;
+        for it in &mut items {
+            let Some(u) = it.get("url").and_then(JsonVal::as_str) else {
+                continue;
+            };
+            if u.trim().trim_end_matches('/').eq_ignore_ascii_case(target_norm) {
+                let existing = it
+                    .get("favicon")
+                    .and_then(JsonVal::as_str)
+                    .map(str::trim)
+                    .unwrap_or("");
+                if existing != target_fav {
+                    if let JsonVal::Obj(entries) = it {
+                        if let Some(slot) = entries.iter_mut().find(|(k, _)| k == "favicon") {
+                            slot.1 = JsonVal::Str(target_fav.to_string());
+                        } else {
+                            entries.push((
+                                "favicon".to_string(),
+                                JsonVal::Str(target_fav.to_string()),
+                            ));
+                        }
+                        updated = true;
+                    }
+                }
+            }
+        }
+        if updated {
+            self.bookmarks_json = JsonVal::Arr(items).to_json();
+            self.bookmarks_rev = self.bookmarks_rev.wrapping_add(1);
+            self.save_config();
+            self.broadcast_config_changed();
+        }
+        updated
     }
 
     fn normalize_boost_domain(raw: &str) -> String {
@@ -9915,7 +10298,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             ("enabled", JsonVal::Bool(self.force_dark_glass)),
             (
                 "transparency_pct",
-                JsonVal::Num(self.force_dark_glass_opacity.clamp(5, 50) as f64),
+                JsonVal::Num(self.force_dark_glass_opacity.clamp(10, 75) as f64),
             ),
             (
                 "blur_px",
@@ -10329,11 +10712,17 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         };
         let extensions_arr = self.extensions_state_json();
         let custom_logo_data_url = self.resolve_custom_logo_data_url();
+        let tb_logo_prop = if *self.last_tb_logo_sig.borrow() != custom_logo_data_url {
+            *self.last_tb_logo_sig.borrow_mut() = custom_logo_data_url.clone();
+            format!(",\"custom_logo_data_url\":\"{}\"", Self::escape_json(&custom_logo_data_url))
+        } else {
+            String::new()
+        };
         let tb_state = format!(
-            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo_data_url\":\"{}\",\"orientation\":\"{}\",\"show_bookmarks_bar\":{}{}{},\"downloads\":[{}],\"active_idx\":{},\"tabs\":[{}],\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"pinned_extensions\":{},\"extensions\":{},\"context_menu_prefs\":{},\"title\":\"{}\",\"active_url\":\"{}\",\"is_bookmarked\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"zoom_pct\":{},\"pinned\":{},\"maximized\":{}}}",
+            "{{\"ui_theme\":\"{}\",\"logo_style\":\"{}\"{},\"orientation\":\"{}\",\"show_bookmarks_bar\":{}{}{},\"downloads\":[{}],\"active_idx\":{},\"tabs\":[{}],\"active_workspace_id\":\"{}\",\"workspaces\":[{}],\"pinned_extensions\":{},\"extensions\":{},\"context_menu_prefs\":{},\"title\":\"{}\",\"active_url\":\"{}\",\"is_bookmarked\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"zoom_pct\":{},\"pinned\":{},\"maximized\":{}}}",
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
-            Self::escape_json(&custom_logo_data_url),
+            tb_logo_prop,
             self.tab_orientation.as_str(),
             self.show_bookmarks_bar,
             bookmarks_prop,
@@ -10473,10 +10862,22 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         );
         let sb_wp_css = self.effective_wallpaper_css_for_workspace(&self.active_workspace_id);
         let sb_own_wp_css = self.effective_sidebar_wallpaper_css();
+        let sb_media_sig = format!("{}\x1f{}\x1f{}", custom_logo_data_url, sb_wp_css, sb_own_wp_css);
+        let sb_media_props = if *self.last_sb_media_sig.borrow() != sb_media_sig {
+            *self.last_sb_media_sig.borrow_mut() = sb_media_sig;
+            format!(
+                ",\"custom_logo_data_url\":\"{}\",\"wallpaper_css\":\"{}\",\"sidebar_wallpaper_css\":\"{}\"",
+                Self::escape_json(&custom_logo_data_url),
+                Self::escape_json(&sb_wp_css),
+                Self::escape_json(&sb_own_wp_css),
+            )
+        } else {
+            String::new()
+        };
         let cont_net_json = self.container_network_json();
         let site_perms_json = self.site_permissions_json();
         let shell_state = format!(
-            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"is_bookmarked\":{},\"zoom_pct\":{},\"maximized\":{},\"urlbar_behavior\":\"{}\",\"urlbar_replace_newtab\":{},\"urlbar_show_domain_only\":{},\"urlbar_show_copy_btn\":{},\"urlbar_show_zoom_badge\":{},\"urlbar_wait_to_clear_sec\":{},\"active_workspace_id\":\"{}\",\"auto_route_enabled\":{},\"workspaces\":[{}],\"container_network\":{}{}{}{},\"closed_tabs\":{},\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo\":\"{}\",\"custom_logo_data_url\":\"{}\",\"wallpaper_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"sidebar_wallpaper\":\"{}\",\"sidebar_wallpaper_css\":\"{}\",\"sidebar_wallpaper_opacity\":{},\"sidebar_wallpaper_blur\":{},\"adblock_enabled\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"site_permissions\":{},\"context_menu_prefs\":{},\"pinned_extensions\":{},\"extensions\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
+            "{{\"orientation\":\"{}\",\"sidebar_collapsed\":{},\"sidebar_width\":{},\"compact_mode\":{},\"view_mode\":\"{}\",\"paired_tab_id\":{},\"split_tab_ids\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"ai_working\":{},\"active_idx\":{},\"is_bookmarked\":{},\"zoom_pct\":{},\"maximized\":{},\"urlbar_behavior\":\"{}\",\"urlbar_replace_newtab\":{},\"urlbar_show_domain_only\":{},\"urlbar_show_copy_btn\":{},\"urlbar_show_zoom_badge\":{},\"urlbar_wait_to_clear_sec\":{},\"active_workspace_id\":\"{}\",\"auto_route_enabled\":{},\"workspaces\":[{}],\"container_network\":{}{}{}{},\"closed_tabs\":{},\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo\":\"{}\"{},\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"sidebar_wallpaper\":\"{}\",\"sidebar_wallpaper_opacity\":{},\"sidebar_wallpaper_blur\":{},\"adblock_enabled\":{},\"permission_camera\":\"{}\",\"permission_microphone\":\"{}\",\"permission_notifications\":\"{}\",\"permission_clipboard\":\"{}\",\"site_permissions\":{},\"context_menu_prefs\":{},\"pinned_extensions\":{},\"extensions\":{},\"downloads\":[{}],\"tabs\":[{}],\"folders\":[{}]}}",
             self.tab_orientation.as_str(),
             self.sidebar_collapsed,
             self.sidebar_width,
@@ -10509,12 +10910,10 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             Self::escape_json(&self.ui_theme),
             Self::escape_json(&self.logo_style),
             Self::escape_json(&self.custom_logo),
-            Self::escape_json(&custom_logo_data_url),
-            Self::escape_json(&sb_wp_css),
+            sb_media_props,
             self.wallpaper_opacity,
             self.wallpaper_blur,
             Self::escape_json(&self.sidebar_wallpaper),
-            Self::escape_json(&sb_own_wp_css),
             self.sidebar_wallpaper_opacity,
             self.sidebar_wallpaper_blur,
             self.adblock_enabled,
@@ -10597,6 +10996,18 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             if t.url == "tp://newtab" {
                 let nt_wp_css = self.effective_wallpaper_css_for_workspace(&t.workspace_id);
                 let nt_space_badge = self.space_badge_for_tab(&t.workspace_id);
+                let nt_media_sig = format!("{}\x1f{}\x1f{}", custom_logo_data_url, nt_wp_css, nt_space_badge);
+                let nt_media_props = if *t.last_nt_media_sig.borrow() != nt_media_sig {
+                    *t.last_nt_media_sig.borrow_mut() = nt_media_sig;
+                    format!(
+                        ",\"custom_logo_data_url\":\"{}\",\"wallpaper_css\":\"{}\",\"space_badge\":\"{}\"",
+                        Self::escape_json(&custom_logo_data_url),
+                        Self::escape_json(&nt_wp_css),
+                        Self::escape_json(&nt_space_badge),
+                    )
+                } else {
+                    String::new()
+                };
                 let nt_bookmarks = if self.bookmarks_json.trim().is_empty() {
                     "[]"
                 } else {
@@ -10608,11 +11019,10 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     &self.history_json
                 };
                 let nt_cfg = format!(
-                    "{{\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"custom_logo_data_url\":\"{}\",\"floating_omnibox\":{},\"adblock_enabled\":{},\"show_unread_badges\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{},\"wallpaper_css\":\"{}\",\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"space_badge\":\"{}\",\"bookmarks\":{},\"history\":{}}}",
+                    "{{\"google_user\":\"{}\",\"ui_theme\":\"{}\",\"logo_style\":\"{}\",\"floating_omnibox\":{},\"adblock_enabled\":{},\"show_unread_badges\":{},\"ai_mode\":\"{}\",\"chat_channel\":\"{}\",\"unread_ai\":{},\"unread_fb\":{},\"unread_zalo\":{}{},\"wallpaper_opacity\":{},\"wallpaper_blur\":{},\"bookmarks\":{},\"history\":{}}}",
                     Self::escape_json(&self.google_user),
                     Self::escape_json(&self.ui_theme),
                     Self::escape_json(&self.logo_style),
-                    Self::escape_json(&custom_logo_data_url),
                     self.floating_omnibox,
                     self.adblock_enabled,
                     self.show_unread_badges,
@@ -10621,10 +11031,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     self.unread_ai,
                     self.unread_fb,
                     self.unread_zalo,
-                    Self::escape_json(&nt_wp_css),
+                    nt_media_props,
                     self.wallpaper_opacity,
                     self.wallpaper_blur,
-                    Self::escape_json(&nt_space_badge),
                     nt_bookmarks,
                     nt_history
                 );
@@ -11587,7 +11996,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             self.force_dark_glass = b;
         }
         if let Some(n) = val.get("force_dark_glass_opacity").and_then(JsonVal::as_u64) {
-            self.force_dark_glass_opacity = (n as u8).clamp(5, 50);
+            self.force_dark_glass_opacity = (n as u8).clamp(10, 75);
         }
         if let Some(n) = val.get("force_dark_glass_blur").and_then(JsonVal::as_u64) {
             self.force_dark_glass_blur = (n as u8).min(40);
@@ -12054,7 +12463,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             self.force_dark_glass = b;
         }
         if let Some(n) = Self::extract_u64(&raw, "\"force_dark_glass_opacity\":") {
-            self.force_dark_glass_opacity = (n as u8).clamp(5, 50);
+            self.force_dark_glass_opacity = (n as u8).clamp(10, 75);
         }
         if let Some(n) = Self::extract_u64(&raw, "\"force_dark_glass_blur\":") {
             self.force_dark_glass_blur = (n as u8).min(40);
@@ -12459,8 +12868,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         };
         let (container_name, container_color) = self.glance_container_meta();
         let js = format!(
-            "window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{},\"loading\":{},\"active_domain\":\"{}\",\"tab_profile\":\"{}\",\"popup_profile\":\"{}\",\"container_name\":\"{}\",\"container_color\":\"{}\"}}}}));",
+            "{}window.dispatchEvent(new CustomEvent('tp_config_changed', {{detail:{{\"ui_theme\":\"{}\",\"ui_font_preset\":\"{}\",\"ui_font_size\":\"{}\",\"title\":\"{}\",\"url\":\"{}\",\"is_popup\":{},\"pinned\":{},\"wide\":{},\"loading\":{},\"active_domain\":\"{}\",\"tab_profile\":\"{}\",\"popup_profile\":\"{}\",\"container_name\":\"{}\",\"container_color\":\"{}\"}}}}));",
+            self.font_attrs_js(),
             Self::escape_json(&self.ui_theme),
+            Self::escape_json(&self.ui_font_preset),
+            Self::escape_json(&self.ui_font_size),
             Self::escape_json(&self.glance_title),
             Self::escape_json(&self.glance_url),
             self.glance_is_popup,
@@ -13842,6 +14254,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         // foundation. Secondary runtimes must not overwrite the primary's
         // flat single-window session.json.
         if !self.persist_session {
+            return;
+        }
+        if self.deferred_session_restore {
             return;
         }
         self.session_dirty_since.set(None);
@@ -16023,6 +16438,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 self.save_skills();
                 self.save_session();
                 if self.background_mode {
+                    self.pause_all_tab_media();
                     self.window.set_visible(false);
                     let _ = self.window.set_skip_taskbar(true);
                 } else {
@@ -16503,6 +16919,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 favicon,
             } => {
                 let mut changed = false;
+                let mut learned_bm_favicon: Option<(String, String)> = None;
                 let mut store_sync_tab = false;
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
                     let clean_u = url.trim();
@@ -16527,6 +16944,14 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                             tab.favicon_url = clean_f.to_string();
                             changed = true;
                         }
+                        if Self::is_valid_favicon_url(clean_f) {
+                            learned_bm_favicon = Some((tab.url.clone(), clean_f.to_string()));
+                        }
+                    }
+                }
+                if let Some((bm_u, bm_f)) = learned_bm_favicon {
+                    if self.sync_bookmark_favicon_for_url(&bm_u, &bm_f) {
+                        changed = true;
                     }
                 }
                 if store_sync_tab {
@@ -16602,6 +17027,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 if shell == "history" {
                     self.sync_history_view();
                 } else if shell == "newtab" {
+                    for t in &self.tabs {
+                        if t.url == "tp://newtab" {
+                            t.last_nt_media_sig.borrow_mut().clear();
+                        }
+                    }
                     self.sync_all_ui();
                     if !self.floating_urlbar_open && !self.command_bar_open && !self.settings_open {
                         if let Some(tid) = self
@@ -16617,7 +17047,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     self.sync_workspace_view();
                 } else if shell == "glance_header" || shell == "glance_rail" {
                     self.sync_glance_view();
+                } else if shell == "wallpaper_backdrop" {
+                    *self.last_wallpaper_backdrop_sig.borrow_mut() = String::new();
+                    self.sync_wallpaper_backdrop();
                 } else if shell == "boot_settle" {
+                    self.ensure_optional_shells();
                     self.relayout();
                     self.sync_all_ui();
                     self.schedule_prewarm_newtab(250);
@@ -16803,7 +17237,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     }
                     "force_dark_glass_opacity" => {
                         if let Ok(n) = value.trim().parse::<u8>() {
-                            self.force_dark_glass_opacity = n.clamp(5, 50);
+                            self.force_dark_glass_opacity = n.clamp(10, 75);
                         }
                     }
                     "force_dark_glass_blur" => {
@@ -17081,9 +17515,12 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             AppCmd::SetUiTheme(th) => {
                 self.ui_theme = Self::normalize_theme(&th);
                 self.sync_window_titlebar_theme();
+                Self::sync_process_windows_dwm_theme(self.ui_theme == "carrara-light");
                 self.sync_window_icon();
                 self.save_config();
                 self.sync_all_ui();
+                self.sync_wallpaper_backdrop();
+                self.sync_history_view();
                 self.sync_ai_config_to_panel(false);
                 if self.glance_open {
                     self.sync_glance_view();
@@ -17401,11 +17838,18 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     }
                     return;
                 }
-                let ws_tabs_count = self.tabs.iter().filter(|tab| tab.worker_kind.is_none() && tab.workspace_id == self.active_workspace_id).count();
-                if ws_tabs_count > 1
-                    && idx < self.tabs.len()
-                    && self.tabs[idx].workspace_id == self.active_workspace_id
-                {
+                let visible_tabs_count = self
+                    .tabs
+                    .iter()
+                    .filter(|tab| {
+                        tab.worker_kind.is_none()
+                            && (tab.essential || tab.workspace_id == self.active_workspace_id)
+                    })
+                    .count();
+                let target_in_active_view = idx < self.tabs.len()
+                    && (self.tabs[idx].essential
+                        || self.tabs[idx].workspace_id == self.active_workspace_id);
+                if visible_tabs_count > 1 && target_in_active_view {
                     let removed_id = self.tabs[idx].id;
                     self.tabs[idx].navigation_readiness.close();
                     #[cfg(target_os = "windows")]
@@ -17454,17 +17898,27 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     if idx < self.active_idx {
                         self.active_idx = self.active_idx.saturating_sub(1);
                     } else if self.active_idx >= self.tabs.len() {
-                        self.active_idx = self.tabs.len() - 1;
+                        self.active_idx = self.tabs.len().saturating_sub(1);
+                    }
+                    if let Some(cur) = self.tabs.get(self.active_idx) {
+                        if cur.worker_kind.is_some()
+                            || (!cur.essential && cur.workspace_id != self.active_workspace_id)
+                        {
+                            if let Some(fallback_idx) = self.tabs.iter().position(|tab| {
+                                tab.worker_kind.is_none()
+                                    && (tab.essential || tab.workspace_id == self.active_workspace_id)
+                            }) {
+                                self.active_idx = fallback_idx;
+                            }
+                        }
                     }
                     self.sync_tab_folders();
                     self.relayout();
                     self.sync_all_ui();
                     self.save_session();
-                } else if ws_tabs_count == 1
-                    && idx < self.tabs.len()
-                    && self.tabs[idx].workspace_id == self.active_workspace_id
-                {
+                } else if visible_tabs_count == 1 && target_in_active_view {
                     if self.tabs[idx].url != "tp://newtab" {
+                        self.active_idx = idx;
                         self.execute(AppCmd::NavigateActive("tp://newtab".to_string()));
                     }
                 }
@@ -17584,11 +18038,13 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     tab.title = Self::title_from_url(&normalized);
                     tab.is_loaded = true;
                     tab.showing_error_page = normalized == "tp://404";
+                    tab.last_nt_media_sig.borrow_mut().clear();
                     Self::set_tab_permission_domain(tab.id, &normalized);
                     if !Self::load_internal_tp_page(&tab.webview, &normalized, &self.ui_theme) {
                         let _ = tab.webview.load_url(&normalized);
                     }
                 }
+                self.sync_tab_glass_backgrounds();
                 let is_private = self.tabs.get(self.active_idx).is_some_and(|tab| tab.private);
                 if !is_private && (normalized.starts_with("http://") || normalized.starts_with("https://")) {
                     let t = Self::title_from_url(&normalized);
@@ -18679,6 +19135,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     if tab.url != "tp://newtab" && tab.url != "tp://history" {
                         let target_url = tab.url.clone();
                         let target_title = tab.title.clone();
+                        let target_favicon = tab.favicon_url.trim().to_string();
                         let mut items = match parse_json(&self.bookmarks_json) {
                             Ok(JsonVal::Arr(arr)) => arr,
                             _ => Vec::new(),
@@ -18690,13 +19147,17 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                             items.remove(pos);
                             "☆ Đã bỏ lưu trang khỏi Bookmarks"
                         } else {
-                            items.push(JsonVal::obj(vec![
+                            let mut fields = vec![
                                 ("title", JsonVal::Str(target_title)),
                                 ("url", JsonVal::Str(target_url)),
                                 ("folder", JsonVal::Str(String::new())),
                                 ("tags", JsonVal::Arr(Vec::new())),
                                 ("keyword", JsonVal::Str(String::new())),
-                            ]));
+                            ];
+                            if Self::is_valid_favicon_url(&target_favicon) {
+                                fields.push(("favicon", JsonVal::Str(target_favicon)));
+                            }
+                            items.push(JsonVal::obj(fields));
                             "★ Đã lưu trang vào Bookmarks"
                         };
                         self.bookmarks_json = JsonVal::Arr(items).to_json();
@@ -19762,6 +20223,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                         if origin != tab.url {
                             tab.url = origin.clone();
                             tab.title = Self::title_from_url(&origin);
+                            tab.last_nt_media_sig.borrow_mut().clear();
                             if origin == "tp://newtab" {
                                 let _ = tab.webview.load_html(&inject_ui_html(NEWTAB_HTML, &self.ui_theme));
                             } else if origin == "tp://history" {
@@ -21927,6 +22389,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             | AppCmd::LittleZenTogglePin
             | AppCmd::LittleZenMeta { .. }
             | AppCmd::LittleZenAiResult { .. } => {}
+            AppCmd::SyncWebPopupThemes => {
+                Self::sync_process_windows_dwm_theme(self.ui_theme == "carrara-light");
+            }
             AppCmd::LittleZenOpenInMain { url, ai_prompt } => {
                 self.wake_and_show_window();
                 if let Some(prompt) = ai_prompt.filter(|s| !s.trim().is_empty()) {
@@ -22016,6 +22481,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                         }
                         self.save_config();
                         self.sync_all_ui();
+                        self.sync_wallpaper_backdrop();
                         self.sync_history_view();
                         self.sync_settings_modal(None);
                     }
@@ -24999,6 +25465,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let _ = reply.send(info);
             }
             McpBridgeMsg::ReadResource { uri, reply } => {
+                self.ensure_deferred_session_restored();
                 let res = match uri.as_str() {
                     "tpbrowser://tabs" => Ok(self.mcp_tabs_snapshot()),
                     "tpbrowser://windows" => Ok(self.window_recovery_json.clone()),
@@ -25013,6 +25480,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 args_json,
                 reply,
             } => {
+                self.ensure_deferred_session_restored();
                 let args = parse_json(&args_json).unwrap_or_else(|_| JsonVal::obj(vec![]));
                 match tool.as_str() {
                     "tp_window_recovery_status" => {
@@ -26135,6 +26603,9 @@ impl WindowRegistry {
         if !primary.persist_session {
             return;
         }
+        if primary.deferred_session_restore {
+            return;
+        }
         let mut disk_snap = live_snap;
         if !clean_shutdown && disk_snap.secondary.is_empty() {
             if let Some(ref pending) = self.pending_recovery {
@@ -26239,8 +26710,13 @@ impl WindowRegistry {
         let window_id = window.id();
         let proxy = WindowProxy::new(window_id, event_loop);
         let mut app = TpBrowserApp::new(window, proxy, exe_dir, false, true)?;
+        app.sync_window_titlebar_theme();
+        app.sync_window_icon();
         if !staging {
+            app.ensure_wallpaper_backdrop_shell();
             app.add_tab("tp://newtab", false);
+            app.sync_wallpaper_backdrop();
+            app.sync_all_ui();
         }
         self.secondary.insert(window_id, app);
         TpBrowserApp::log_perf(
@@ -26301,6 +26777,7 @@ impl WindowRegistry {
             app.ai_shell = None;
             app.dock_resizer_shell = None;
             app.sidebar_resizer_shell = None;
+            app.kurama_peeker_shell = None;
             app.split_resizer_shell = None;
             app.settings_shell = None;
             app.fb_shell = None;
@@ -26711,6 +27188,8 @@ impl LittleZenRuntime {
             .build(target)
             .map_err(|e| wry::Error::Io(std::io::Error::other(e.to_string())))?;
         let _ = window.set_skip_taskbar(true);
+        #[cfg(target_os = "windows")]
+        TpBrowserApp::apply_dwm_window_theme(window.hwnd() as isize, theme == "carrara-light");
 
         let scale = window.scale_factor();
         let sz = window.inner_size().to_logical::<u32>(scale);
@@ -26743,7 +27222,7 @@ impl LittleZenRuntime {
             .with_extensions_path(exe_dir.join("extensions"))
             .with_profile_name("default".to_string())
             .with_user_agent(CHROME_USER_AGENT)
-            .with_autoplay(true)
+            .with_autoplay(false)
             .with_clipboard(true)
             .with_theme(Theme::Light)
             .with_visible(false)
@@ -26782,7 +27261,7 @@ impl LittleZenRuntime {
             current_title: String::new(),
         };
         rt.relayout();
-        rt.sync_meta(theme);
+        rt.sync_meta(theme, font_preset, font_size);
         Ok(rt)
     }
 
@@ -26814,9 +27293,13 @@ impl LittleZenRuntime {
         }
     }
 
-    fn sync_meta(&self, theme: &str) {
+    fn sync_meta(&self, theme: &str, font_preset: &str, font_size: &str) {
+        let fp = TpBrowserApp::normalize_ui_font_preset(font_preset);
+        let fs = TpBrowserApp::normalize_ui_font_size(font_size);
         let payload = JsonVal::obj(vec![
             ("ui_theme", JsonVal::Str(theme.to_string())),
+            ("ui_font_preset", JsonVal::Str(fp.to_string())),
+            ("ui_font_size", JsonVal::Str(fs.to_string())),
             ("pinned", JsonVal::Bool(self.pinned)),
             ("web_mode", JsonVal::Bool(self.web_mode)),
             ("url", JsonVal::Str(self.current_url.clone())),
@@ -26827,7 +27310,12 @@ impl LittleZenRuntime {
             ),
         ])
         .to_json();
-        let js = format!("if (window.__tpLittleZenSync) window.__tpLittleZenSync({});", payload);
+        let js = format!(
+            "document.documentElement.setAttribute('data-ui-font','{}');document.documentElement.setAttribute('data-ui-font-size','{}');if (window.__tpLittleZenSync) window.__tpLittleZenSync({});",
+            TpBrowserApp::escape_json(&fp),
+            TpBrowserApp::escape_json(&fs),
+            payload
+        );
         let _ = self.header_wv.evaluate_script(&js);
     }
 
@@ -26860,7 +27348,7 @@ impl LittleZenRuntime {
     #[cfg(not(target_os = "windows"))]
     fn center_on_cursor_monitor(&self) {}
 
-    fn show_and_focus(&mut self, theme: &str, select_input: bool) {
+    fn show_and_focus(&mut self, theme: &str, font_preset: &str, font_size: &str, select_input: bool) {
         if !self.visible {
             self.center_on_cursor_monitor();
         }
@@ -26870,6 +27358,7 @@ impl LittleZenRuntime {
         #[cfg(target_os = "windows")]
         {
             let hwnd = self.window.hwnd() as isize;
+            TpBrowserApp::apply_dwm_window_theme(hwnd, theme == "carrara-light");
             unsafe {
                 ShowWindow(hwnd, 5); // SW_SHOW
                 BringWindowToTop(hwnd);
@@ -26878,7 +27367,7 @@ impl LittleZenRuntime {
         }
         self.window.set_focus();
         self.relayout();
-        self.sync_meta(theme);
+        self.sync_meta(theme, font_preset, font_size);
         let _ = self.header_wv.focus();
         let _ = self.header_wv.evaluate_script(&format!(
             "if (window.__tpFocusLittleZenInput) window.__tpFocusLittleZenInput({});",
@@ -26891,20 +27380,20 @@ impl LittleZenRuntime {
         self.window.set_visible(false);
     }
 
-    fn toggle(&mut self, theme: &str) {
+    fn toggle(&mut self, theme: &str, font_preset: &str, font_size: &str) {
         #[cfg(target_os = "windows")]
         let is_fg = self.visible && unsafe { GetForegroundWindow() == self.window.hwnd() as isize };
         #[cfg(not(target_os = "windows"))]
         let is_fg = self.visible;
 
         if !self.visible || !is_fg {
-            self.show_and_focus(theme, true);
+            self.show_and_focus(theme, font_preset, font_size, true);
         } else {
             self.hide();
         }
     }
 
-    fn navigate(&mut self, url: &str, theme: &str) {
+    fn navigate(&mut self, url: &str, theme: &str, font_preset: &str, font_size: &str) {
         self.web_mode = true;
         self.current_url = url.to_string();
         if self.current_title.is_empty() {
@@ -26912,16 +27401,16 @@ impl LittleZenRuntime {
         }
         let _ = self.body_wv.load_url(url);
         self.relayout();
-        self.sync_meta(theme);
+        self.sync_meta(theme, font_preset, font_size);
         if self.visible {
             let _ = self.body_wv.focus();
         }
     }
 
-    fn show_home(&mut self, theme: &str) {
+    fn show_home(&mut self, theme: &str, font_preset: &str, font_size: &str) {
         self.web_mode = false;
         self.relayout();
-        self.sync_meta(theme);
+        self.sync_meta(theme, font_preset, font_size);
         let _ = self.header_wv.focus();
     }
 }
@@ -27045,12 +27534,13 @@ fn main() -> wry::Result<()> {
     }
 
     let primary_window_id = window.id();
-    let mut app = TpBrowserApp::new(
+    let mut app = TpBrowserApp::new_with_silent(
         window,
         WindowProxy::new(primary_window_id, event_proxy.clone()),
         exe_dir.clone(),
         true,
         false,
+        is_silent,
     )?;
     if prev_recovery.as_ref().is_some_and(|p| p.primary.bounds.maximized) && !is_silent {
         app.window.set_maximized(true);
@@ -27110,7 +27600,7 @@ fn main() -> wry::Result<()> {
                                 if physical_key == KeyCode::Escape {
                                     lz.hide();
                                 } else if physical_key == KeyCode::Space && modifiers.control_key() && modifiers.alt_key() {
-                                    lz.toggle(&app.ui_theme);
+                                    lz.toggle(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                                 }
                             }
                             WindowEvent::ModifiersChanged(new_mods) => {
@@ -27428,7 +27918,7 @@ fn main() -> wry::Result<()> {
                     }
                 }
                 if let Some(lz) = little_zen.as_mut() {
-                    lz.toggle(&app.ui_theme);
+                    lz.toggle(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                 }
             }
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::CloseLittleZen, .. }) => {
@@ -27459,14 +27949,14 @@ fn main() -> wry::Result<()> {
                 }
                 if let Some(lz) = little_zen.as_mut() {
                     if !lz.visible {
-                        lz.show_and_focus(&app.ui_theme, false);
+                        lz.show_and_focus(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size, false);
                     }
-                    lz.navigate(&norm, &app.ui_theme);
+                    lz.navigate(&norm, &app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                 }
             }
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenHome, .. }) => {
                 if let Some(lz) = little_zen.as_mut() {
-                    lz.show_home(&app.ui_theme);
+                    lz.show_home(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                 }
             }
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenNavAction(action), .. }) => {
@@ -27484,7 +27974,7 @@ fn main() -> wry::Result<()> {
                 if let Some(lz) = little_zen.as_mut() {
                     lz.pinned = !lz.pinned;
                     lz.window.set_always_on_top(lz.pinned);
-                    lz.sync_meta(&app.ui_theme);
+                    lz.sync_meta(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                 }
             }
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenMeta { url, title }, .. }) => {
@@ -27495,7 +27985,7 @@ fn main() -> wry::Result<()> {
                     if !title.trim().is_empty() {
                         lz.current_title = title;
                     }
-                    lz.sync_meta(&app.ui_theme);
+                    lz.sync_meta(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                 }
             }
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenOpenInMain { url, ai_prompt }, .. }) => {
@@ -27507,7 +27997,7 @@ fn main() -> wry::Result<()> {
             Event::UserEvent(AppEvent::WindowCommand { command: AppCmd::LittleZenAiResult { ok, reply }, .. }) => {
                 if let Some(lz) = little_zen.as_mut() {
                     if lz.web_mode {
-                        lz.show_home(&app.ui_theme);
+                        lz.show_home(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
                     }
                     let payload = JsonVal::obj(vec![
                         ("ok", JsonVal::Bool(ok)),
@@ -27620,6 +28110,11 @@ fn main() -> wry::Result<()> {
                     if target_id == windows.primary_window_id {
                         app.window.set_focus();
                     } else if let Some(target) = windows.secondary.get_mut(&target_id) {
+                        target.sync_window_titlebar_theme();
+                        target.sync_window_icon();
+                        target.ensure_wallpaper_backdrop_shell();
+                        target.sync_wallpaper_backdrop();
+                        target.sync_all_ui();
                         target.window.set_visible(true);
                         target.window.set_focus();
                     }
@@ -27646,6 +28141,8 @@ fn main() -> wry::Result<()> {
                 // ownership (not only lifecycle/meta/media variants). Window-shell
                 // commands have no origin and retain their original routing.
                 let prev_theme = app.ui_theme.clone();
+                let prev_font = app.ui_font_preset.clone();
+                let prev_fsize = app.ui_font_size.clone();
                 if let Some(tab_id) = origin_tab_id {
                     if app.tabs.iter().any(|tab| tab.id == tab_id) {
                         app.execute(cmd);
@@ -27659,9 +28156,18 @@ fn main() -> wry::Result<()> {
                 } else if let Some(secondary) = windows.secondary.get_mut(&window_id) {
                     secondary.execute(cmd);
                 }
-                if prev_theme != app.ui_theme {
+                if prev_theme != app.ui_theme || prev_font != app.ui_font_preset || prev_fsize != app.ui_font_size {
                     if let Some(lz) = little_zen.as_ref() {
-                        lz.sync_meta(&app.ui_theme);
+                        lz.sync_meta(&app.ui_theme, &app.ui_font_preset, &app.ui_font_size);
+                    }
+                    if prev_theme != app.ui_theme {
+                        for sec in windows.secondary.values_mut() {
+                            sec.ui_theme = app.ui_theme.clone();
+                            sec.sync_window_titlebar_theme();
+                            sec.sync_window_icon();
+                            sec.sync_all_ui();
+                            sec.sync_wallpaper_backdrop();
+                        }
                     }
                 }
                 if !is_quiet_bg {
@@ -28029,7 +28535,7 @@ mod tests {
         assert!(CONTENT_AGENT_JS.contains("detectContextTargets(e, hasSelection)"));
         assert_eq!(TpBrowserApp::url_encode_utf8("Xin chào!"), "Xin%20ch%C3%A0o%21");
         assert!(TAB_SHELL_HTML.contains("fallbackWebFavicon"));
-        assert!(NEWTAB_HTML.contains("repeat(auto-fit, minmax(120px, 1fr))"));
+        assert!(NEWTAB_HTML.contains("bm-dock-tip") && NEWTAB_HTML.contains("bm-dock-add"));
     }
 
     #[test]
@@ -28097,8 +28603,8 @@ mod tests {
         assert_eq!(TpBrowserApp::normalize_ui_font_size("medium"), "medium");
         assert_eq!(TpBrowserApp::normalize_ui_font_size("other"), "large");
         let font_injected = inject_ui_fonts(TAB_SHELL_HTML);
-        assert!(font_injected.contains("EB Garamond TP"));
-        assert!(font_injected.contains("Cinzel TP"));
+        assert!(font_injected.contains("Lora TP"));
+        assert!(font_injected.contains("Philosopher TP"));
         for tmpl in [TAB_SHELL_HTML, TITLEBAR_HTML, SETTINGS_MODAL_HTML, NEWTAB_HTML, HISTORY_HTML, AI_PANEL_HTML] {
             let rendered = inject_ui_fonts(tmpl);
             assert!(rendered.len() < 1_500_000, "Rendered shell HTML too large ({} bytes) for WebView2 2MB NavigateToString limit", rendered.len());
@@ -28466,6 +28972,13 @@ mod tests {
             .filter_map(JsonVal::as_str)
             .collect();
         assert_eq!(tags, vec!["video", "Music"]);
+        let with_fav = r##"[{"title":"Docs","url":"https://docs.google.com","favicon":" https://ssl.gstatic.com/docs/documents/images/kix-favicon-2023q4.ico "},{"title":"Bad","url":"https://example.com","favicon":"javascript:alert(1)"}]"##;
+        let norm_fav = TpBrowserApp::normalize_bookmarks_json(with_fav).unwrap();
+        let parsed_fav = parse_json(&norm_fav).unwrap();
+        let fav_arr = parsed_fav.as_arr().unwrap();
+        assert_eq!(fav_arr[0].get("favicon").and_then(JsonVal::as_str), Some("https://ssl.gstatic.com/docs/documents/images/kix-favicon-2023q4.ico"));
+        assert!(fav_arr[1].get("favicon").is_none());
+        assert!(brand_assets_js().contains("window.__tpResolveFaviconUrl"));
         assert!(TpBrowserApp::normalize_bookmarks_json("{bad").is_none());
     }
 

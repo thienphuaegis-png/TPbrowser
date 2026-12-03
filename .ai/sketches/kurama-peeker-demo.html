@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="obsidian-gold">
+<head>
+  <meta charset="UTF-8" />
+  <title>Demo Bé Kurama Chibi Rình Mép Sidebar — TPbrowser</title>
+  <style>
+    :root {
+      --bg-app: #0c0e14;
+      --bg-side: rgba(16, 18, 26, 0.92);
+      --bg-web: #141720;
+      --bg-card: #1b202d;
+      --border: rgba(212, 175, 55, 0.28);
+      --border-soft: rgba(255, 255, 255, 0.10);
+      --text: #f5f2eb;
+      --muted: #9ca3af;
+      --accent: #e2be68;
+      --accent-bg: rgba(226, 190, 104, 0.16);
+      --seam: rgba(226, 190, 104, 0.45);
+    }
+    html[data-theme="carrara-light"] {
+      --bg-app: #f3efe6;
+      --bg-side: rgba(250, 248, 244, 0.96);
+      --bg-web: #ffffff;
+      --bg-card: #f6f2ea;
+      --border: rgba(138, 101, 24, 0.28);
+      --border-soft: rgba(20, 17, 12, 0.10);
+      --text: #14110c;
+      --muted: #5a5143;
+      --accent: #8a5e0b;
+      --accent-bg: rgba(138, 94, 11, 0.12);
+      --seam: rgba(138, 94, 24, 0.42);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg-app);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Thanh điều khiển Demo */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      padding: 12px 18px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pill-row {
+      display: inline-flex;
+      gap: 4px;
+      background: rgba(127, 127, 127, 0.10);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border-soft);
+    }
+    button.pill {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    button.pill.active {
+      background: var(--accent-bg);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    button.pill:hover:not(.active) {
+      color: var(--text);
+      background: rgba(127, 127, 127, 0.12);
+    }
+
+    /* Khung mô phỏng TPbrowser */
+    .stage-wrap {
+      flex: 1;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .browser-mock {
+      position: relative;
+      flex: 1;
+      min-height: 540px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      background: var(--bg-app);
+    }
+
+    /* Sidebar trái (196px giống chuẩn TPbrowser) */
+    .sidebar {
+      position: relative;
+      width: 196px;
+      flex-shrink: 0;
+      background: var(--bg-side);
+      border-right: 1px solid var(--seam);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 60;
+      overflow: hidden;
+    }
+    .sb-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sb-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #f0cf7b, #c5912c);
+      color: #161108;
+      font-weight: 800;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sb-drag {
+      flex: 1;
+      height: 24px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: rgba(127, 127, 127, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .sb-url {
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(127, 127, 127, 0.08);
+    }
+    .sb-tab {
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+    .sb-tab.active {
+      background: var(--accent-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .sb-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* Phần nội dung web bên phải */
+    .webview-pane {
+      position: relative;
+      flex: 1;
+      background: var(--bg-web);
+      padding: 24px 36px 24px 72px;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .web-badge {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .web-feed {
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .post-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .post-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .post-body {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* ================= KURAMA PEEKER ================= */
+    #kurama-peeker {
+      position: absolute;
+      top: 46%;
+      left: 196px;
+      transform: translateY(-50%) translateX(-28px);
+      z-index: 40;
+      pointer-events: auto;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), left 0.2s ease, top 0.25s ease;
+    }
+    #kurama-peeker svg {
+      overflow: visible;
+      display: block;
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+
+    /* Chế độ nằm TRONG mép sidebar (bị WebView2 bên phải cắt ở x=196px) */
+    .browser-mock[data-mount="inside-sidebar"] #kurama-peeker {
+      left: 196px;
+      transform: translateY(-50%) translateX(-100%);
+      z-index: 70;
+    }
+    .browser-mock[data-mount="inside-sidebar"] #kurama-peeker:hover {
+      transform: translateY(-50%) translateX(-92%);
+    }
+
+    /* Chế độ thò hẳn sang trang web (bên trái webview hoặc overlay riêng) */
+    .browser-mock[data-mount="spill-over"] #kurama-peeker:hover {
+      transform: translateY(-50%) translateX(-14px);
+    }
+
+    /* Giật mình thụt vào khi click */
+    #kurama-peeker.scared {
+      transform: translateY(-50%) translateX(-76px) !important;
+    }
+    .browser-mock[data-mount="inside-sidebar"] #kurama-peeker.scared {
+      transform: translateY(-50%) translateX(-138%) !important;
+    }
+
+    .kurama-body-anim {
+      animation: peek-breathe 4.2s ease-in-out infinite;
+      transform-origin: left center;
+    }
+    .kurama-tail-top {
+      animation: tail-wag-top 2.6s ease-in-out infinite;
+      transform-origin: 20px 48px;
+    }
+    .kurama-tail-bot {
+      animation: tail-wag-bot 2.8s ease-in-out infinite;
+      transform-origin: 20px 132px;
+    }
+    .kurama-ear-top {
+      animation: ear-twitch-top 5.2s ease-in-out infinite;
+      transform-origin: 42px 52px;
+    }
+    .kurama-ear-bot {
+      animation: ear-twitch-bot 5.2s ease-in-out infinite;
+      transform-origin: 42px 128px;
+    }
+    .kurama-pupil-auto {
+      animation: eye-spy 5s ease-in-out infinite;
+    }
+    .kurama-eyelid {
+      transform-origin: center;
+      transform: scaleY(0);
+      transition: transform 0.08s ease;
+    }
+    #kurama-peeker.blinking .kurama-eyelid {
+      transform: scaleY(1);
+    }
+
+    @keyframes peek-breathe {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(6px); }
+    }
+    @keyframes tail-wag-top {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-9deg); }
+    }
+    @keyframes tail-wag-bot {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(9deg); }
+    }
+    @keyframes ear-twitch-top {
+      0%, 84%, 100% { transform: rotate(0deg); }
+      88% { transform: rotate(-7deg); }
+      92% { transform: rotate(2deg); }
+    }
+    @keyframes ear-twitch-bot {
+      0%, 84%, 100% { transform: rotate(0deg); }
+      88% { transform: rotate(5deg); }
+      92% { transform: rotate(-2deg); }
+    }
+    @keyframes eye-spy {
+      0%, 15%   { transform: translate(1px, -4px); }
+      35%, 55%  { transform: translate(2px, 4px); }
+      70%, 85%  { transform: translate(3px, 0px); }
+      100%      { transform: translate(1px, -4px); }
+    }
+
+    /* Bong bóng thoại nho nhỏ khi click / hover */
+    .kurama-bubble {
+      position: absolute;
+      left: 78px;
+      top: -12px;
+      background: #1e140c;
+      color: #ffd778;
+      border: 1px solid rgba(255, 140, 59, 0.65);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+    .browser-mock[data-mount="inside-sidebar"] .kurama-bubble {
+      left: auto;
+      right: 92px;
+    }
+    #kurama-peeker:hover .kurama-bubble {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .note-bar {
+      font-size: 12.5px;
+      color: var(--muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 10px 14px;
+      line-height: 1.5;
+    }
+    .note-bar b { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <span class="brand">🦊 Demo Kurama Peeker</span>
+
+    <div class="ctrl-group">
+      <span>Kiểu vẽ:</span>
+      <div class="pill-row" id="grp_style">
+        <button class="pill active" data-style="refined">Bản Chibi tinh chỉnh (thêm tai nhúc nhích, má phính & râu cáo)</button>
+        <button class="pill" data-style="original">Đúng SVG gốc anh gửi</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>Vị trí kỹ thuật:</span>
+      <div class="pill-row" id="grp_mount">
+        <button class="pill active" data-mount="spill-over">Thò đầu sang Web (đặt trong WebView phải / Overlay)</button>
+        <button class="pill" data-mount="inside-sidebar">Bám mép trong Sidebar (tab_shell.html)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>Chiều cao:</span>
+      <div class="pill-row" id="grp_top">
+        <button class="pill" data-top="24%">Trên</button>
+        <button class="pill active" data-top="46%">Giữa</button>
+        <button class="pill" data-top="76%">Dưới</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span>Theme:</span>
+      <div class="pill-row" id="grp_theme">
+        <button class="pill active" data-theme="obsidian-gold">Tối</button>
+        <button class="pill" data-theme="carrara-light">Sáng</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="browser-mock" id="browser_mock" data-mount="spill-over">
+      <!-- Sidebar TPbrowser mô phỏng -->
+      <aside class="sidebar">
+        <div class="sb-top">
+          <div class="sb-logo">TP</div>
+          <div class="sb-drag">• • • •</div>
+        </div>
+        <div class="sb-url">🔒 facebook.com</div>
+        <div class="sb-tab active"><span class="sb-dot"></span>Facebook</div>
+        <div class="sb-tab"><span class="sb-dot" style="opacity:.4"></span>YouTube</div>
+        <div class="sb-tab"><span class="sb-dot" style="opacity:.4"></span>Google Sheets</div>
+        <div class="sb-tab"><span class="sb-dot" style="opacity:.4"></span>Không gian bắt đầu</div>
+      </aside>
+
+      <!-- Trang web mô phỏng -->
+      <main class="webview-pane">
+        <div class="web-badge">Rê chuột khắp vùng này để thấy mắt Cửu Vĩ liếc theo • Click vào bé để bé giật mình thụt lại</div>
+        <div class="web-feed">
+          <div class="post-card">
+            <div class="post-title">Bảng tin trang web (Child WebView2 bên phải)</div>
+            <div class="post-body">
+              Di chuyển con trỏ lên xuống quanh khung trang web này: đồng tử cáo đỏ của Kurama sẽ liếc theo con trỏ chuột theo thời gian thực. Nếu để chuột đứng yên 2.5 giây, Kurama sẽ tự động đảo mắt rình lên xuống và chớp mắt định kỳ.
+            </div>
+          </div>
+          <div class="post-card">
+            <div class="post-title">Khác biệt giữa 2 vị trí kỹ thuật trong TPbrowser</div>
+            <div class="post-body">
+              • <b>Thò đầu sang Web</b>: Đặt qua <code>content_agent.js</code> (ở mép trái mỗi tab <code>left: -18px</code>) hoặc qua một overlay WebView trong suốt đặt đè ranh giới — giữ nguyên 100% hiệu ứng thò đầu + hai chân trước đè lên trang web.<br/>
+              • <b>Bám mép trong Sidebar</b>: Đặt thuần trong <code>tab_shell.html</code> (0 RAM phát sinh, không đụng trang web ngoài) — bé Kurama sẽ áp sát vạch chia 196px ở bên trong Sidebar.
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Bé Kurama Peeker -->
+      <div id="kurama-peeker" title="Cửu Vĩ đang soi... (Bấm thử!)">
+        <div class="kurama-bubble" id="kurama_bubble">Đang hóng gì đó anh?</div>
+        <svg id="kurama_svg" viewBox="-14 0 138 180" width="96" height="135" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </div>
+
+    <div class="note-bar" id="tech_note">
+      <b>Đang xem: Bản Chibi tinh chỉnh + Thò đầu sang Web.</b> Bấm chuyển các nút ở thanh trên để so trực tiếp <b>SVG gốc</b> vs <b>Bản Chibi tinh chỉnh</b>, cũng như vị trí <b>Thò sang Web</b> vs <b>Nằm gọn trong Sidebar</b>.
+    </div>
+  </div>
+
+  <script>
+    const ORIGINAL_SVG = `
+      <defs>
+        <filter id="chakra-glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3" result="blur" />
+          <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+        <linearGradient id="fur-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#D94E1F" />
+          <stop offset="60%" stop-color="#FF6B1A" />
+          <stop offset="100%" stop-color="#FF8C3B" />
+        </linearGradient>
+      </defs>
+      <g class="kurama-body-anim" filter="url(#chakra-glow)">
+        <path class="kurama-tail-top" d="M 15 45 Q -15 20, 5 5 Q 25 25, 22 50 Z" fill="#FF7A29" />
+        <path class="kurama-tail-bot" d="M 15 135 Q -15 160, 5 175 Q 25 155, 22 130 Z" fill="#FF7A29" />
+        <g class="kurama-ear-top">
+          <path d="M 35 55 L 5 22 L 58 45 Z" fill="#D94E1F" stroke="#2B1105" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M 32 52 L 15 30 L 48 46 Z" fill="#2B1105" />
+        </g>
+        <g class="kurama-ear-bot">
+          <path d="M 35 125 L 5 158 L 58 135 Z" fill="#D94E1F" stroke="#2B1105" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M 32 128 L 15 150 L 48 134 Z" fill="#2B1105" />
+        </g>
+        <path d="M 15 48 C 65 35, 92 60, 92 90 C 92 120, 65 145, 15 132 Z" fill="url(#fur-grad)" stroke="#2B1105" stroke-width="2.5"/>
+        <path d="M 55 58 L 72 68 L 52 75 Z" fill="#2B1105" />
+        <path d="M 55 122 L 72 112 L 52 105 Z" fill="#2B1105" />
+        <g transform="translate(65, 70)">
+          <ellipse cx="0" cy="0" rx="11" ry="13" fill="#FF2A2A" stroke="#2B1105" stroke-width="2"/>
+          <ellipse class="kurama-pupil kurama-pupil-auto" cx="2" cy="0" rx="3" ry="9" fill="#1A0505"/>
+          <circle cx="4.5" cy="-4.5" r="2.2" fill="#FFFFFF"/>
+          <ellipse class="kurama-eyelid" cx="0" cy="0" rx="11.5" ry="13.5" fill="#FF7A29"/>
+        </g>
+        <g transform="translate(65, 110)">
+          <ellipse cx="0" cy="0" rx="11" ry="13" fill="#FF2A2A" stroke="#2B1105" stroke-width="2"/>
+          <ellipse class="kurama-pupil kurama-pupil-auto" cx="2" cy="0" rx="3" ry="9" fill="#1A0505"/>
+          <circle cx="4.5" cy="-4.5" r="2.2" fill="#FFFFFF"/>
+          <ellipse class="kurama-eyelid" cx="0" cy="0" rx="11.5" ry="13.5" fill="#FF7A29"/>
+        </g>
+        <ellipse cx="88" cy="90" rx="4" ry="6" fill="#2B1105"/>
+        <g>
+          <rect x="74" y="34" width="22" height="16" rx="8" fill="#FF8C3B" stroke="#2B1105" stroke-width="2.5"/>
+          <line x1="88" y1="39" x2="95" y2="39" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+          <line x1="88" y1="45" x2="95" y2="45" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+        </g>
+        <g>
+          <rect x="74" y="130" width="22" height="16" rx="8" fill="#FF8C3B" stroke="#2B1105" stroke-width="2.5"/>
+          <line x1="88" y1="135" x2="95" y2="135" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+          <line x1="88" y1="141" x2="95" y2="141" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </g>
+    `;
+
+    const REFINED_SVG = `
+      <defs>
+        <filter id="chakra-glow-2" x="-25%" y="-25%" width="150%" height="150%">
+          <feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="#ff8c2a" flood-opacity="0.55" />
+        </filter>
+        <linearGradient id="fur-grad-2" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#C94116" />
+          <stop offset="55%" stop-color="#FF6D1F" />
+          <stop offset="100%" stop-color="#FF9B48" />
+        </linearGradient>
+        <linearGradient id="muzzle-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#FFAF66" />
+          <stop offset="100%" stop-color="#FFD4A3" />
+        </linearGradient>
+      </defs>
+      <g class="kurama-body-anim" filter="url(#chakra-glow-2)">
+        <!-- Đuôi vẫy mềm -->
+        <path class="kurama-tail-top" d="M 18 46 Q -14 22, 6 6 Q 27 24, 24 52 Z" fill="#FF7E2D" stroke="#2B1105" stroke-width="2" stroke-linejoin="round"/>
+        <path class="kurama-tail-bot" d="M 18 134 Q -14 158, 6 174 Q 27 156, 24 128 Z" fill="#FF7E2D" stroke="#2B1105" stroke-width="2" stroke-linejoin="round"/>
+
+        <!-- Tai cáo nhọn có viền lông -->
+        <g class="kurama-ear-top">
+          <path d="M 34 55 L -4 16 L 60 44 Z" fill="#D94A1C" stroke="#2B1105" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M 31 51 L 10 26 L 49 45 Z" fill="#2B1105" />
+          <path d="M 27 48 L 19 36 L 35 45 Z" fill="#632610" />
+        </g>
+        <g class="kurama-ear-bot">
+          <path d="M 34 125 L -4 164 L 60 136 Z" fill="#D94A1C" stroke="#2B1105" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M 31 129 L 10 154 L 49 135 Z" fill="#2B1105" />
+          <path d="M 27 132 L 19 144 L 35 135 Z" fill="#632610" />
+        </g>
+
+        <!-- Má xù & đầu Chibi tròn mập -->
+        <path d="M 14 48 C 28 38, 42 40, 56 44 C 82 52, 98 68, 98 90 C 98 112, 82 128, 56 136 C 42 140, 28 142, 14 132 L 22 115 L 13 102 L 22 90 L 13 78 L 22 65 Z"
+              fill="url(#fur-grad-2)" stroke="#2B1105" stroke-width="2.5" stroke-linejoin="round"/>
+
+        <!-- Vùng mõm sáng hơn cho dễ thương -->
+        <ellipse cx="83" cy="90" rx="14" ry="20" fill="url(#muzzle-grad)" opacity="0.9"/>
+
+        <!-- Vệt đen đặc trưng quanh mắt & trán Kurama -->
+        <path d="M 45 55 L 68 62 L 47 72 L 38 64 Z" fill="#2B1105" />
+        <path d="M 45 125 L 68 118 L 47 108 L 38 116 Z" fill="#2B1105" />
+        <path d="M 31 86 L 47 90 L 31 94 Z" fill="#2B1105" opacity="0.88"/>
+
+        <!-- Mắt trên -->
+        <g transform="translate(65, 69)">
+          <ellipse cx="0" cy="0" rx="11.5" ry="13.5" fill="#FF2B2B" stroke="#2B1105" stroke-width="2.2"/>
+          <ellipse cx="0" cy="0" rx="9" ry="11" fill="#FF4D2E" opacity="0.5"/>
+          <ellipse class="kurama-pupil kurama-pupil-auto" cx="2" cy="0" rx="3" ry="9" fill="#180404"/>
+          <circle cx="4.5" cy="-4.5" r="2.6" fill="#FFFFFF"/>
+          <circle cx="-3" cy="5" r="1.3" fill="#FFD1D1" opacity="0.85"/>
+          <ellipse class="kurama-eyelid" cx="0" cy="0" rx="12" ry="14" fill="#FF7E2D" stroke="#2B1105" stroke-width="1.5"/>
+        </g>
+
+        <!-- Mắt dưới -->
+        <g transform="translate(65, 111)">
+          <ellipse cx="0" cy="0" rx="11.5" ry="13.5" fill="#FF2B2B" stroke="#2B1105" stroke-width="2.2"/>
+          <ellipse cx="0" cy="0" rx="9" ry="11" fill="#FF4D2E" opacity="0.5"/>
+          <ellipse class="kurama-pupil kurama-pupil-auto" cx="2" cy="0" rx="3" ry="9" fill="#180404"/>
+          <circle cx="4.5" cy="-4.5" r="2.6" fill="#FFFFFF"/>
+          <circle cx="-3" cy="5" r="1.3" fill="#FFD1D1" opacity="0.85"/>
+          <ellipse class="kurama-eyelid" cx="0" cy="0" rx="12" ry="14" fill="#FF7E2D" stroke="#2B1105" stroke-width="1.5"/>
+        </g>
+
+        <!-- 3 vệt râu Naruto trên mỗi má -->
+        <g stroke="#7A2A0E" stroke-width="1.7" stroke-linecap="round" opacity="0.85">
+          <line x1="66" y1="49" x2="77" y2="52" />
+          <line x1="69" y1="45" x2="80" y2="48" />
+          <line x1="66" y1="131" x2="77" y2="128" />
+          <line x1="69" y1="135" x2="80" y2="132" />
+        </g>
+
+        <!-- Mũi + Miệng chữ w nhỏ -->
+        <ellipse cx="91" cy="90" rx="4.2" ry="5.8" fill="#2B1105"/>
+        <ellipse cx="92.2" cy="88.3" rx="1.2" ry="1.8" fill="#FFFFFF" opacity="0.7"/>
+        <path d="M 85 83 Q 81 86, 84 90 Q 81 94, 85 97" fill="none" stroke="#2B1105" stroke-width="1.8" stroke-linecap="round"/>
+
+        <!-- Hai bàn chân trước bám mép -->
+        <g>
+          <rect x="77" y="34" width="23" height="16" rx="8" fill="#FF9847" stroke="#2B1105" stroke-width="2.4"/>
+          <ellipse cx="89" cy="42" rx="4" ry="3.5" fill="#3B1A0D" opacity="0.25"/>
+          <line x1="91" y1="39" x2="99" y2="39" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+          <line x1="91" y1="45" x2="99" y2="45" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+        </g>
+        <g>
+          <rect x="77" y="130" width="23" height="16" rx="8" fill="#FF9847" stroke="#2B1105" stroke-width="2.4"/>
+          <ellipse cx="89" cy="138" rx="4" ry="3.5" fill="#3B1A0D" opacity="0.25"/>
+          <line x1="91" y1="135" x2="99" y2="135" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+          <line x1="91" y1="141" x2="99" y2="141" stroke="#2B1105" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </g>
+    `;
+
+    const svgEl = document.getElementById("kurama_svg");
+    const peeker = document.getElementById("kurama-peeker");
+    const mock = document.getElementById("browser_mock");
+    const bubble = document.getElementById("kurama_bubble");
+    const noteEl = document.getElementById("tech_note");
+    let currentStyle = "refined";
+    let idleTimer = null;
+
+    function renderKuramaSvg() {
+      svgEl.innerHTML = currentStyle === "original" ? ORIGINAL_SVG : REFINED_SVG;
+    }
+    renderKuramaSvg();
+
+    function updateNote() {
+      const styleLbl = currentStyle === "original" ? "SVG gốc anh gửi" : "Bản Chibi tinh chỉnh";
+      const mount = mock.getAttribute("data-mount");
+      const mountLbl = mount === "inside-sidebar"
+        ? "Bám mép trong Sidebar (tab_shell.html — 0 tốn RAM, bị cạnh phải Sidebar cắt gọn)"
+        : "Thò đầu sang Web (đè lên trang Web bên phải)";
+      noteEl.innerHTML = `<b>Đang xem: ${styleLbl} • ${mountLbl}.</b> Rê chuột quanh vùng trang web để mắt Kurama liếc theo hoặc click vào bé để xem phản ứng thụt đầu.`;
+    }
+
+    function wireGroup(groupId, attr, cb) {
+      const grp = document.getElementById(groupId);
+      grp.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button.pill");
+        if (!btn) return;
+        grp.querySelectorAll("button.pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        cb(btn.getAttribute(attr));
+      });
+    }
+
+    wireGroup("grp_style", "data-style", (v) => { currentStyle = v; renderKuramaSvg(); updateNote(); });
+    wireGroup("grp_mount", "data-mount", (v) => { mock.setAttribute("data-mount", v); updateNote(); });
+    wireGroup("grp_top", "data-top", (v) => { peeker.style.top = v; });
+    wireGroup("grp_theme", "data-theme", (v) => { document.documentElement.setAttribute("data-theme", v); });
+
+    // Liếc mắt theo chuột + tự chuyển lại eye-spy khi chuột nghỉ 2.5s
+    window.addEventListener("mousemove", (e) => {
+      const pupils = svgEl.querySelectorAll(".kurama-pupil");
+      const rect = peeker.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.55;
+      const cy = rect.top + rect.height / 2;
+      const angle = Math.atan2(e.clientY - cy, e.clientX - cx);
+      const dist = Math.min(4.2, Math.hypot(e.clientX - cx, e.clientY - cy) / 28);
+      const mx = Math.cos(angle) * dist;
+      const my = Math.sin(angle) * dist;
+      pupils.forEach(p => {
+        p.style.animation = "none";
+        p.style.transform = `translate(${mx.toFixed(2)}px, ${my.toFixed(2)}px)`;
+      });
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        svgEl.querySelectorAll(".kurama-pupil").forEach(p => {
+          p.style.animation = "";
+          p.style.transform = "";
+        });
+      }, 2500);
+    });
+
+    // Click vào Kurama -> giật mình thụt vào 1 giây + đổi lời thoại vui
+    const QUIPS = ["Bị phát hiện rồi!", "Đang rình phụ anh nè", "Ủa bấm trúng mũi!", "Cửu Vĩ canh tab đây"];
+    let quipIdx = 0;
+    peeker.addEventListener("click", () => {
+      quipIdx = (quipIdx + 1) % QUIPS.length;
+      bubble.textContent = QUIPS[quipIdx];
+      peeker.classList.add("scared");
+      setTimeout(() => peeker.classList.remove("scared"), 950);
+    });
+
+    // Chớp mắt tự nhiên ngẫu nhiên mỗi 3.5-6s
+    function scheduleBlink() {
+      const wait = 3500 + Math.random() * 2600;
+      setTimeout(() => {
+        peeker.classList.add("blinking");
+        setTimeout(() => {
+          peeker.classList.remove("blinking");
+          scheduleBlink();
+        }, 140);
+      }, wait);
+    }
+    scheduleBlink();
+  </script>
+</body>
+</html>

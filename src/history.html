@@ -505,6 +505,9 @@
     }
 
     function faviconUrlFor(url) {
+      if (typeof window !== "undefined" && typeof window.__tpResolveFaviconUrl === "function") {
+        return window.__tpResolveFaviconUrl(url, "", 64);
+      }
       var host = hostOf(url);
       if (!host) return "";
       return "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(host);
@@ -588,10 +591,14 @@
       var row = document.createElement("div");
       row.className = "row";
       row.title = (title || url) + "\n" + url;
+      row.onmousedown = function (ev) {
+        if (ev.button === 1) ev.preventDefault();
+      };
       row.onclick = function (ev) { openEntry(url, title, openNewDefault, ev); };
       row.onauxclick = function (ev) {
         if (ev.button === 1) {
           ev.preventDefault();
+          ev.stopPropagation();
           openEntry(url, title, true, ev);
         }
       };

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Demo: Ô Kéo Di Chuyển &amp; Đổi Tên Ghim Sidebar</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0B0D13;
+    color: #F4EFE6;
+    font-family: "Segoe UI", sans-serif;
+    padding: 20px;
+  }
+  h1 { font-size: 17px; color: #E2BE68; margin-bottom: 6px; }
+  .sub { font-size: 12px; color: #9CA3AF; margin-bottom: 16px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .col {
+    background: rgba(18, 20, 28, 0.92);
+    border: 1px solid rgba(212, 175, 55, 0.25);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .col.rec { border-color: rgba(212, 175, 55, 0.72); }
+  .col.bad { border-color: rgba(239, 68, 68, 0.45); }
+  .badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(212, 175, 55, 0.16);
+    color: #E2BE68;
+  }
+  .col.bad .badge { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; }
+
+  .sb {
+    background: linear-gradient(180deg, rgba(22, 23, 30, 0.96), rgba(34, 27, 16, 0.88));
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+    padding: 10px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .wrow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+  }
+  .logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: radial-gradient(circle, #7C3AED, #1E1B4B);
+    border: 1px solid rgba(212,175,55,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 12px;
+    color: #E2BE68;
+    flex-shrink: 0;
+  }
+  .wctrls { display: flex; gap: 2px; flex-shrink: 0; }
+  .wbtn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9CA3AF;
+    font-size: 12px;
+  }
+  .wbtn.max {
+    background: rgba(212,175,55,0.14);
+    border: 1px solid rgba(212,175,55,0.4);
+    color: #E2BE68;
+  }
+  .pin-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(212,175,55,0.16);
+    border: 1px solid rgba(212,175,55,0.45);
+    color: #E2BE68;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .drag-empty { flex: 1; height: 24px; }
+
+  .drag-a {
+    flex: 1;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(212, 175, 55, 0.24);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: rgba(226, 190, 104, 0.72);
+  }
+  .dots {
+    display: grid;
+    grid-template-columns: repeat(4, 3px);
+    grid-template-rows: repeat(2, 3px);
+    gap: 3px;
+  }
+  .dots span { width: 3px; height: 3px; border-radius: 50%; background: rgba(226,190,104,0.68); display: block; }
+
+  .drag-b {
+    flex: 1;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(212, 175, 55, 0.05);
+    border: 1px dashed rgba(212, 175, 55, 0.36);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(226, 190, 104, 0.85);
+    font-size: 12px;
+  }
+
+  .drag-c {
+    flex: 1;
+    height: 24px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bar { width: 26px; height: 3px; border-radius: 99px; background: rgba(226, 190, 104, 0.55); }
+
+  .url-mock {
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 9px;
+    padding: 6px 8px;
+    font-size: 11px;
+    color: #CBD5E1;
+    background: rgba(255,255,255,0.03);
+  }
+  .ctx-menu {
+    background: rgba(16, 19, 27, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11.5px;
+    color: #E5E7EB;
+  }
+  .ctx-item { padding: 5px 8px; border-radius: 6px; }
+  .ctx-item.hi {
+    background: rgba(212, 175, 55, 0.16);
+    color: #E2BE68;
+    font-weight: 600;
+  }
+  .ctx-item.dim { color: #6B7280; }
+</style>
+</head>
+<body>
+  <h1>Demo: Bỏ Nút Ghim Phía Trên → Ô Kéo Chữ Nhật &amp; Đổi Tên Ghim Sidebar Gọn</h1>
+  <div class="sub">So sánh trực quan hàng trên cùng Sidebar và dòng lệnh trong Menu chuột phải</div>
+  <div class="grid">
+    <div class="col bad">
+      <span class="badge">HIỆN TẠI</span>
+      <div class="sb">
+        <div class="wrow">
+          <div class="logo">TP</div>
+          <div class="drag-empty"></div>
+          <div class="pin-btn">📌</div>
+          <div class="wctrls"><div class="wbtn">—</div><div class="wbtn max">❐</div><div class="wbtn">×</div></div>
+        </div>
+        <div class="url-mock">🔒 youtube.com</div>
+      </div>
+      <div class="ctx-menu">
+        <div class="ctx-item dim">📜 Chụp toàn trang</div>
+        <div class="ctx-item hi">⇄ Bật Compact Mode (Ẩn gọn cạnh trái)</div>
+        <div class="ctx-item dim">Cửa sổ mới</div>
+      </div>
+    </div>
+
+    <div class="col rec">
+      <span class="badge">PHƯƠNG ÁN A (Đề xuất)</span>
+      <div class="sb">
+        <div class="wrow">
+          <div class="logo">TP</div>
+          <div class="drag-a"><div class="dots"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+          <div class="wctrls"><div class="wbtn">—</div><div class="wbtn max">❐</div><div class="wbtn">×</div></div>
+        </div>
+        <div class="url-mock">🔒 youtube.com</div>
+      </div>
+      <div class="ctx-menu">
+        <div class="ctx-item dim">📜 Chụp toàn trang</div>
+        <div class="ctx-item hi">📌 Ghim Sidebar / ⇄ Bỏ ghim Sidebar</div>
+        <div class="ctx-item dim">Cửa sổ mới</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <span class="badge">PHƯƠNG ÁN B</span>
+      <div class="sb">
+        <div class="wrow">
+          <div class="logo">TP</div>
+          <div class="drag-b">✥</div>
+          <div class="wctrls"><div class="wbtn">—</div><div class="wbtn max">❐</div><div class="wbtn">×</div></div>
+        </div>
+        <div class="url-mock">🔒 youtube.com</div>
+      </div>
+      <div class="ctx-menu">
+        <div class="ctx-item dim">📜 Chụp toàn trang</div>
+        <div class="ctx-item hi">📌 Ghim Sidebar / ⇄ Bỏ ghim Sidebar</div>
+        <div class="ctx-item dim">Cửa sổ mới</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <span class="badge">PHƯƠNG ÁN C</span>
+      <div class="sb">
+        <div class="wrow">
+          <div class="logo">TP</div>
+          <div class="drag-c"><div class="bar"></div></div>
+          <div class="wctrls"><div class="wbtn">—</div><div class="wbtn max">❐</div><div class="wbtn">×</div></div>
+        </div>
+        <div class="url-mock">🔒 youtube.com</div>
+      </div>
+      <div class="ctx-menu">
+        <div class="ctx-item dim">📜 Chụp toàn trang</div>
+        <div class="ctx-item hi">📌 Ghim Sidebar / ⇄ Bỏ ghim Sidebar</div>
+        <div class="ctx-item dim">Cửa sổ mới</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

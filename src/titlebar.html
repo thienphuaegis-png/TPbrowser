@@ -2292,6 +2292,9 @@
       if (t.url === "tp://newtab" || t.url === "tp://history" || t.url === "tp://workspace") {
         return window.__tpResolveBrandAsset ? window.__tpResolveBrandAsset("app", currentLogoStyle, currentTheme) : "";
       }
+      if (window.__tpResolveFaviconUrl) {
+        return window.__tpResolveFaviconUrl(t.url, t.favicon, 32);
+      }
       if (t.favicon) return t.favicon;
       try {
         if (t.url && (t.url.startsWith("http://") || t.url.startsWith("https://"))) {
@@ -2317,6 +2320,19 @@
           if (bm.keyword) metaParts.push("Từ khóa: @" + bm.keyword);
           if (Array.isArray(bm.tags) && bm.tags.length) metaParts.push("Tags: " + bm.tags.map(function(t){ return "#" + t; }).join(" "));
           a.title = (bm.title || bm.url) + (metaParts.length ? " (" + metaParts.join(" • ") + ")" : "") + " — Bấm để mở tab mới";
+          a.addEventListener("mousedown", function(ev) {
+            if (ev.button === 1) {
+              ev.preventDefault();
+              ev.stopPropagation();
+            }
+          });
+          a.addEventListener("auxclick", function(ev) {
+            if (ev.button === 1) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              sendRust({ cmd: "new_tab", url: bm.url, isolated: false });
+            }
+          });
           a.onclick = function(e) {
             e.preventDefault();
             sendRust({ cmd: "new_tab", url: bm.url, isolated: false });
@@ -2329,11 +2345,18 @@
 
           var fav = document.createElement("img");
           fav.className = "tb-bm-fav";
-          try {
-            var host = new URL(bm.url).hostname;
-            fav.src = "https://www.google.com/s2/favicons?sz=32&domain=" + encodeURIComponent(host);
-          } catch (_) {
-            fav.src = fallbackWebFavicon();
+          var resolvedFav = window.__tpResolveFaviconUrl
+            ? window.__tpResolveFaviconUrl(bm.url, bm.favicon, 32)
+            : "";
+          if (resolvedFav) {
+            fav.src = resolvedFav;
+          } else {
+            try {
+              var host = new URL(bm.url).hostname;
+              fav.src = "https://www.google.com/s2/favicons?sz=32&domain=" + encodeURIComponent(host);
+            } catch (_) {
+              fav.src = fallbackWebFavicon();
+            }
           }
           fav.onerror = function() { fav.onerror = null; fav.src = fallbackWebFavicon(); };
           a.appendChild(fav);
@@ -2396,6 +2419,56 @@
       box.appendChild(zone);
     }
 
+    var horizMidCloseState = null;
+    var horizLastMidCloseByTab = Object.create(null);
+    function clearHorizMidCloseSoon() {
+      setTimeout(function() { horizMidCloseState = null; }, 0);
+    }
+    window.addEventListener("pointerup", function(ev) {
+      if (ev.button === 1 && horizMidCloseState) clearHorizMidCloseSoon();
+    }, true);
+    window.addEventListener("mouseup", function(ev) {
+      if (ev.button === 1 && horizMidCloseState) clearHorizMidCloseSoon();
+    }, true);
+    window.addEventListener("blur", function() { horizMidCloseState = null; });
+
+    function bindHorizMiddleClickCloseTab(el, tabId) {
+      function arm(ev) {
+        if (ev.button !== 1) return;
+        if (!horizMidCloseState || horizMidCloseState.tabId !== tabId || horizMidCloseState.closed) {
+          horizMidCloseState = { tabId: tabId, at: Date.now(), closed: false };
+        }
+      }
+      function finish(ev) {
+        if (ev.button !== 1) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var now = Date.now();
+        if (horizMidCloseState && horizMidCloseState.tabId === tabId) {
+          if (horizMidCloseState.closed) return;
+          horizMidCloseState.closed = true;
+          horizLastMidCloseByTab[tabId] = now;
+          sendRust({ cmd: "close_tab_by_id", tab_id: tabId });
+          return;
+        }
+        if (ev.type === "auxclick" && (!horizLastMidCloseByTab[tabId] || (now - horizLastMidCloseByTab[tabId]) > 250)) {
+          horizLastMidCloseByTab[tabId] = now;
+          sendRust({ cmd: "close_tab_by_id", tab_id: tabId });
+        }
+      }
+      el.addEventListener("pointerdown", arm);
+      el.addEventListener("mousedown", function(ev) {
+        if (ev.button === 1) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          arm(ev);
+        }
+      });
+      el.addEventListener("pointerup", finish);
+      el.addEventListener("mouseup", finish);
+      el.addEventListener("auxclick", finish);
+    }
+
     function renderHorizontalTopTabs(tabs, activeIdx) {
       var box = document.getElementById("tb_horiz_tabs");
       if (!box) return;
@@ -2409,19 +2482,11 @@
           var isAct = idx === activeIdx;
           item.className = "tb-tab-item tb-no-drag" + (isAct ? " active" : "") + (t.sleeping ? " sleeping" : "");
           item.title = (t.title || t.url || "") + (t.sleeping ? " (Đang ngủ đông)" : "");
-          item.onclick = function() { sendRust({ cmd: "focus_index", index: t.native_idx }); };
-          item.addEventListener("mousedown", function(ev) {
-            if (ev.button === 1 && !t.worker_kind) {
-              ev.preventDefault();
-            }
-          });
-          item.addEventListener("auxclick", function(ev) {
-            if (ev.button === 1 && !t.worker_kind) {
-              ev.preventDefault();
-              ev.stopPropagation();
-              sendRust({ cmd: "close_tab_by_id", tab_id: t.id });
-            }
-          });
+          item.onclick = function(ev) {
+            if (ev && ev.button === 1) return;
+            sendRust({ cmd: "focus_index", index: t.native_idx });
+          };
+          bindHorizMiddleClickCloseTab(item, t.id);
           item.addEventListener("contextmenu", function(ev) {
             ev.preventDefault();
             ev.stopPropagation();

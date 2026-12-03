@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Chuột Giữa (Con Lăn)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #101218;
+      color: #f3efe6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: min(640px, 100%);
+      background: #181c26;
+      border: 1px solid rgba(212, 175, 55, 0.32);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      color: #f0cf7b;
+    }
+    p.sub {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      color: #b7becb;
+      line-height: 1.45;
+    }
+    .zone {
+      user-select: none;
+      border: 2px dashed rgba(212, 175, 55, 0.55);
+      border-radius: 14px;
+      padding: 36px 20px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+    .zone.hit {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: #34d399;
+      transform: scale(0.99);
+    }
+    .zone-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .zone-hint {
+      font-size: 12.5px;
+      color: #9ca3af;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .stat {
+      background: #12151e;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat .lbl {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-bottom: 4px;
+    }
+    .stat .val {
+      font-size: 20px;
+      font-weight: 700;
+      color: #f0cf7b;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat.ok .val { color: #34d399; }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.08);
+      color: #f3efe6;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.14); }
+    pre {
+      margin: 0;
+      height: 170px;
+      overflow-y: auto;
+      background: #0d1017;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      font-family: Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Kiểm Tra Chuột Giữa (Nút Con Lăn)</h1>
+    <p class="sub">
+      Bấm nút con lăn (chuột giữa) vào khung bên dưới vài lần. Nếu các bộ đếm <b>nhảy số ngay</b> → chuột vẫn ăn bình thường. Nếu bấm mà tất cả đều đứng <b>0</b> → nút chuột giữa phần cứng đang không ăn hoặc chập.
+    </p>
+
+    <div id="zone" class="zone">
+      <div class="zone-title">BẤM CHUỘT GIỮA (CON LĂN) VÀO ĐÂY</div>
+      <div class="zone-hint">Hỗ trợ test cả bấm nhanh, giữ lâu, và kiểm tra rung/cuộn nhầm</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat" id="box_down"><div class="lbl">mousedown (btn=1)</div><div class="val" id="c_down">0</div></div>
+      <div class="stat" id="box_up"><div class="lbl">mouseup (btn=1)</div><div class="val" id="c_up">0</div></div>
+      <div class="stat" id="box_aux"><div class="lbl">auxclick (btn=1)</div><div class="val" id="c_aux">0</div></div>
+      <div class="stat" id="box_wheel"><div class="lbl">wheel rung khi bấm</div><div class="val" id="c_wheel">0</div></div>
+    </div>
+
+    <div class="toolbar">
+      <span id="status">Chờ thao tác chuột giữa...</span>
+      <button type="button" id="reset_btn">Xóa log</button>
+    </div>
+    <pre id="log"></pre>
+  </div>
+
+  <script>
+    const zone = document.getElementById("zone");
+    const logEl = document.getElementById("log");
+    const statusEl = document.getElementById("status");
+    const counts = { down: 0, up: 0, aux: 0, wheel: 0 };
+    let lastDownAt = 0;
+
+    function addLog(msg) {
+      const t = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+      logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent;
+    }
+
+    function flash() {
+      zone.classList.add("hit");
+      clearTimeout(zone._tm);
+      zone._tm = setTimeout(() => zone.classList.remove("hit"), 140);
+    }
+
+    zone.addEventListener("mousedown", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        counts.down++;
+        lastDownAt = performance.now();
+        document.getElementById("c_down").textContent = counts.down;
+        document.getElementById("box_down").classList.add("ok");
+        statusEl.textContent = "Đã nhận CHUỘT GIỮA nhấn xuống!";
+        addLog(`mousedown  button=1 (đang nhấn nút con lăn) @ (${Math.round(e.clientX)}, ${Math.round(e.clientY)})`);
+        flash();
+      } else {
+        addLog(`mousedown  button=${e.button} (${e.button === 0 ? "chuột trái" : "chuột phải"})`);
+      }
+    });
+
+    zone.addEventListener("mouseup", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        counts.up++;
+        const holdMs = lastDownAt ? Math.round(performance.now() - lastDownAt) : 0;
+        document.getElementById("c_up").textContent = counts.up;
+        document.getElementById("box_up").classList.add("ok");
+        statusEl.textContent = `Chuột giữa HOẠT ĐỘNG TỐT (giữ ${holdMs}ms)`;
+        addLog(`mouseup    button=1 (nhả con lăn, giữ ${holdMs}ms)`);
+      }
+    });
+
+    zone.addEventListener("auxclick", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        counts.aux++;
+        document.getElementById("c_aux").textContent = counts.aux;
+        document.getElementById("box_aux").classList.add("ok");
+        addLog(`auxclick   button=1 (Chromium phát auxclick OK)`);
+      }
+    });
+
+    zone.addEventListener("wheel", (e) => {
+      if (performance.now() - lastDownAt < 350) {
+        counts.wheel++;
+        document.getElementById("c_wheel").textContent = counts.wheel;
+        addLog(`wheel      deltaY=${Math.round(e.deltaY)} (con lăn bị xoay nhẹ lúc bấm)`);
+      }
+    }, { passive: true });
+
+    document.getElementById("reset_btn").onclick = () => {
+      counts.down = counts.up = counts.aux = counts.wheel = 0;
+      ["c_down", "c_up", "c_aux", "c_wheel"].forEach(id => document.getElementById(id).textContent = "0");
+      ["box_down", "box_up", "box_aux"].forEach(id => document.getElementById(id).classList.remove("ok"));
+      statusEl.textContent = "Đã reset, mời bấm lại chuột giữa...";
+      logEl.textContent = "";
+    };
+  </script>
+</body>
+</html>

@@ -8,8 +8,8 @@
 /*__TP_FONT_FACE__*/
   :root, html[data-theme="obsidian-gold"] {
     color-scheme: dark;
-    --font-heading: var(--tp-font-display, "Cinzel TP", "EB Garamond TP", Georgia, serif);
-    --font-sans: var(--tp-font-body, "EB Garamond TP", "Segoe UI Variable", Georgia, serif);
+    --font-heading: var(--tp-font-display, "Philosopher TP", "Lora TP", Georgia, serif);
+    --font-sans: var(--tp-font-body, "Lora TP", "Segoe UI Variable", Georgia, serif);
     --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
     --backdrop-bg: rgba(7, 8, 12, 0.68);
     --bg-main: #0D0F14;
@@ -128,7 +128,7 @@
     border-radius: 16px;
     box-shadow: var(--frame-shadow);
     display: grid;
-    grid-template-columns: 232px 1fr;
+    grid-template-columns: 196px 1fr;
     overflow: hidden;
     transform: scale(1) translateY(0);
     opacity: 1;
@@ -280,27 +280,25 @@
     overflow: hidden;
   }
   .zs-topbar {
-    padding: 16px 22px 13px 24px;
+    padding: 15px 22px 12px 24px;
     border-bottom: 1px solid var(--border-subtle);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-shrink: 0;
   }
   .zs-sec-title {
     font-family: var(--font-heading);
-    font-size: 23px;
+    font-size: 22px;
     font-weight: 700;
     color: var(--gold-bright);
-    letter-spacing: 0.35px;
+    letter-spacing: 0.3px;
     line-height: 1.15;
-    margin-bottom: 3px;
+    margin-bottom: 0;
   }
   .zs-sec-desc {
-    font-size: 11.5px;
-    color: var(--text-muted);
-    line-height: 1.4;
+    display: none;
   }
   .zs-close-btn {
     width: 30px;
@@ -378,13 +376,14 @@
     font-size: var(--tp-fs-md, 14.5px);
     font-weight: 600;
     color: var(--text-main);
-    margin-bottom: 2px;
+    margin-bottom: 0;
   }
   .setting-info span {
     display: block;
     font-size: var(--tp-fs-sm, 12.5px);
     color: var(--text-muted);
-    line-height: 1.44;
+    line-height: 1.42;
+    margin-top: 2px;
   }
 
   /* CONTROLS: SEGMENTED, SWITCH, INPUT */
@@ -931,35 +930,35 @@
           <nav class="zs-nav">
             <button type="button" class="zs-tab-btn active" data-tab="look_feel" onclick="switchTab('look_feel')">
               <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" stroke="none"/></svg>
-              <span>Giao Diện (Look &amp; Feel)</span>
+              <span>Giao Diện</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="tabs" onclick="switchTab('tabs')">
               <svg class="ui-ico" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
-              <span>Tab &amp; Khung Hình</span>
+              <span>Tab &amp; Khung</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="ai_cowork" onclick="switchTab('ai_cowork')">
               <svg class="ui-ico" viewBox="0 0 16 16"><rect x="3" y="4.5" width="10" height="8.5" rx="2.5"/><path d="M8 2v2.5M6 8.2h.01M10 8.2h.01M6 10.8h4"/></svg>
-              <span>Trợ Lý AI Cowork</span>
+              <span>AI Cowork</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="side_panels" onclick="switchTab('side_panels')">
               <svg class="ui-ico" viewBox="0 0 16 16"><path d="M3 3.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H6l-3.2 2v-2H3A1.5 1.5 0 0 1 1.5 11V5A1.5 1.5 0 0 1 3 3.5Z"/></svg>
-              <span>Chat &amp; Ngăn Ứng Dụng</span>
+              <span>Chat &amp; Ứng Dụng</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="extensions" onclick="switchTab('extensions')">
               <svg class="ui-ico" viewBox="0 0 16 16"><path d="M6.2 3a1.5 1.5 0 0 1 3 0v1h2.3a1 1 0 0 1 1 1v2.2h1a1.5 1.5 0 0 1 0 3h-1V12.5a1 1 0 0 1-1 1H9.2v-1a1.5 1.5 0 0 0-3 0v1H3.5a1 1 0 0 1-1-1V9.8h1a1.5 1.5 0 0 0 0-3h-1V5a1 1 0 0 1 1-1h2.7V3z"/></svg>
-              <span>Tiện Ích (Extensions)</span>
+              <span>Tiện Ích</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="privacy" onclick="switchTab('privacy')">
               <svg class="ui-ico" viewBox="0 0 16 16"><path d="M8 2L3 4.2v3.6c0 3.2 2.1 5.4 5 6.4 2.9-1 5-3.2 5-6.4V4.2L8 2Z"/><path d="M5.8 8.1l1.5 1.5 3-3.1"/></svg>
-              <span>Bảo Mật &amp; uBlock</span>
+              <span>Bảo Mật</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="shortcuts" onclick="switchTab('shortcuts')">
               <svg class="ui-ico" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8.5" rx="2"/><path d="M4.5 7h1M7.5 7h1M10.5 7h1M4.5 10h7"/></svg>
-              <span>Phím Tắt (Shortcuts)</span>
+              <span>Phím Tắt</span>
             </button>
             <button type="button" class="zs-tab-btn" data-tab="about" onclick="switchTab('about')">
               <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.75h.01" stroke-width="2" stroke-linecap="round"/></svg>
-              <span>Thông Tin &amp; Cập Nhật</span>
+              <span>Thông Tin</span>
             </button>
           </nav>
         </div>
@@ -974,8 +973,8 @@
       <section class="zs-main">
         <header class="zs-topbar">
           <div>
-            <h2 class="zs-sec-title" id="zs_title">Giao Diện &amp; Thẩm Mỹ (Look &amp; Feel)</h2>
-            <p class="zs-sec-desc" id="zs_desc">Tùy biến bảng màu Vàng Đồng Cổ Điển, phong cách biểu tượng và thanh địa chỉ nổi kiểu Zen Browser.</p>
+            <h2 class="zs-sec-title" id="zs_title">Giao Diện &amp; Thẩm Mỹ</h2>
+            <p class="zs-sec-desc" id="zs_desc"></p>
           </div>
           <button type="button" class="zs-close-btn" onclick="requestCloseModal()" title="Đóng Cài Đặt (Esc)" aria-label="Đóng Cài Đặt">
             <svg class="ui-ico" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
@@ -989,8 +988,7 @@
               <div class="group-eyebrow">Thẩm Mỹ AURELIA</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tông màu giao diện (AURELIA Theme)</b>
-                  <span>Đồng bộ tức thì giữa Đen Đá Cẩm Thạch &amp; Vàng Đồng và Ngọc Trắng Carrara trên mọi khung hình.</span>
+                  <b>Tông Màu Giao Diện</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_theme_dark" onclick="applySetting('ui_theme', 'obsidian-gold')">
@@ -1008,11 +1006,10 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Kiểu Font Giao Diện (Typography)</b>
-                  <span>Chọn bộ font SilverMU (EB Garamond tiếng Việt sắc nét + Cinzel cho tiêu đề) hoặc font hệ thống Segoe UI mặc định.</span>
+                  <b>Kiểu Font Giao Diện</b>
                 </div>
                 <div class="pill-segmented">
-                  <button type="button" class="pill-seg-btn active" id="seg_font_silvermu" onclick="applySetting('ui_font_preset', 'silvermu')">SilverMU (EB Garamond)</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_font_silvermu" onclick="applySetting('ui_font_preset', 'silvermu')">Cổ Điển (AURELIA)</button>
                   <button type="button" class="pill-seg-btn" id="seg_font_system" onclick="applySetting('ui_font_preset', 'system')">Hệ thống (Segoe UI)</button>
                 </div>
               </div>
@@ -1020,7 +1017,6 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <b>Cỡ Chữ Giao Diện</b>
-                  <span>Điều chỉnh độ lớn chữ trên Sidebar, Thanh trên, Trang Mới và Cài Đặt cho dễ nhìn hơn.</span>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn" id="seg_fsize_medium" onclick="applySetting('ui_font_size', 'medium')">Vừa (12px)</button>
@@ -1033,8 +1029,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Phong cách Logo &amp; Biểu tượng TPbrowser</b>
-                  <span>Chuyển qua lại giữa Bộ 1 (Dải Lụa 3D mềm mại) và Bộ 2 (Mũi Tên sắc nét) hoặc tải ảnh Logo riêng cho nút góc trên Sidebar.</span>
+                  <b>Phong Cách Logo TPbrowser</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_logo_ribbon" onclick="applySetting('logo_style', 'ribbon')">Dải Lụa 3D</button>
@@ -1049,9 +1044,8 @@
                     <span id="logo_custom_fallback" style="font-family:var(--font-heading);font-weight:800;font-size:13px;color:var(--gold-bright);">TP</span>
                   </div>
                   <div class="setting-info">
-                    <b>Ảnh Logo Riêng (Tùy chọn)</b>
-                    <span id="lbl_custom_logo">Đang dùng biểu tượng chuẩn TPbrowser</span>
-                    <span style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:2px;">Hỗ trợ PNG, JPG, WebP, AVIF và GIF động (≤ 20 MB).</span>
+                    <b>Ảnh Logo Riêng</b>
+                    <span id="lbl_custom_logo">Đang dùng biểu tượng chuẩn • Hỗ trợ PNG, JPG, WebP, AVIF, GIF ≤ 20 MB</span>
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0;">
@@ -1064,22 +1058,20 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Thanh địa chỉ nổi trên Trang Mới (Floating Omnibox)</b>
-                  <span>Hiển thị thanh tìm kiếm và giao việc nhanh <code>@ai</code> nổi tại trung tâm Trang Bắt Đầu (<code>tp://newtab</code>).</span>
+                  <b>Thanh Tìm Kiếm Nổi Trên Trang Mới</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_floating_omnibox" onclick="toggleBoolSetting('floating_omnibox')" aria-label="Floating Omnibox"></button>
               </div>
             </div>
 
             <div class="setting-group">
-              <div class="group-eyebrow">Thanh URL Sidebar Kiểu Zen (zen.urlbar.*)</div>
+              <div class="group-eyebrow">Thanh URL Sidebar</div>
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Kiểu bung thanh URL khi bấm / <code>Ctrl+L</code></b>
-                  <span>Đối chuẩn Zen Browser: chọn nổi giữa màn hình ngay khi bấm (<code>float</code>), chỉ nổi khi bắt đầu gõ, hoặc sửa gọn trong Sidebar.</span>
+                  <b>Kiểu Mở Thanh URL Khi Bấm / <code>Ctrl+L</code></b>
                 </div>
                 <div class="pill-segmented">
-                  <button type="button" class="pill-seg-btn active" id="seg_ub_float" onclick="applySetting('urlbar_behavior', 'float')">Nổi giữa màn hình (Float)</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_ub_float" onclick="applySetting('urlbar_behavior', 'float')">Nổi giữa màn hình</button>
                   <button type="button" class="pill-seg-btn" id="seg_ub_on_type" onclick="applySetting('urlbar_behavior', 'floating-on-type')">Nổi khi gõ / Ctrl+L</button>
                   <button type="button" class="pill-seg-btn" id="seg_ub_default" onclick="applySetting('urlbar_behavior', 'default')">Gắn Sidebar</button>
                 </div>
@@ -1089,8 +1081,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Bấm <code>Ctrl+T</code> mở URL nổi thay Trang Mới</b>
-                  <span>Giống <code>replace-newtab</code> của Zen: nhấn mở tab mới sẽ bật URL Bar nổi để gõ/dán ngay; bấm <code>Esc</code> hủy mà không sinh tab trống.</span>
+                  <b>Bấm <code>Ctrl+T</code> Mở URL Nổi Thay Trang Mới</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch" id="sw_ub_replace_newtab" onclick="toggleBoolSetting('urlbar_replace_newtab')" aria-label="Thay Trang Mới bằng URL nổi"></button>
               </div>
@@ -1099,8 +1090,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Chỉ hiện tên miền gọn trên Sidebar</b>
-                  <span>Khi chưa bấm vào, ô URL chỉ hiện domain sạch (vd <code>youtube.com</code>); bấm vào sẽ bung đầy đủ đường dẫn.</span>
+                  <b>Chỉ Hiện Tên Miền Gọn Trên Sidebar</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_ub_domain_only" onclick="toggleBoolSetting('urlbar_show_domain_only')" aria-label="Chỉ hiện tên miền"></button>
               </div>
@@ -1109,8 +1099,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Nút Sao chép URL &amp; Chip % Zoom trên Sidebar</b>
-                  <span>Hiển thị nhanh nút chép đường dẫn (1-click) và tự hiện chip <code>% Zoom</code> khi trang đang thu phóng khác 100%.</span>
+                  <b>Nút Sao Chép URL &amp; Chip % Zoom</b>
                 </div>
                 <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
                   <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-secondary);">Copy
@@ -1126,24 +1115,23 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Giữ nội dung đang gõ dở (<code>wait-to-clear</code>)</b>
-                  <span>Nếu lỡ bấm ra ngoài khi đang gõ URL/từ khóa, TPbrowser tạm nhớ nháp theo tab trong khoảng thời gian chọn.</span>
+                  <b>Giữ Nội Dung Đang Gõ Dở</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn" id="seg_ub_wtc_0" onclick="applySetting('urlbar_wait_to_clear_sec', 0)">Tắt</button>
                   <button type="button" class="pill-seg-btn" id="seg_ub_wtc_15" onclick="applySetting('urlbar_wait_to_clear_sec', 15)">15s</button>
-                  <button type="button" class="pill-seg-btn active" id="seg_ub_wtc_45" onclick="applySetting('urlbar_wait_to_clear_sec', 45)">45s (Zen)</button>
+                  <button type="button" class="pill-seg-btn active" id="seg_ub_wtc_45" onclick="applySetting('urlbar_wait_to_clear_sec', 45)">45s</button>
                 </div>
               </div>
             </div>
 
             <div class="setting-group">
-              <div class="group-eyebrow">Hình Nền AURELIA &amp; Tùy Biến Riêng (Wallpaper)</div>
+              <div class="group-eyebrow">Hình Nền &amp; Kính Mờ</div>
               <div class="setting-row">
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                   <div id="wp_preview_dark" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#101116;background-size:cover;background-position:center;flex-shrink:0;"></div>
                   <div class="setting-info">
-                    <b>Hình Nền Giao Diện Tối (Obsidian Gold)</b>
+                    <b>Hình Nền Giao Diện Tối</b>
                     <span id="lbl_wp_dark">Mặc định AURELIA 2K (Đen &amp; Vàng Đồng)</span>
                   </div>
                 </div>
@@ -1159,7 +1147,7 @@
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                   <div id="wp_preview_light" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#F6EFE4;background-size:cover;background-position:center;flex-shrink:0;"></div>
                   <div class="setting-info">
-                    <b>Hình Nền Giao Diện Sáng (Carrara Light)</b>
+                    <b>Hình Nền Giao Diện Sáng</b>
                     <span id="lbl_wp_light">Mặc định AURELIA 2K (Ngọc Trắng)</span>
                   </div>
                 </div>
@@ -1173,8 +1161,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Preset Nền Nhanh (Áp dụng cho Theme đang dùng)</b>
-                  <span>Hoặc tùy chỉnh hình nền riêng cho từng Space trong Space Picker (góc dưới Sidebar → 🎨).</span>
+                  <b>Preset Nền Nhanh</b>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                   <button type="button" class="pill-btn wp-preset-btn" id="wp_pre_default" onclick="applyWallpaperPreset('')">✦ AURELIA 2K Gốc</button>
@@ -1190,8 +1177,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Độ Rõ &amp; Làm Mờ Dịu Hình Nền</b>
-                  <span>Giảm độ chói hoặc làm mờ nhẹ khi dùng ảnh cá nhân để Đồng hồ &amp; chữ luôn rõ nét.</span>
+                  <b>Độ Rõ &amp; Làm Mờ Hình Nền</b>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <div class="pill-segmented">
@@ -1209,14 +1195,14 @@
             </div>
 
             <div class="setting-group" id="grp_sidebar_background">
-              <div class="group-eyebrow">Nền Thanh Sidebar (Sidebar Background)</div>
+              <div class="group-eyebrow">Nền Thanh Sidebar</div>
               <div class="setting-row">
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                   <div id="sb_wp_preview" style="width:60px;height:36px;border-radius:8px;border:1px solid var(--gold-line);background:#14171F;background-size:cover;background-position:center;flex-shrink:0;"></div>
                   <div class="setting-info">
-                    <b>Nền Riêng Cho Thanh Sidebar</b>
+                    <b>Nền Riêng Cho Sidebar</b>
                     <span id="lbl_sb_wallpaper">Theo hình nền chung / Space hiện tại</span>
-                    <span id="lbl_sb_ai_hint" style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:3px;">Gợi ý tạo ảnh AI (chuẩn dễ tạo nhất): Tỷ lệ dọc <b>9:16</b> (<b>768×1344 px</b> hoặc <b>576×1024 px</b>), đặt chủ thể ở giữa. Hỗ trợ PNG, JPG, WebP, AVIF, GIF (≤ 20 MB).</span>
+                    <span id="lbl_sb_ai_hint" style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:2px;">Ảnh dọc 9:16 (768×1344 px) • PNG, JPG, WebP, AVIF, GIF ≤ 20 MB.</span>
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0;">
@@ -1229,8 +1215,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Preset Nền &amp; Màu Đơn Sắc Cho Sidebar</b>
-                  <span>Chọn màu hoặc chất liệu riêng cho thanh Sidebar mà không ảnh hưởng Trang Mới.</span>
+                  <b>Preset Nền Sidebar</b>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <button type="button" class="pill-btn sb-preset-btn" id="sb_pre_inherit" onclick="applySetting('sidebar_wallpaper', '')">✦ Theo nền chung</button>
@@ -1253,7 +1238,6 @@
               <div class="setting-row col-stack">
                 <div class="setting-info">
                   <b>Độ Rõ Nền Sidebar (<span id="lbl_sb_opacity">44%</span>)</b>
-                  <span>Điều chỉnh độ đậm của ảnh/màu nền trên thanh Sidebar (0% = kính trong suốt thuần, 100% = hiện rõ tối đa).</span>
                 </div>
                 <div class="range-wrap">
                   <input id="rng_sb_opacity" type="range" min="0" max="100" step="2" value="44" oninput="onSidebarOpacityInput(this.value)" onchange="commitSidebarOpacity(this.value)" />
@@ -1266,7 +1250,6 @@
               <div class="setting-row col-stack">
                 <div class="setting-info">
                   <b>Độ Mờ Kính Sidebar (<span id="lbl_sb_blur">26 px</span>)</b>
-                  <span>Làm mờ ảnh nền phía sau thanh Sidebar để chữ tab và URL luôn dễ đọc.</span>
                 </div>
                 <div class="range-wrap">
                   <input id="rng_sb_blur" type="range" min="0" max="40" step="2" value="26" oninput="onSidebarBlurInput(this.value)" onchange="commitSidebarBlur(this.value)" />
@@ -1276,11 +1259,10 @@
             </div>
 
             <div class="setting-group" id="grp_force_dark_glass">
-              <div class="group-eyebrow">Nền Web Kính Mờ Xuyên Hình Nền (Force Dark Glass)</div>
+              <div class="group-eyebrow">Nền Web Kính Mờ</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Ép Nền Tối &amp; Xuyên Thấy Hình Nền Space Trên Mọi Trang Web</b>
-                  <span>Biến nền các trang web thành lớp kính tối bán trong suốt để lộ hình nền AURELIA / Space phía sau (giữ nguyên độ nét ảnh &amp; video).</span>
+                  <b>Ép Kính Mờ Xuyên Hình Nền Trên Mọi Trang Web</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_force_dark_glass" onclick="toggleBoolSetting('force_dark_glass')" aria-label="Bật Force Dark Glass"></button>
               </div>
@@ -1289,12 +1271,11 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Độ Xuyên Thấy Hình Nền (<span id="lbl_fd_opacity">15%</span>)</b>
-                  <span>Tỷ lệ hình nền lọt qua lớp kính tối của trang web (khuyên dùng 15%–25% để chữ vẫn sắc nét).</span>
+                  <b>Độ Xuyên Hình Nền (<span id="lbl_fd_opacity">30%</span>)</b>
                 </div>
                 <div class="range-wrap">
-                  <input id="rng_fd_opacity" type="range" min="5" max="45" step="1" value="15" oninput="onForceDarkOpacityInput(this.value)" onchange="commitForceDarkOpacity(this.value)" />
-                  <button type="button" class="pill-btn" onclick="commitForceDarkOpacity(15)">Mặc định (15%)</button>
+                  <input id="rng_fd_opacity" type="range" min="10" max="75" step="1" value="30" oninput="onForceDarkOpacityInput(this.value)" onchange="commitForceDarkOpacity(this.value)" />
+                  <button type="button" class="pill-btn" onclick="commitForceDarkOpacity(30)">Mặc định (30%)</button>
                 </div>
               </div>
 
@@ -1302,8 +1283,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Độ Mờ (Blur) Hình Nền Phía Sau Web (<span id="lbl_fd_blur">24 px</span>)</b>
-                  <span>Làm dịu chi tiết ảnh nền phía sau nội dung web (mặc định 24px).</span>
+                  <b>Độ Mờ Ảnh Nền Phía Sau Web (<span id="lbl_fd_blur">24 px</span>)</b>
                 </div>
                 <div class="range-wrap">
                   <input id="rng_fd_blur" type="range" min="0" max="40" step="2" value="24" oninput="onForceDarkBlurInput(this.value)" onchange="commitForceDarkBlur(this.value)" />
@@ -1315,8 +1295,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Trang Web Giữ Màu Gốc (Loại Trừ Force Dark Glass)</b>
-                  <span>Nhập các domain phân tách bằng dấu phẩy (cũng có thể chuột phải trên web chọn Giữ màu gốc trang này).</span>
+                  <b>Domain Giữ Màu Gốc (Cách Nhau Dấu Phẩy)</b>
                 </div>
                 <div style="display:flex;gap:8px;width:100%;align-items:center;">
                   <input id="inp_fd_excluded" class="zs-input" type="text" placeholder="docs.google.com, figma.com, canva.com" style="flex:1;" />
@@ -1332,8 +1311,7 @@
               <div class="group-eyebrow">Thanh Tab &amp; Bookmark</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Hướng hiển thị Thanh Quản Lý Tab</b>
-                  <span>Đặt dọc bên trái kiểu Zen Browser để quản lý nhiều Tab dễ đọc, hoặc chuyển sang thanh ngang phía trên.</span>
+                  <b>Hướng Thanh Tab</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_tab_vert" onclick="applySetting('tab_orientation', 'vertical')">Tab Dọc (Trái)</button>
@@ -1345,19 +1323,17 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Hiển Thị Thanh Bookmark Ở Hàng Tab Ngang</b>
-                  <span>Hiện thanh lối tắt các trang yêu thích dưới hàng tab ngang để truy cập nhanh 1-chạm (<code>Ctrl+Shift+B</code>).</span>
+                  <b>Thanh Bookmark Ở Hàng Tab Ngang (<code>Ctrl+Shift+B</code>)</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_show_bookmarks_bar" onclick="toggleBoolSetting('show_bookmarks_bar')" aria-label="Hiện Thanh Bookmark"></button>
               </div>
             </div>
 
             <div class="setting-group" id="grp_zen_context_menu">
-              <div class="group-eyebrow">Menu Chuột Phải Kiểu Zen (Zen Context Menu)</div>
+              <div class="group-eyebrow">Menu Chuột Phải</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Preset Menu Gọn Nhanh</b>
-                  <span>Mặc định khớp cấu hình Zen của anh (ẩn vạch chia thừa, ưu tiên sao chép link sạch, giữ menu gọn nhẹ).</span>
+                  <b>Preset Menu Nhanh</b>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                   <button type="button" class="pill-btn cta" id="btn_ctx_preset_zen" onclick="applyContextPreset('zen')">Zen Gọn Chuẩn</button>
@@ -1367,16 +1343,14 @@
               <div class="setting-divider"></div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Ẩn Vạch Ngăn Cách (Hide Separators)</b>
-                  <span>Loại bỏ các đường kẻ ngang thừa trong menu chuột phải để giao diện thanh thoát kiểu Zen.</span>
+                  <b>Ẩn Vạch Ngăn Cách</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_ctx_hide_separators" onclick="toggleContextPref('hide_separators')" aria-label="Ẩn vạch ngăn cách"></button>
               </div>
               <div class="setting-divider"></div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Ưu Tiên Sao Chép Link Sạch (Clean URL)</b>
-                  <span>Tự động gỡ <code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>, <code>si</code> khi bấm sao chép URL trên Tab hoặc Link web.</span>
+                  <b>Tự Động Gỡ Tracking Khi Sao Chép Link (<code>utm_*</code>, <code>fbclid</code>)</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_ctx_clean_copy_link" onclick="toggleContextPref('clean_copy_link')" aria-label="Sao chép link sạch"></button>
               </div>
@@ -1384,15 +1358,14 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <b>Menu Chuột Phải Zen Trên Trang Web</b>
-                  <span>Menu gọn nổi (Glance, Hỏi AI, Dịch, Link sạch). Giữ <code>Shift + Chuột phải</code> hoặc bấm vào ô nhập liệu/ảnh để dùng menu gốc Edge.</span>
+                  <span>Giữ <code>Shift + Chuột phải</code> để mở menu gốc trình duyệt.</span>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_ctx_web_menu_enabled" onclick="toggleContextPref('web_menu_enabled')" aria-label="Bật menu chuột phải Zen trên trang web"></button>
               </div>
               <div class="setting-divider"></div>
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Ẩn Bớt Các Mục Ít Dùng Trên Menu Tab</b>
-                  <span>Bật công tắc để ẩn mục tương ứng khỏi menu chuột phải Tab Dọc &amp; Tab Ngang (giống Zen Context Menu).</span>
+                  <b>Ẩn Mục Ít Dùng Trên Menu Tab</b>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;width:100%;">
                   <div class="orb-row"><span class="orb-title">Ẩn Ghim / Essentials</span><button type="button" role="switch" class="pill-switch" id="sw_ctx_hide_pin_essentials" onclick="toggleContextPref('hide_pin_essentials')" aria-label="Ẩn Ghim và Essentials"></button></div>
@@ -1407,11 +1380,10 @@
             </div>
 
             <div class="setting-group">
-              <div class="group-eyebrow">Tự Động Ngủ Đông Tab &amp; Tiết Kiệm RAM</div>
+              <div class="group-eyebrow">Ngủ Đông Tab &amp; Tiết Kiệm RAM</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Thời gian chờ ngủ đông Tab không dùng</b>
-                  <span>Giải phóng bộ nhớ các tab nền lâu không mở (tự động bỏ qua tab đang phát nhạc, tab Ghim/Essentials và danh sách Whitelist).</span>
+                  <b>Ngủ Đông Tab Nền Không Dùng</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn" id="seg_unload_0" onclick="applySetting('tab_unload_minutes', 0)">Tắt</button>
@@ -1425,8 +1397,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tự động lưu trữ Tab lâu không dùng (Auto-Archive)</b>
-                  <span>Tự đóng &amp; lưu vào danh sách Tab vừa đóng (`Ctrl+Shift+T`) nếu tab thường không đụng tới quá lâu.</span>
+                  <b>Tự Động Đóng Tab Quá Lâu (Auto-Archive)</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_archive_0" onclick="applySetting('tab_archive_hours', 0)">Tắt</button>
@@ -1441,8 +1412,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Whitelist Domain Không Tự Động Ngủ Đông</b>
-                  <span>Các domain luôn giữ nóng (phân tách bằng dấu phẩy).</span>
+                  <b>Domain Luôn Giữ Hoạt Động (Cách Nhau Dấu Phẩy)</b>
                 </div>
                 <div class="pill-input-row">
                   <input id="inp_unload_whitelist" class="pill-input" type="text" placeholder="chat.zalo.me,messenger.com,banhang.shopee.vn,seller-vn.tiktok.com" onkeydown="if(event.key==='Enter')applySetting('tab_unload_whitelist', this.value.trim())" />
@@ -1452,11 +1422,10 @@
             </div>
 
             <div class="setting-group">
-              <div class="group-eyebrow">Dịch Thuật Thông Minh (Zen Translations)</div>
+              <div class="group-eyebrow">Dịch Thuật</div>
               <div class="setting-row">
                 <div class="setting-info">
                   <b>Ngôn Ngữ Đích Khi Dịch Web</b>
-                  <span>Ngôn ngữ ưu tiên dịch toàn bộ trang hoặc đoạn văn bản bôi đen (không bị chặn CSP).</span>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_lang_vi" onclick="applySetting('translate_target_lang', 'vi')">Tiếng Việt</button>
@@ -1470,8 +1439,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tự Động Gợi Ý Dịch Trang Ngoại Ngữ</b>
-                  <span>Hiển thị banner thanh nhã góc trên khi phát hiện trang web không phải Tiếng Việt.</span>
+                  <b>Tự Gợi Ý Dịch Trang Ngoại Ngữ</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_translate_auto" onclick="toggleBoolSetting('translate_auto_prompt')" aria-label="Tự Động Gợi Ý Dịch"></button>
               </div>
@@ -1480,8 +1448,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Domain Không Bao Giờ Dịch</b>
-                  <span>Các trang web bỏ qua hoàn toàn tính năng tự động gợi ý dịch (phân tách bằng dấu phẩy).</span>
+                  <b>Domain Bỏ Qua Gợi Ý Dịch</b>
                 </div>
                 <div class="pill-input-row">
                   <input id="inp_translate_never" class="pill-input" type="text" placeholder="shopee.vn,seller-vn.tiktok.com,chat.zalo.me" onkeydown="if(event.key==='Enter')applySetting('translate_never_domains', this.value.trim())" />
@@ -1491,11 +1458,10 @@
             </div>
 
             <div class="setting-group">
-              <div class="group-eyebrow">Zen Glance, Tìm Kiếm &amp; Auto PiP</div>
+              <div class="group-eyebrow">Glance, Tìm Kiếm &amp; Auto PiP</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Phím Tắt Kích Hoạt Zen Glance</b>
-                  <span>Nhấn giữ phím và Click vào liên kết bất kỳ trên trang để xem trước tức thì dạng popup nổi.</span>
+                  <b>Phím Mở Nhanh Zen Glance</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_glance_alt" onclick="applySetting('glance_trigger', 'alt_click')">Alt + Click</button>
@@ -1507,8 +1473,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Mở Liên Kết Ngoài Từ Tab Ghim Bằng Glance</b>
-                  <span>Khi click link dẫn ra ngoài domain từ Pinned Tab hoặc Essentials, tự động mở xem trước qua Glance thay vì chuyển trang.</span>
+                  <b>Mở Link Ngoài Từ Tab Ghim Bằng Glance</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_glance_external" onclick="toggleBoolSetting('glance_external_from_pinned')" aria-label="Glance liên kết ngoài từ tab ghim"></button>
               </div>
@@ -1518,7 +1483,6 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <b>Công Cụ Tìm Kiếm Mặc Định</b>
-                  <span>Bộ máy tìm kiếm khi gõ từ khóa vào thanh địa chỉ Omnibox.</span>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_se_google" onclick="applySetting('default_search_engine', 'google')">Google</button>
@@ -1532,8 +1496,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tự Động Bật Picture-in-Picture (Auto PiP)</b>
-                  <span>Tự động thu nhỏ video đang phát ra góc màn hình khi chuyển sang tab làm việc khác.</span>
+                  <b>Tự Động Picture-in-Picture Khi Chuyển Tab</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_auto_pip" onclick="toggleBoolSetting('auto_pip_on_switch')" aria-label="Tự Động PiP"></button>
               </div>
@@ -1542,8 +1505,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tự Động Định Tuyến Space Theo Domain (Auto-Route)</b>
-                  <span>Tự động chuyển sang Space &amp; Container tương ứng khi mở domain đã gán rule trong Space Picker.</span>
+                  <b>Tự Chuyển Space Theo Domain</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_auto_route" onclick="toggleBoolSetting('auto_route_enabled')" aria-label="Tự Động Định Tuyến Space"></button>
               </div>
@@ -1557,8 +1519,7 @@
               <div class="setting-divider"></div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Bật Little Zen Toàn Cục (<span id="lbl_little_zen_hotkey">Ctrl + Alt + Space</span>)</b>
-                  <span>Phím tắt toàn cục Windows bật cửa sổ mini tra web nhanh &amp; hỏi <code>@ai</code> từ mọi ứng dụng.</span>
+                  <b>Little Zen Toàn Cục (<span id="lbl_little_zen_hotkey">Ctrl + Alt + Space</span>)</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_little_zen" onclick="toggleBoolSetting('little_zen_enabled')" aria-label="Bật Little Zen toàn cục"></button>
               </div>
@@ -1608,8 +1569,7 @@
               <div class="group-eyebrow">Khởi Động &amp; Chia Khung</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Khi mở TPbrowser (Khởi động)</b>
-                  <span>Khôi phục toàn bộ Tab từ phiên làm việc trước hoặc luôn mở một Trang Bắt Đầu sạch sẽ.</span>
+                  <b>Khi Mở TPbrowser</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_startup_restore" onclick="applySetting('startup_mode', 'restore')">Khôi phục Tab cũ</button>
@@ -1621,8 +1581,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Chế độ Chia Khung Đa Màn Hình (Split Views / BSP)</b>
-                  <span>Xem 1 Tab toàn vùng hoặc chia khung song song để đối chiếu tài liệu và Zalo cùng lúc (<code>Alt+M</code>).</span>
+                  <b>Chia Khung Đa Màn Hình (<code>Alt+M</code>)</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn active" id="seg_view_single" onclick="applySetting('view_mode', 'single')">1 Tab Đơn</button>
@@ -1637,8 +1596,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Chạy Ngầm Khay Hệ Thống (Mở Siêu Tốc &lt;0.05s)</b>
-                  <span>Khi đóng cửa sổ (X), trình duyệt ẩn xuống khay Taskbar để bật lại tức thì. Chuột phải icon khay để thoát hẳn.</span>
+                  <b>Chạy Ngầm Khay Hệ Thống</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_background_mode" onclick="toggleBoolSetting('background_mode')" aria-label="Chạy ngầm khay hệ thống"></button>
               </div>
@@ -1647,8 +1605,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Tự Động Nạp Cùng Windows (Startup Boost)</b>
-                  <span>Tự động nạp sẵn TPbrowser ngầm khi vừa đăng nhập Windows để sẵn sàng mở tức thì 1-chạm.</span>
+                  <b>Khởi Động Cùng Windows</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch" id="sw_startup_boost" onclick="toggleBoolSetting('startup_boost')" aria-label="Khởi động cùng Windows"></button>
               </div>
@@ -1747,8 +1704,7 @@
               <div class="group-eyebrow">Cửa Sổ Chat &amp; Ngăn Phải</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Kiểu hiển thị Cửa sổ Chat 3 Kênh (AI • Messenger • Zalo)</b>
-                  <span>Chọn giữa Cửa sổ nổi góc dưới kiểu Facebook, Ngăn cố định bên phải (Right Dock) hoặc Thu gọn thành bóng tròn.</span>
+                  <b>Kiểu Hiển Thị Chat (AI • Messenger • Zalo)</b>
                 </div>
                 <div class="pill-segmented">
                   <button type="button" class="pill-seg-btn" id="seg_ai_popup" onclick="applySetting('ai_mode', 'popup')">Cửa Sổ FB</button>
@@ -1761,8 +1717,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Huy hiệu tin nhắn chưa đọc, nhấp nháy AI &amp; chuông nhẹ</b>
-                  <span>Theo dõi số thông báo từ Messenger, Zalo Web và AI rồi gắn huy hiệu đỏ trên nút nổi, nhấp nháy kèm chuông dịu khi AI xong việc.</span>
+                  <b>Huy Hiệu Tin Chưa Đọc &amp; Chuông Báo AI</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_unread_badges" onclick="toggleBoolSetting('show_unread_badges')" aria-label="Show unread badges"></button>
               </div>
@@ -1771,8 +1726,7 @@
 
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Luôn hiển thị cụm Bong Bóng góc phải trên mọi trang</b>
-                  <span>Giữ cụm nút nhanh góc dưới bên phải luôn xuất hiện trên mọi trang web (kể cả Trang chủ NewTab).</span>
+                  <b>Hiện Cụm Bong Bóng Góc Phải Trên Mọi Trang</b>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_always_show_orbs" onclick="toggleBoolSetting('always_show_floating_orbs')" aria-label="Always show floating orbs"></button>
               </div>
@@ -1781,8 +1735,7 @@
 
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Độ rộng Ngăn Phải (Right Dock Width: 260px – 1200px)</b>
-                  <span>Áp dụng khi mở kênh AI / Messenger / Zalo ở chế độ Ngăn Phải (hoặc kéo trực tiếp thanh chia viền).</span>
+                  <b>Độ Rộng Ngăn Phải (260px – 1000px)</b>
                 </div>
                 <div class="range-wrap">
                   <input id="rng_dock_width" type="range" min="260" max="1000" step="8" value="360" oninput="onDockSliderInput(this.value)" onchange="commitDockWidth(this.value)" />
@@ -1796,8 +1749,7 @@
               <div class="group-eyebrow">Quản Lý Bong Bóng Góc Phải</div>
               <div class="setting-row col-stack">
                 <div class="setting-info">
-                  <b>Bật/Tắt &amp; Thêm Ứng Dụng Nhanh</b>
-                  <span>Bật/tắt AI, Messenger, Zalo hoặc thêm app mới (Telegram, Gemini, ChatGPT, Google Sheets...) mở dưới dạng Cửa sổ nổi hay Tab mới.</span>
+                  <b>Bật / Tắt &amp; Thêm Ứng Dụng Nhanh</b>
                 </div>
                 <div id="orb_manager_list" class="orb-list"></div>
                 <div class="preset-chips" style="margin-top:4px;">
@@ -1845,13 +1797,13 @@
             <div class="setting-group">
               <div class="group-eyebrow">Quyền Truy Cập Theo Website</div>
               <div class="setting-info" style="margin-bottom:12px;"><span>TPbrowser không tự cấp quyền nhạy cảm. WebView2 sẽ hiển thị hộp thoại gốc khi website yêu cầu; lựa chọn dưới đây ghi nhớ chính sách cho các lượt yêu cầu tiếp theo.</span></div>
-              <div class="setting-row"><div class="setting-info"><b>Camera</b><span>Quyền dùng camera</span></div><select id="sel_perm_camera" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('camera', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
+              <div class="setting-row"><div class="setting-info"><b>Camera</b></div><select id="sel_perm_camera" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('camera', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Microphone</b><span>Quyền dùng microphone</span></div><select id="sel_perm_microphone" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('microphone', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
+              <div class="setting-row"><div class="setting-info"><b>Microphone</b></div><select id="sel_perm_microphone" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('microphone', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Notifications</b><span>Thông báo từ website</span></div><select id="sel_perm_notifications" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('notifications', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
+              <div class="setting-row"><div class="setting-info"><b>Notifications</b></div><select id="sel_perm_notifications" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('notifications', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Clipboard</b><span>Đọc dữ liệu trong clipboard</span></div><select id="sel_perm_clipboard" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('clipboard', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
+              <div class="setting-row"><div class="setting-info"><b>Clipboard</b></div><select id="sel_perm_clipboard" class="zs-input" style="max-width:150px" onchange="savePermissionPolicy('clipboard', this.value)"><option value="default">Hỏi mỗi lần</option><option value="allow">Cho phép</option><option value="deny">Chặn</option></select></div>
             </div>
             <div class="setting-group" id="grp_per_site_permissions">
               <div class="group-eyebrow">Ngoại Lệ Quyền Theo Từng Website (Per-Site Permissions)</div>
@@ -1968,29 +1920,29 @@
           <!-- 6. SHORTCUTS -->
           <div class="zs-pane" id="pane_shortcuts">
             <div class="setting-group">
-              <div class="setting-row"><div class="setting-info"><b>Mở Tab mới</b><span>Tạo nhanh một Tab trống mới</span></div><span class="kbd-badge">Ctrl + T</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Mở Tab mới</b></div><span class="kbd-badge">Ctrl + T</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Đóng Tab hiện tại</b><span>Đóng Tab thường hoặc đưa Tab Ghim về trang gốc</span></div><span class="kbd-badge">Ctrl + W / Ctrl + F4</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Đóng Tab hiện tại</b></div><span class="kbd-badge">Ctrl + W / Ctrl + F4</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Mở lại Tab vừa đóng gần nhất</b><span>Khôi phục trang vừa tắt</span></div><span class="kbd-badge">Ctrl + Shift + T</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Mở lại Tab vừa đóng</b></div><span class="kbd-badge">Ctrl + Shift + T</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Chuyển Tab kế tiếp / trước đó</b><span>Xoay vòng qua các Tab đang mở</span></div><span class="kbd-badge">Ctrl + Tab / Ctrl + Shift + Tab</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Chuyển Tab kế tiếp / trước</b></div><span class="kbd-badge">Ctrl + Tab / Ctrl + Shift + Tab</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Nhảy tới Tab 1–8 &amp; Tab cuối</b><span>Chọn trực tiếp theo thứ tự Tab</span></div><span class="kbd-badge">Ctrl + 1..8 / Ctrl + 9</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Nhảy tới Tab 1–8 &amp; Tab cuối</b></div><span class="kbd-badge">Ctrl + 1..8 / Ctrl + 9</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Tải lại trang / Bỏ qua Cache</b><span>Làm mới nội dung trang hiện tại</span></div><span class="kbd-badge">Ctrl + R / F5 • Ctrl + Shift + R</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Tải lại trang / Bỏ qua Cache</b></div><span class="kbd-badge">Ctrl + R / F5 • Ctrl + Shift + R</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Focus Thanh Địa Chỉ (URL)</b><span>Bôi đen nhanh ô địa chỉ để gõ</span></div><span class="kbd-badge">Ctrl + L / Alt + D / F6</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Focus Thanh Địa Chỉ (URL)</b></div><span class="kbd-badge">Ctrl + L / Alt + D / F6</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Ghim trang vào Bookmarks</b><span>Lưu hoặc bỏ lưu trang hiện tại</span></div><span class="kbd-badge">Ctrl + D</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Ghim trang vào Bookmarks</b></div><span class="kbd-badge">Ctrl + D</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Tìm chữ trong trang (Find bar)</b><span>Bật thanh tìm kiếm nổi hoặc tìm tiếp</span></div><span class="kbd-badge">Ctrl + F / F3</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Tìm chữ trong trang</b></div><span class="kbd-badge">Ctrl + F / F3</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Mở Lịch sử duyệt web</b><span>Xem trang đã truy cập &amp; tab đã đóng</span></div><span class="kbd-badge">Ctrl + H</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Mở Lịch sử duyệt web</b></div><span class="kbd-badge">Ctrl + H</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Thu phóng trang web</b><span>Phóng to / Thu nhỏ / Đặt lại 100%</span></div><span class="kbd-badge">Ctrl + = / - / 0</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Thu phóng trang web</b></div><span class="kbd-badge">Ctrl + = / - / 0</span></div>
               <div class="setting-divider"></div>
-              <div class="setting-row"><div class="setting-info"><b>Điều hướng Lùi / Tiến / Trang chủ</b><span>Lịch sử trong Tab hiện tại</span></div><span class="kbd-badge">Alt + ← / → / Home</span></div>
+              <div class="setting-row"><div class="setting-info"><b>Điều hướng Lùi / Tiến / Trang chủ</b></div><span class="kbd-badge">Alt + ← / → / Home</span></div>
             </div>
 
             <div class="setting-group" id="shortcut_capture">
@@ -2122,36 +2074,36 @@
   <script>
     var TAB_META = {
       look_feel: {
-        title: "Giao Diện & Thẩm Mỹ (Look & Feel)",
-        desc: "Tùy biến bảng màu Vàng Đồng Cổ Điển, phong cách biểu tượng và thanh địa chỉ nổi kiểu Zen Browser."
+        title: "Giao Diện & Thẩm Mỹ",
+        desc: ""
       },
       tabs: {
-        title: "Quản Lý Tab, Khung Hình & Hiệu Năng",
-        desc: "Điều chỉnh hướng Thanh Tab, tự động ngủ đông tiết kiệm RAM, chế độ khởi động và hồ sơ Google."
+        title: "Quản Lý Tab & Hiệu Năng",
+        desc: ""
       },
       ai_cowork: {
-        title: "Trợ Lý AI & Cowork Tự Động",
-        desc: "Cấu hình tập trung Endpoint LLM, API Key, Model và quy tắc tự thu gọn khi giao việc."
+        title: "Trợ Lý AI Cowork",
+        desc: ""
       },
       side_panels: {
-        title: "Kênh Chat & Ngăn Ứng Dụng (Side Panels)",
-        desc: "Tùy chỉnh kiểu hiển thị khung chat AI / Messenger / Zalo, cụm bong bóng góc phải và độ rộng ngăn phải."
+        title: "Chat & Ngăn Ứng Dụng",
+        desc: ""
       },
       extensions: {
-        title: "Quản Lý Tiện Ích Mở Rộng (Extensions)",
-        desc: "Cài đặt Extension tự tạo (Unpacked), gói .crx / .zip bên thứ 3 hoặc trực tiếp từ Chrome Web Store & Microsoft Edge Add-ons."
+        title: "Quản Lý Tiện Ích",
+        desc: ""
       },
       privacy: {
-        title: "Bảo Mật & Chặn Quảng Cáo (uBlock + ABPVN)",
-        desc: "Quản lý bộ lọc uBlock Origin Lite MV3, danh sách tiếng Việt ABPVN và khiên chặn quảng cáo 3 lớp."
+        title: "Bảo Mật & Chặn Quảng Cáo",
+        desc: ""
       },
       shortcuts: {
-        title: "Phím Tắt Điều Khiển Nhanh (Shortcuts)",
-        desc: "Hệ thống phím tắt bàn phím đồng nhất chuẩn trình duyệt và Zen Browser giúp thao tác không gián đoạn."
+        title: "Phím Tắt Nhanh",
+        desc: ""
       },
       about: {
-        title: "Thông Tin & Cập Nhật (About TPbrowser)",
-        desc: "Thông tin phiên bản, kiến trúc lõi AURELIA, môi trường runtime và kiểm tra cập nhật từ GitHub."
+        title: "Thông Tin & Cập Nhật",
+        desc: ""
       }
     };
 
@@ -2722,7 +2674,7 @@
       if (sbBlLbl) sbBlLbl.textContent = sbBl + " px";
 
       setSwitchState("sw_force_dark_glass", modalState.force_dark_glass !== false);
-      var fdOp = (typeof modalState.force_dark_glass_opacity === "number") ? modalState.force_dark_glass_opacity : 15;
+      var fdOp = (typeof modalState.force_dark_glass_opacity === "number") ? modalState.force_dark_glass_opacity : 30;
       var fdOpRng = document.getElementById("rng_fd_opacity");
       var fdOpLbl = document.getElementById("lbl_fd_opacity");
       if (fdOpRng) fdOpRng.value = String(fdOp);
@@ -3729,13 +3681,13 @@
     }
 
     function onForceDarkOpacityInput(val) {
-      var n = Math.min(45, Math.max(5, parseInt(val != null ? val : 15, 10) || 15));
+      var n = Math.min(75, Math.max(10, parseInt(val != null ? val : 30, 10) || 30));
       var lbl = document.getElementById("lbl_fd_opacity");
       if (lbl) lbl.textContent = n + "%";
     }
 
     function commitForceDarkOpacity(val) {
-      var n = Math.min(45, Math.max(5, parseInt(val != null ? val : 15, 10) || 15));
+      var n = Math.min(75, Math.max(10, parseInt(val != null ? val : 30, 10) || 30));
       applySetting("force_dark_glass_opacity", n);
     }
 

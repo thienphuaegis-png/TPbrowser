@@ -95,3 +95,32 @@ def test_sidebar_downloads_and_persisted_permission_policies_contract():
     assert "open_downloaded_file" in tab_shell and "open_download_folder" in tab_shell
     assert "open_downloaded_file" in titlebar and "open_download_folder" in titlebar
     assert 'id="sel_perm_camera"' in settings and 'id="sel_perm_clipboard"' in settings
+
+
+def test_silent_boot_deferred_session_no_autoplay_and_tray_media_pause_contract():
+    source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+
+    # 1. --silent defers session & optional shells until window wake, preserving session/recovery files
+    assert "deferred_session_restore: bool," in source
+    assert "deferred_session_restore: start_silent && !secondary_runtime," in source
+    assert "if !app.deferred_session_restore {" in source
+    assert "fn ensure_deferred_session_restored(&mut self) -> bool" in source
+    assert "if self.deferred_session_restore {" in source
+    assert "if primary.deferred_session_restore {" in source
+
+    wake_fn_start = source.index("fn wake_and_show_window(&mut self)")
+    wake_fn_snippet = source[wake_fn_start : wake_fn_start + 350]
+    assert "self.ensure_deferred_session_restored();" in wake_fn_snippet
+
+    # 2. Content tabs, Glance body, and Little Zen body block unsolicited autoplay
+    build_tab_start = source.index("fn build_tab_webview(")
+    build_tab_snippet = source[build_tab_start : build_tab_start + 2600]
+    assert ".with_autoplay(false)" in build_tab_snippet
+    assert ".with_autoplay(true)" not in build_tab_snippet
+
+    # 3. Hiding window to system tray pauses all active video/audio media
+    assert "fn pause_all_tab_media(&self)" in source
+    assert "document.querySelectorAll('video,audio')" in source
+    win_close_start = source.index("AppCmd::WinClose => {")
+    win_close_snippet = source[win_close_start : win_close_start + 450]
+    assert "self.pause_all_tab_media();" in win_close_snippet

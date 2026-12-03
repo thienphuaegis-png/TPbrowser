@@ -460,207 +460,243 @@
     color: var(--text-sub);
   }
 
-  /* Lưới Trang Ghim Speed Dial */
+  /* Floating Dock Trang Ghim Nhanh */
   .bm-section {
-    background: var(--bg-glass);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 6px 0 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .bm-folders {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .bm-folder-pill {
     border: 1px solid var(--gold-line);
-    border-radius: 18px;
-    padding: 16px 18px 18px;
-    box-shadow: var(--shadow-soft);
-  }
-  .sec-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  .sec-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--font-heading);
-    font-size: 13.5px;
-    font-weight: 700;
-    letter-spacing: 1.4px;
-    color: var(--gold-bright);
-    text-transform: uppercase;
-  }
-  .sec-title .mini-diamond {
-    width: 6px;
-    height: 6px;
-    background: var(--gold-bright);
-    transform: rotate(45deg);
-  }
-  .add-bm-link {
+    background: var(--bg-glass);
+    color: var(--text-sub);
+    border-radius: 999px;
+    padding: 4px 12px;
     font-size: 11px;
     font-weight: 600;
-    color: var(--text-sub);
     cursor: pointer;
-    padding: 5px 12px;
-    border: 1px solid var(--gold-line);
-    border-radius: 999px;
-    background: var(--bg-tile);
-    transition: border-color 0.15s var(--ease-ui), color 0.15s var(--ease-ui), background-color 0.15s var(--ease-ui), transform 0.14s var(--ease-ui);
+    transition: border-color 0.15s var(--ease-ui), color 0.15s var(--ease-ui), background-color 0.15s var(--ease-ui);
   }
-  .add-bm-link:hover {
+  .bm-folder-pill:hover {
     border-color: var(--gold-line-strong);
-    color: var(--gold-bright);
-    background: var(--bg-tile-hover);
+    color: var(--text-main);
   }
-  .add-bm-link:active { transform: scale(0.96); }
+  .bm-folder-pill.active {
+    border-color: var(--gold-bright);
+    color: var(--gold-bright);
+    background: rgba(212, 175, 55, 0.16);
+  }
 
   .bm-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 10px;
-    min-width: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    max-width: 100%;
+    padding: 13px 20px;
+    border-radius: 26px;
+    background: rgba(14, 15, 22, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   }
   .bm-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: var(--bg-tile);
-    border: 1px solid var(--gold-line);
-    border-radius: 13px;
-    padding: 10px 12px;
-    cursor: pointer;
-    position: relative;
-    min-width: 0;
-    transition: background-color 0.16s var(--ease-ui), border-color 0.16s var(--ease-ui), transform 0.16s var(--ease-ui), box-shadow 0.16s var(--ease-ui);
-  }
-  .bm-item:hover {
-    background: var(--bg-tile-hover);
-    border-color: var(--gold-line-strong);
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-soft);
-  }
-  .bm-item:active { transform: translateY(0) scale(0.98); }
-
-  .bm-icon-box {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    background: var(--gold-soft);
-    border: 1px solid var(--gold-line);
+    width: 60px;
+    height: 60px;
+    border-radius: 17px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.09);
     display: flex;
     align-items: center;
     justify-content: center;
+    cursor: pointer;
+    position: relative;
     flex-shrink: 0;
+    transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s var(--ease-ui), border-color 0.16s var(--ease-ui), box-shadow 0.18s var(--ease-ui);
+  }
+  .bm-item:hover {
+    transform: translateY(-7px) scale(1.12);
+    background: rgba(212, 175, 55, 0.15);
+    border-color: rgba(212, 175, 55, 0.55);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45);
+    z-index: 6;
+  }
+  .bm-item:active { transform: translateY(-2px) scale(1.03); }
+
+  .bm-icon-box {
+    width: 100%;
+    height: 100%;
+    border-radius: 16px;
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
+    pointer-events: none;
   }
   .bm-icon-box img {
-    width: 18px;
-    height: 18px;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
     object-fit: contain;
     display: block;
   }
   .bm-icon-fallback {
     font-family: var(--font-heading);
-    font-size: 14px;
+    font-size: 21px;
     font-weight: 700;
     color: var(--gold-bright);
     text-transform: uppercase;
   }
-  .bm-info {
-    flex: 1;
-    min-width: 0;
-  }
-  .bm-item .bm-title {
-    font-size: 12px;
-    font-weight: 600;
+
+  .bm-dock-tip {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px) scale(0.94);
+    padding: 5px 11px;
+    border-radius: 10px;
+    background: rgba(14, 15, 22, 0.94);
+    border: 1px solid var(--gold-line-strong);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.50);
     color: var(--text-main);
-    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    transition: opacity 0.15s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .bm-item .bm-url {
-    font-size: 10px;
+  .bm-dock-tip .bm-tip-sub {
+    font-size: 9.5px;
     font-weight: 500;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: var(--gold-bright);
   }
+  .bm-item:hover .bm-dock-tip,
+  .bm-dock-add:hover .bm-dock-tip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+
+  .bm-edit,
   .bm-del {
     position: absolute;
-    top: 4px;
-    right: 6px;
-    width: 18px;
-    height: 18px;
+    top: -7px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 13px;
+    border: 1px solid var(--gold-line-strong);
+    background: var(--bg-modal);
+    color: var(--text-sub);
+    font-size: 11px;
     line-height: 1;
     cursor: pointer;
     opacity: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+    z-index: 8;
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
   }
+  .bm-edit { left: -7px; }
+  .bm-del { right: -7px; font-size: 13px; }
+  .bm-item:hover .bm-edit,
   .bm-item:hover .bm-del { opacity: 1; }
+  .bm-edit:hover {
+    color: var(--gold-bright);
+    transform: scale(1.1);
+  }
   .bm-del:hover {
     color: #EF4444;
-    background: rgba(239, 68, 68, 0.12);
-  }
-  .bm-empty {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 20px 12px;
-    border: 1px dashed var(--gold-line);
-    border-radius: 12px;
-    font-size: 12px;
-    color: var(--text-muted);
+    border-color: rgba(239, 68, 68, 0.55);
+    transform: scale(1.1);
   }
 
-  .bm-folders {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 10px;
+  .bm-dock-sep {
+    width: 1px;
+    height: 36px;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 2px;
+    flex-shrink: 0;
   }
-  .bm-folder-pill {
-    border: 1px solid var(--gold-line);
-    background: var(--bg-card);
-    color: var(--text-sub);
-    border-radius: 999px;
-    padding: 4px 11px;
-    font-size: 11px;
-    font-weight: 600;
+  .bm-dock-add {
+    width: 60px;
+    height: 60px;
+    border-radius: 17px;
+    border: 1px dashed var(--gold-line-strong);
+    background: rgba(212, 175, 55, 0.06);
+    color: var(--gold-bright);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s var(--ease-ui), background-color 0.15s var(--ease-ui), box-shadow 0.16s var(--ease-ui);
   }
-  .bm-folder-pill.active {
+  .bm-dock-add:hover {
+    transform: translateY(-5px) scale(1.07);
     border-color: var(--gold-bright);
-    color: var(--gold-bright);
-    background: rgba(212, 175, 55, 0.14);
+    background: rgba(212, 175, 55, 0.15);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
+    z-index: 6;
   }
-  .bm-meta-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 4px;
-  }
-  .bm-meta-chip {
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid var(--gold-line);
-    color: var(--gold-bright);
-    background: rgba(212, 175, 55, 0.10);
-  }
-  .bm-edit {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
+  .bm-dock-add:active { transform: translateY(-1px) scale(0.98); }
+
+  .bm-empty {
+    padding: 6px 10px;
     font-size: 12px;
-    padding: 2px 4px;
-    border-radius: 6px;
+    color: var(--text-sub);
+    white-space: nowrap;
   }
-  .bm-edit:hover { color: var(--gold-bright); }
+
+  html[data-theme="carrara-light"] .bm-grid {
+    background: rgba(255, 255, 255, 0.74);
+    border-color: rgba(16, 24, 40, 0.12);
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  html[data-theme="carrara-light"] .bm-item {
+    background: rgba(16, 24, 40, 0.045);
+    border-color: rgba(16, 24, 40, 0.09);
+  }
+  html[data-theme="carrara-light"] .bm-item:hover {
+    background: rgba(212, 175, 55, 0.16);
+    border-color: rgba(176, 134, 24, 0.45);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.16);
+  }
+  html[data-theme="carrara-light"] .bm-dock-sep {
+    background: rgba(16, 24, 40, 0.14);
+  }
+  html[data-theme="carrara-light"] .bm-dock-tip {
+    background: rgba(255, 255, 255, 0.96);
+    color: var(--text-main);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  }
 
   /* Modal thêm Bookmark */
   .modal-backdrop {
@@ -797,15 +833,7 @@
           </div>
         </div>
 
-        <section class="bm-section">
-          <div class="sec-bar">
-            <div class="sec-title">
-              <span class="mini-diamond"></span>
-              <span>Trang Ghim Nhanh</span>
-            </div>
-            <button type="button" class="add-bm-link" onclick="openAddBookmarkModal()">+ Thêm trang</button>
-          </div>
-
+        <section class="bm-section" aria-label="Trang Ghim Nhanh">
           <div id="nt_bm_folders" class="bm-folders"></div>
           <div id="nt_bm_grid" class="bm-grid"></div>
         </section>
@@ -1169,7 +1197,10 @@
       }
     }
 
-    function faviconUrlFor(url) {
+    function faviconUrlFor(url, explicitFav) {
+      if (typeof window !== "undefined" && typeof window.__tpResolveFaviconUrl === "function") {
+        return window.__tpResolveFaviconUrl(url, explicitFav, 64);
+      }
       var host = hostOf(url);
       if (!host) return "";
       return "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(host);
@@ -1222,6 +1253,20 @@
       }
     }
 
+    function createDockAddButton() {
+      var addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "bm-dock-add add-bm-link";
+      addBtn.setAttribute("aria-label", "Thêm trang ghim");
+      addBtn.textContent = "+";
+      var addTip = document.createElement("span");
+      addTip.className = "bm-dock-tip";
+      addTip.textContent = "Thêm trang ghim";
+      addBtn.appendChild(addTip);
+      addBtn.onclick = function () { openAddBookmarkModal(); };
+      return addBtn;
+    }
+
     function renderBookmarks() {
       renderBookmarkFolders();
       var grid = document.getElementById("nt_bm_grid");
@@ -1230,24 +1275,32 @@
       if (!currentBookmarks.length) {
         var empty = document.createElement("div");
         empty.className = "bm-empty";
-        empty.textContent = "Chưa có trang ghim nào. Bấm “+ Thêm trang” ở góc phải để lưu nhanh.";
+        empty.textContent = "Chưa có trang ghim — bấm + để lưu nhanh";
         grid.appendChild(empty);
+        grid.appendChild(createDockAddButton());
         return;
       }
+      var rendered = 0;
       for (var i = 0; i < currentBookmarks.length; i++) {
         (function (idx, b) {
           if (!b || !b.url) return;
           var folder = String(b.folder || "").trim();
           if (activeBookmarkFolder !== "__all__" && folder !== activeBookmarkFolder) return;
+          rendered += 1;
           var host = hostOf(b.url);
           var title = b.title || host || b.url;
           var item = document.createElement("div");
           item.className = "bm-item";
           item.title = title + "\n" + b.url;
+          item.onmousedown = function (ev) {
+            if (ev.button === 1) ev.preventDefault();
+          };
           item.onclick = function (ev) { openBookmark(b.url, title, ev); };
           item.onauxclick = function (ev) {
             if (ev.button === 1) {
+              if (ev.target && ev.target.closest && ev.target.closest(".bm-edit, .bm-del")) return;
               ev.preventDefault();
+              ev.stopPropagation();
               openBookmark(b.url, title, ev);
             }
           };
@@ -1257,12 +1310,21 @@
           var fallback = document.createElement("span");
           fallback.className = "bm-icon-fallback";
           fallback.textContent = (title.trim().charAt(0) || "•").toUpperCase();
-          var favSrc = faviconUrlFor(b.url);
+          var favSrc = faviconUrlFor(b.url, b.favicon);
           if (favSrc) {
             var img = document.createElement("img");
+            var triedFallback = false;
             img.src = favSrc;
             img.alt = "";
             img.onerror = function () {
+              var fbUrl = (!triedFallback && typeof window !== "undefined" && typeof window.__tpFaviconFallbackUrl === "function")
+                ? window.__tpFaviconFallbackUrl(b.url, 64)
+                : "";
+              if (!triedFallback && fbUrl && img.src !== fbUrl) {
+                triedFallback = true;
+                img.src = fbUrl;
+                return;
+              }
               if (img.parentNode) img.parentNode.replaceChild(fallback, img);
             };
             iconBox.appendChild(img);
@@ -1270,48 +1332,32 @@
             iconBox.appendChild(fallback);
           }
 
-          var info = document.createElement("div");
-          info.className = "bm-info";
-          var tEl = document.createElement("div");
-          tEl.className = "bm-title";
-          tEl.textContent = title;
-          var uEl = document.createElement("div");
-          uEl.className = "bm-url";
-          uEl.textContent = host || b.url;
-          info.appendChild(tEl);
-          info.appendChild(uEl);
-          if (folder || b.keyword || (Array.isArray(b.tags) && b.tags.length)) {
-            var metaRow = document.createElement("div");
-            metaRow.className = "bm-meta-row";
-            if (folder) {
-              var fChip = document.createElement("span");
-              fChip.className = "bm-meta-chip";
-              fChip.textContent = "📁 " + folder;
-              metaRow.appendChild(fChip);
+          var tip = document.createElement("div");
+          tip.className = "bm-dock-tip";
+          var tipTitle = document.createElement("span");
+          tipTitle.textContent = title;
+          tip.appendChild(tipTitle);
+          var subParts = [];
+          if (host) subParts.push(host);
+          if (folder) subParts.push("📁 " + folder);
+          if (b.keyword) subParts.push("@" + b.keyword);
+          if (Array.isArray(b.tags)) {
+            for (var ti = 0; ti < b.tags.length; ti++) {
+              if (b.tags[ti]) subParts.push("#" + b.tags[ti]);
             }
-            if (b.keyword) {
-              var kChip = document.createElement("span");
-              kChip.className = "bm-meta-chip";
-              kChip.textContent = "@" + b.keyword;
-              metaRow.appendChild(kChip);
-            }
-            if (Array.isArray(b.tags)) {
-              for (var ti = 0; ti < b.tags.length; ti++) {
-                if (!b.tags[ti]) continue;
-                var tgChip = document.createElement("span");
-                tgChip.className = "bm-meta-chip";
-                tgChip.textContent = "#" + b.tags[ti];
-                metaRow.appendChild(tgChip);
-              }
-            }
-            info.appendChild(metaRow);
+          }
+          if (subParts.length) {
+            var tipSub = document.createElement("span");
+            tipSub.className = "bm-tip-sub";
+            tipSub.textContent = subParts.join(" · ");
+            tip.appendChild(tipSub);
           }
 
           var editBtn = document.createElement("button");
           editBtn.type = "button";
           editBtn.className = "bm-edit";
           editBtn.textContent = "✎";
-          editBtn.title = "Sửa thư mục, tags, keyword";
+          editBtn.title = "Sửa trang ghim, thư mục, tags, keyword";
           editBtn.onclick = function (ev) {
             ev.stopPropagation();
             openEditBookmarkModal(idx);
@@ -1328,12 +1374,19 @@
           };
 
           item.appendChild(iconBox);
-          item.appendChild(info);
+          item.appendChild(tip);
           item.appendChild(editBtn);
           item.appendChild(del);
           grid.appendChild(item);
         })(i, currentBookmarks[i]);
       }
+      if (rendered > 0) {
+        var sep = document.createElement("div");
+        sep.className = "bm-dock-sep";
+        sep.setAttribute("aria-hidden", "true");
+        grid.appendChild(sep);
+      }
+      grid.appendChild(createDockAddButton());
     }
     renderBookmarks();
 
@@ -1399,6 +1452,9 @@
       if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://" + u;
       var entry = { title: t, url: u, folder: f, tags: tags, keyword: kw };
       if (editingBookmarkIndex >= 0 && currentBookmarks[editingBookmarkIndex]) {
+        if (currentBookmarks[editingBookmarkIndex].favicon) {
+          entry.favicon = currentBookmarks[editingBookmarkIndex].favicon;
+        }
         currentBookmarks[editingBookmarkIndex] = entry;
       } else {
         currentBookmarks.push(entry);
@@ -1416,19 +1472,23 @@
     function applyNewTabWallpaper(wallpaperCss, opacityPct, blurPx, spaceLabel) {
       var bg = document.querySelector(".art-bg");
       if (bg) {
-        if (wallpaperCss) {
-          bg.style.backgroundImage = wallpaperCss;
-        } else {
-          bg.style.removeProperty("background-image");
+        if (typeof wallpaperCss === "string") {
+          if (wallpaperCss) {
+            bg.style.backgroundImage = wallpaperCss;
+          } else {
+            bg.style.removeProperty("background-image");
+          }
         }
-        var op = Math.max(40, Math.min(100, parseInt(opacityPct != null ? opacityPct : 100, 10) || 100)) / 100;
-        var bl = Math.max(0, Math.min(20, parseInt(blurPx != null ? blurPx : 0, 10) || 0));
+        var rawOp = parseInt(opacityPct != null ? opacityPct : 100, 10);
+        var op = Math.max(40, Math.min(100, isNaN(rawOp) ? 100 : rawOp)) / 100;
+        var rawBl = parseInt(blurPx != null ? blurPx : 0, 10);
+        var bl = Math.max(0, Math.min(20, isNaN(rawBl) ? 0 : rawBl));
         bg.style.opacity = String(op);
         bg.style.filter = bl > 0 ? ("blur(" + bl + "px)") : "";
         bg.style.transform = bl > 0 ? "scale(1.03)" : "";
       }
       var pill = document.getElementById("nt_space_pill");
-      if (pill) {
+      if (pill && typeof spaceLabel === "string") {
         if (spaceLabel) {
           pill.textContent = spaceLabel;
           pill.style.display = "inline-flex";
@@ -1458,10 +1518,10 @@
       }
       if (cfg.wallpaper_css !== undefined || cfg.wallpaper_opacity !== undefined || cfg.wallpaper_blur !== undefined) {
         applyNewTabWallpaper(
-          typeof cfg.wallpaper_css === "string" ? cfg.wallpaper_css : "",
+          typeof cfg.wallpaper_css === "string" ? cfg.wallpaper_css : undefined,
           cfg.wallpaper_opacity,
           cfg.wallpaper_blur,
-          typeof cfg.space_badge === "string" ? cfg.space_badge : ""
+          typeof cfg.space_badge === "string" ? cfg.space_badge : undefined
         );
       }
       if (Array.isArray(cfg.bookmarks)) {
