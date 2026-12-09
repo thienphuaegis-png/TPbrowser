@@ -719,8 +719,8 @@
     background: var(--bg-card);
   }
   .essentials-grid .v-tab-item.active {
-    border-color: var(--space-accent, var(--accent));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--space-accent, var(--accent)) 45%, transparent), var(--shadow-soft);
+    border-color: var(--tab-container-color, var(--space-accent, var(--accent)));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 45%, transparent), var(--shadow-soft);
   }
   .essentials-grid .v-tab-item.active::after {
     content: "";
@@ -732,7 +732,7 @@
     width: 14px;
     height: 2px;
     border-radius: 99px;
-    background: var(--space-accent, var(--accent));
+    background: var(--tab-container-color, var(--space-accent, var(--accent)));
   }
   .essentials-grid .tab-fav { width: 18px; height: 18px; }
 
@@ -760,10 +760,10 @@
   }
   .pinned-tab-grid .v-tab-item.active {
     background:
-      radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--space-accent, var(--accent)) 22%, transparent), transparent 72%),
+      radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 22%, transparent), transparent 72%),
       var(--bg-card);
-    border-color: var(--space-accent, var(--accent));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--space-accent, var(--accent)) 36%, transparent), var(--shadow-soft);
+    border-color: var(--tab-container-color, var(--space-accent, var(--accent)));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 36%, transparent), var(--shadow-soft);
   }
   .pinned-tab-grid .v-tab-item.active::after { display: none; }
   .pinned-tab-grid .tab-fav { width: 17px; height: 17px; }
@@ -816,6 +816,101 @@
     transition: background-color 0.15s var(--ease-ui), color 0.15s var(--ease-ui), border-color 0.15s var(--ease-ui);
     flex-shrink: 0;
   }
+  .v-cont-strip {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--bg-glass-pill);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 1;
+  }
+  .v-cont-strip[hidden] { display: none; }
+  .v-cont-strip::-webkit-scrollbar { display: none; }
+  .v-cont-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2.5px 7px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    flex: 0 0 auto;
+  }
+  .v-cont-chip:hover {
+    background: var(--bg-glass-active);
+    border-color: var(--border-col);
+    color: var(--text-primary);
+  }
+  .v-cont-chip.active {
+    background: color-mix(in srgb, var(--chip-color, var(--accent)) 16%, transparent);
+    border-color: color-mix(in srgb, var(--chip-color, var(--accent)) 48%, transparent);
+    color: var(--text-primary);
+  }
+  .v-cont-chip.is-container {
+    width: 25px;
+    height: 24px;
+    padding: 0;
+    position: relative;
+  }
+  .v-cont-chip.is-container .v-cont-chip-lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .v-cont-chip.is-container .v-cont-chip-cnt { display: none; }
+  .v-cont-chip-lbl {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .v-cont-chip-cnt {
+    font-size: 9.5px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.72;
+  }
+  .v-cont-chip-add {
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--accent-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: 0 0 24px;
+  }
+  .v-cont-chip-add .ui-ico { width: 13px; height: 13px; }
+  .v-cont-chip-add:hover {
+    background: var(--bg-glass-active);
+    border-color: var(--accent);
+  }
+  .v-newtab-cont-btn[hidden] { display: none; }
   .v-newtab-cont-btn {
     height: 29px;
     display: inline-flex;
@@ -892,7 +987,7 @@
     background:
       linear-gradient(90deg, color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 12%, transparent), transparent 68%),
       var(--bg-glass-active);
-    border: 1px solid color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 30%, var(--border-col));
+    border: 1px solid var(--tab-container-color, var(--space-accent, var(--accent)));
     box-shadow: var(--shadow-soft);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -937,7 +1032,7 @@
       linear-gradient(90deg, color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 12%, transparent), transparent 68%),
       var(--bg-glass-active);
     color: var(--text-primary);
-    border-color: color-mix(in srgb, var(--tab-container-color, var(--space-accent, var(--accent))) 30%, var(--border-col));
+    border-color: var(--tab-container-color, var(--space-accent, var(--accent)));
     box-shadow: var(--shadow-soft);
   }
   .v-tab-item.active::after {
@@ -1020,19 +1115,13 @@
     box-shadow: inset 2.5px 0 0 var(--tab-container-color, var(--accent));
   }
   .v-tab-container-pill {
-    font-size: 9px;
-    font-weight: 600;
-    line-height: 1.25;
-    padding: 1px 5px;
-    border-radius: 99px;
-    max-width: 56px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border-radius: 999px;
     flex-shrink: 0;
-    color: var(--tab-container-color, var(--accent-text));
-    border: 1px solid color-mix(in srgb, var(--tab-container-color, var(--accent)) 28%, transparent);
-    background: color-mix(in srgb, var(--tab-container-color, var(--accent)) 12%, transparent);
+    background: var(--tab-container-color, var(--accent));
+    box-shadow: 0 0 6px color-mix(in srgb, var(--tab-container-color, var(--accent)) 45%, transparent);
   }
   .v-cont-dot {
     width: 8px;
@@ -1041,7 +1130,10 @@
     display: inline-block;
     flex-shrink: 0;
   }
-  .v-tab-item.selected {
+  .v-cont-dot.is-icon { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; border-radius: 0; background: transparent !important; box-shadow: none !important; }
+  .v-cont-dot.is-icon .ui-ico { width: 13px; height: 13px; }
+  .v-cont-chip-icon { width: 13px; height: 13px; flex: 0 0 13px; }
+  .v-tab-item.selected:not(.active) {
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--text-primary);
@@ -1162,11 +1254,14 @@
     color: var(--text-primary);
   }
   .tab-close {
-    color: var(--text-muted);
-    font-size: 14px;
+    width: 23px;
+    height: 23px;
+    color: var(--text-secondary);
+    font-size: 16px;
     line-height: 1;
-    opacity: 0;
+    opacity: 0.76;
   }
+  .v-tab-item.active .tab-close { display: inline-flex; opacity: 0.76; }
   .v-tab-item:hover .tab-close {
     display: inline-flex;
     opacity: 1;
@@ -1762,6 +1857,100 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   }
 
+  .space-cont-pill-btn {
+    flex-shrink: 0;
+    height: 23px;
+    padding: 0 6px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cont-pill-color, var(--accent)) 36%, var(--border-col));
+    background: color-mix(in srgb, var(--cont-pill-color, var(--accent)) 12%, transparent);
+    color: var(--text-primary);
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .space-cont-pill-btn:hover {
+    background: color-mix(in srgb, var(--cont-pill-color, var(--accent)) 20%, transparent);
+    border-color: color-mix(in srgb, var(--cont-pill-color, var(--accent)) 60%, var(--border-col));
+  }
+  .v-cont-popover {
+    bottom: 100px;
+    width: min(268px, calc(100vw - 16px));
+  }
+  .v-cont-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .v-cont-pop-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-soft);
+  }
+  .v-cont-pop-row.is-filtered {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .v-cont-pop-main {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .v-cont-pop-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .v-cont-pop-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .v-cont-pop-act {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-glass-pill);
+    color: var(--text-secondary);
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .v-cont-pop-act:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .v-cont-pop-act.is-primary {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent-text);
+    cursor: default;
+  }
   .space-popover {
     display: none;
     position: fixed;
@@ -1925,6 +2114,100 @@
     border-color: var(--accent);
     background: var(--accent-soft);
   }
+  .sm-pane#sm_pane_containers { gap: 8px; }
+  .sm-container-box { padding: 9px 10px; gap: 7px; }
+  .sm-cont-list { display: flex; flex-direction: column; gap: 4px; }
+  .sm-cont-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  .sm-primary-badge { display: inline-flex; align-items: center; gap: 3px; }
+  .sm-primary-badge .ui-ico { width: 11px; height: 11px; }
+  .sm-cont-actions, .sm-cont-tools { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .sm-cont-identity-icon { width: 16px; height: 16px; flex: 0 0 16px; }
+  .sm-cont-pres-editor {
+    display: grid;
+    gap: 8px;
+    margin-top: 7px;
+    padding: 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg-card) 94%, var(--accent));
+  }
+  .sm-cont-pres-editor[hidden] { display: none; }
+  .sm-cont-pres-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; }
+  .sm-cont-pres-id { color: var(--text-muted); font-size: 10px; font-weight: 500; }
+  .sm-cont-pres-field { display: grid; gap: 4px; }
+  .sm-cont-pres-label { color: var(--text-muted); font-size: 10px; }
+  .sm-cont-pres-icons, .sm-cont-pres-colors { display: flex; flex-wrap: wrap; gap: 5px; }
+  .sm-cont-pres-icon, .sm-cont-pres-color {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0;
+    border: 1px solid var(--border-subtle); border-radius: 8px;
+    background: var(--bg-card); color: var(--text-secondary); cursor: pointer;
+  }
+  .sm-cont-pres-icon .ui-ico { width: 15px; height: 15px; }
+  .sm-cont-pres-icon.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .sm-cont-pres-color { position: relative; }
+  .sm-cont-pres-color::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--swatch-color); }
+  .sm-cont-pres-color.active { outline: 2px solid var(--swatch-color); outline-offset: 1px; }
+  .sm-cont-pres-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .sm-cont-pres-actions .zd-btn { min-height: 28px; padding: 4px 10px; font-size: 10px; }
+  .sm-container-box > .sm-box-title { flex-wrap: wrap; }
+  .sm-cont-tools { flex-wrap: wrap; max-width: 100%; }
+  .sm-cont-tools .zd-select { max-width: 132px; min-width: 88px; }
+  .sm-cont-add-row { margin-top: 0; gap: 5px; }
+  .sm-cont-add-row .zd-input { min-width: 0; }
+  .sm-icon-btn {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .sm-icon-btn:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  .sm-icon-btn.active { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  .sm-icon-btn.danger:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+  .sm-icon-btn .ui-ico { width: 14px; height: 14px; }
+  .sm-icon-btn.armed { width: auto; gap: 5px; padding: 0 8px; }
+  .sm-confirm-label { font-size: 9px; white-space: nowrap; }
+  .sm-add-btn { color: var(--accent-text); }
+  .sm-matrix-spaces { display: flex; flex-wrap: wrap; gap: 5px; }
+  .sm-matrix-space { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .sm-matrix-check {
+    width: 12px;
+    height: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-col);
+    border-radius: 3px;
+    color: var(--accent-text);
+    flex: 0 0 auto;
+  }
+  .sm-matrix-check.checked { border-color: var(--accent); background: var(--accent-soft); }
+  .sm-matrix-check .ui-ico { width: 10px; height: 10px; stroke-width: 2; }
+  .sm-network-box { padding: 9px 10px; gap: 9px; }
+  .sm-network-box > summary { list-style: none; cursor: pointer; }
+  .sm-network-box > summary::-webkit-details-marker { display: none; }
+  .sm-disclosure-icon { margin-left: auto; transition: transform .16s ease; }
+  .sm-network-box[open] .sm-disclosure-icon { transform: rotate(180deg); }
+  .sm-network-fields { display: flex; flex-direction: column; gap: 8px; }
+  .sm-ua-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sm-ua-head .zd-select { max-width: 145px; }
+  .sm-network-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .sm-tabs .zd-pill { display: inline-flex; align-items: center; gap: 5px; }
+  .sm-tabs .ui-ico { width: 12px; height: 12px; }
   .mc-card {
     width: min(420px, calc(100vw - 24px));
     max-height: min(480px, calc(100vh - 28px));
@@ -3393,7 +3676,7 @@
         <span>Tab mới</span>
         <span class="v-newtab-kbd">Ctrl+T</span>
       </button>
-      <button class="v-newtab-cont-btn" id="v_newtab_cont_btn" type="button" onmousedown="event.stopPropagation()" onclick="openContainerNewTabMenu(event)" title="Mở Tab mới theo Container của Space">
+      <button class="v-newtab-cont-btn" id="v_newtab_cont_btn" type="button" onmousedown="event.stopPropagation()" onclick="openContainerNewTabMenu(event)" title="Mở Tab mới theo Container của Space" hidden>
         <span class="v-cont-dot" id="v_newtab_cont_dot"></span>
         <span id="v_newtab_cont_lbl">▾</span>
       </button>
@@ -3404,6 +3687,8 @@
         <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.3 10.3l3.2 3.2"/></svg>
       </button>
     </div>
+
+    <div id="v_container_strip" class="v-cont-strip hide-when-collapsed" aria-label="Lọc và mở nhanh Container" hidden></div>
 
     <div id="v_tab_filter_bar" class="v-tab-filter-bar hide-when-collapsed" hidden>
       <input id="v_tab_filter_inp" class="v-tab-filter-inp" type="text" placeholder="Lọc tab theo tên, URL, container..." oninput="setVerticalTabFilter(this.value)" onkeydown="if(event.key==='Escape'){setVerticalTabFilter('');toggleVerticalTabFilter(false);}" />
@@ -3467,6 +3752,10 @@
         <div class="space-switcher">
           <button class="ghost-btn space-toggle" id="space_toggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="Mở quản lý Space, Container &amp; Extension">Default ▾</button>
         </div>
+        <button type="button" class="space-cont-pill-btn" id="space_cont_btn" onmousedown="event.stopPropagation()" onclick="openContainerQuickPopover(event)" aria-haspopup="dialog" aria-expanded="false" title="Quản lý nhanh Container Cookie của Space">
+          <span class="v-cont-dot" id="space_cont_dot"></span>
+          <span id="space_cont_lbl">Hồ sơ</span>
+        </button>
         <button type="button" class="space-quick-add-btn" id="space_quick_add_btn" onmousedown="event.stopPropagation()" onclick="openQuickCreateSpacePopover(event)" title="Tạo Space mới" aria-label="Tạo Space mới">
           <svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
         </button>
@@ -3534,6 +3823,18 @@
       <form class="space-create" id="space_create_form" onsubmit="event.preventDefault(); submitCreateSpace('space_create_name');">
         <input id="space_create_name" maxlength="64" autocomplete="off" placeholder="Tên Space mới..." aria-label="Tên Space mới" />
         <button type="button" id="space_create_btn" onclick="submitCreateSpace('space_create_name')" title="Tạo Space">+</button>
+      </form>
+    </div>
+
+    <div class="space-popover v-cont-popover" id="v_container_popover" role="dialog" aria-label="Quản lý nhanh Container">
+      <div class="space-picker-title">
+        <span id="v_cont_pop_title">Container · Default</span>
+        <button type="button" class="space-mini-chip" id="v_cont_pop_mgr_btn" onmousedown="event.stopPropagation()" onclick="openFullContainerManagerFromPopover()" title="Mở bảng quản lý 2 cột (Proxy, User-Agent, Dọn cookie)">⚙ Quản lý</button>
+      </div>
+      <div class="v-cont-pop-list" id="v_cont_pop_list"></div>
+      <form class="space-create" id="v_cont_quick_create_form" onsubmit="event.preventDefault(); submitQuickCreateContainer();">
+        <input id="v_cont_quick_create_inp" maxlength="32" autocomplete="off" placeholder="+ Tạo nhanh (vd: shop3, tiktok)..." aria-label="Tên Container mới" />
+        <button type="button" id="v_cont_quick_create_btn" onclick="submitQuickCreateContainer()" title="Tạo Container">+</button>
       </form>
     </div>
 
@@ -3774,66 +4075,64 @@
             </div>
           </div>
           <div class="sm-tabs" id="sm_tabs">
-            <button type="button" class="zd-pill active" data-smtab="containers" onclick="switchSpaceManagerTab('containers')">📦 Container Cookie</button>
-            <button type="button" class="zd-pill" data-smtab="extensions" onclick="switchSpaceManagerTab('extensions')">🧩 Extension</button>
-            <button type="button" class="zd-pill" data-smtab="appearance" onclick="switchSpaceManagerTab('appearance')">🎨 Giao diện &amp; Domain</button>
+            <button type="button" class="zd-pill active" data-smtab="containers" onclick="switchSpaceManagerTab('containers')"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M5.5 6h5M5.5 9h3"/></svg>Container</button>
+            <button type="button" class="zd-pill" data-smtab="extensions" onclick="switchSpaceManagerTab('extensions')"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3a1.4 1.4 0 0 1 2.8 0v1h2.4a1 1 0 0 1 1 1v2.2h1a1.4 1.4 0 0 1 0 2.8h-1v2.5a1 1 0 0 1-1 1H9v-1a1.4 1.4 0 0 0-2.8 0v1H3.6a1 1 0 0 1-1-1V9.8h1a1.4 1.4 0 0 0 0-2.8h-1V5a1 1 0 0 1 1-1h2.6V3z"/></svg>Extension</button>
+            <button type="button" class="zd-pill" data-smtab="appearance" onclick="switchSpaceManagerTab('appearance')"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4"/><path d="M8 2.6v2M13.4 8h-2M8 13.4v-2M2.6 8h2"/></svg>Giao diện</button>
           </div>
 
           <section class="sm-pane active" id="sm_pane_containers" aria-label="Container của Space">
-            <div class="sm-box">
+            <div class="sm-box sm-container-box">
               <div class="sm-box-title">
-                <span>1. Container được mở trong Space này</span>
-                <span class="sm-note" id="sm_rep_badge">★ Đại diện: default</span>
+                <span>Container trong Space</span>
+                <span class="sm-note sm-primary-badge" id="sm_rep_badge">default</span>
               </div>
-              <div class="sm-note">1 Space có thể chứa nhiều Container phân cookie. Bấm <b>★ Đại diện</b> để chọn Container mặc định khi mở Tab mới.</div>
-              <div id="sm_space_containers_list" style="display:flex;flex-direction:column;gap:5px;"></div>
-              <div class="zd-search-row" style="margin-top:2px;">
-                <input id="sm_new_container_inp" class="zd-input" maxlength="32" autocomplete="off" placeholder="Thêm Container mới (vd: shop3, tiktok-2, fb-clone)..." />
-                <button type="button" class="zl-filter-btn active" onclick="addCustomContainerToSpace()">+ Thêm Container</button>
+              <div id="sm_space_containers_list" class="sm-cont-list"></div>
+              <div id="sm_container_presentation_editor" class="sm-cont-pres-editor" hidden></div>
+              <div class="zd-search-row sm-cont-add-row">
+                <input id="sm_new_container_inp" class="zd-input" maxlength="32" autocomplete="off" placeholder="Container mới" aria-label="Tên Container mới" />
+                <button type="button" class="sm-icon-btn sm-add-btn" onclick="addCustomContainerToSpace()" title="Thêm Container" aria-label="Thêm Container"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
               </div>
             </div>
-            <div class="sm-box">
+            <div class="sm-box sm-container-box">
               <div class="sm-box-title">
-                <span>2. Chọn Space cho từng Container (Mở ở Space nào)</span>
-                <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <select id="sm_matrix_container_sel" class="zd-select" onchange="renderSpaceManagerMatrix()"></select>
-                  <button type="button" class="space-cont-clear-btn" id="space_clear_container_btn" onclick="clearSelectedMatrixContainerCookies()" title="Xóa sạch Cookie &amp; dữ liệu đăng nhập của Container đang chọn">🧹 Dọn cookie</button>
-                  <button type="button" class="space-cont-clear-btn" id="space_delete_container_btn" onclick="deleteSelectedMatrixContainer()" title="Xóa hẳn Container này khỏi mọi Space và xóa hồ sơ trên ổ đĩa" hidden>🗑 Xóa Container</button>
+                <span>Dùng trong Spaces</span>
+                <div class="sm-cont-tools">
+                  <select id="sm_matrix_container_sel" class="zd-select" aria-label="Chọn Container" onchange="renderSpaceManagerMatrix()"></select>
+                  <button type="button" class="sm-icon-btn" id="sm_edit_matrix_container_btn" onclick="openContainerPresentationEditor(document.getElementById('sm_matrix_container_sel').value)" title="Sửa tên, biểu tượng và màu" aria-label="Sửa Container"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="m9.6 3.1 3.3 3.3M2.5 13.5l2.9-.6 7.8-7.8a1.4 1.4 0 0 0-2-2l-7.8 7.8z"/></svg></button>
+                  <button type="button" class="sm-icon-btn danger" id="space_clear_container_btn" onclick="clearSelectedMatrixContainerCookies()" title="Dọn Cookie" aria-label="Dọn Cookie"><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 5h8l-.6 8H4.6zM3 3.5h10M6 3.5V2h4v1.5M6.5 7v3.5M9.5 7v3.5"/></svg><span class="sm-confirm-label" hidden></span></button>
+                  <button type="button" class="sm-icon-btn danger" id="space_delete_container_btn" onclick="deleteSelectedMatrixContainer()" title="Xóa Container và hồ sơ" aria-label="Xóa Container" hidden><svg class="ui-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 5h8l-.6 8H4.6zM3 3.5h10M6 3.5V2h4v1.5M6.5 7v3.5M9.5 7v3.5"/></svg><span class="sm-confirm-label" hidden></span></button>
                 </div>
               </div>
-              <div class="sm-note">Tick chọn những Space được phép sử dụng Container đang chọn:</div>
-              <div id="sm_matrix_spaces_list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+              <div id="sm_matrix_spaces_list" class="sm-matrix-spaces"></div>
             </div>
-            <div class="sm-box">
-              <div class="sm-box-title">
-                <span>3. Proxy &amp; User-Agent riêng cho Container</span>
-                <span class="sm-note" id="sm_net_cid_badge">default</span>
-              </div>
-              <div class="sm-note">Áp dụng tức thì cho các tab đang mở của Container đang chọn ở mục 2. Hỗ trợ <code>http://host:port</code> hoặc <code>socks5://host:port</code>.</div>
-              <div class="space-field">
-                <label class="space-field-label" for="sm_cont_proxy">Proxy Server (để trống = dùng mạng máy)</label>
-                <input id="sm_cont_proxy" class="zd-input" maxlength="256" autocomplete="off" placeholder="http://127.0.0.1:8080 hoặc socks5://127.0.0.1:1080" />
-              </div>
-              <div class="space-field">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <label class="space-field-label" for="sm_cont_ua">User-Agent (để trống = Chrome mặc định)</label>
-                  <select id="sm_cont_ua_preset" class="zd-select" onchange="onContainerUaPresetChange()" title="Chọn nhanh User-Agent mẫu">
-                    <option value="">Mẫu nhanh...</option>
-                    <option value="__default__">Mặc định TPbrowser</option>
-                    <option value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36">Chrome Windows</option>
-                    <option value="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36">Chrome macOS</option>
-                    <option value="Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1">Safari iPhone</option>
-                    <option value="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36">Chrome Android</option>
-                  </select>
+            <details class="sm-box sm-network-box" id="sm_container_network_details">
+              <summary class="sm-box-title"><span>Proxy &amp; User-Agent</span><span class="sm-note" id="sm_net_cid_badge">default</span><svg class="ui-ico sm-disclosure-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+              <div class="sm-network-fields">
+                <div class="space-field">
+                  <label class="space-field-label" for="sm_cont_proxy">Proxy</label>
+                  <input id="sm_cont_proxy" class="zd-input" maxlength="256" autocomplete="off" placeholder="http://host:port · socks5://host:port" title="Để trống để dùng mạng máy" />
                 </div>
-                <input id="sm_cont_ua" class="zd-input" maxlength="512" autocomplete="off" placeholder="Để trống dùng Chrome Desktop mặc định..." />
+                <div class="space-field">
+                  <div class="sm-ua-head">
+                    <label class="space-field-label" for="sm_cont_ua">User-Agent</label>
+                    <select id="sm_cont_ua_preset" class="zd-select" onchange="onContainerUaPresetChange()" title="Chọn mẫu User-Agent">
+                      <option value="">Mẫu nhanh</option>
+                      <option value="__default__">Mặc định TPbrowser</option>
+                      <option value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36">Chrome Windows</option>
+                      <option value="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36">Chrome macOS</option>
+                      <option value="Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1">Safari iPhone</option>
+                      <option value="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36">Chrome Android</option>
+                    </select>
+                  </div>
+                  <input id="sm_cont_ua" class="zd-input" maxlength="512" autocomplete="off" placeholder="Mặc định nếu để trống" />
+                </div>
+                <div class="zb-status" id="sm_cont_net_status" hidden></div>
+                <div class="sm-network-actions">
+                  <button type="button" class="space-mini-chip" onclick="resetSelectedContainerNetwork()">Đặt lại</button>
+                  <button type="button" class="zl-filter-btn active" onclick="saveSelectedContainerNetwork()">Áp dụng</button>
+                </div>
               </div>
-              <div class="zb-status" id="sm_cont_net_status" hidden></div>
-              <div style="display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="space-mini-chip" onclick="resetSelectedContainerNetwork()">Đặt lại mặc định</button>
-                <button type="button" class="zl-filter-btn active" onclick="saveSelectedContainerNetwork()">🌐 Áp dụng Proxy / UA</button>
-              </div>
-            </div>
+            </details>
           </section>
 
           <section class="sm-pane" id="sm_pane_extensions" aria-label="Extension theo Space">
@@ -4063,6 +4362,10 @@
       var sp = document.getElementById("space_popover");
       return !!(sp && sp.classList.contains("open"));
     }
+    function isContainerPopoverOpen() {
+      var cp = document.getElementById("v_container_popover");
+      return !!(cp && cp.classList.contains("open"));
+    }
     function isContainerQuickMenuOpen() {
       return !!(containerQuickMenu && containerQuickMenu.classList.contains("open"));
     }
@@ -4072,10 +4375,11 @@
       var tOpen = tabContextMenu && tabContextMenu.classList.contains("open");
       var uOpen = !!(urlContextMenu && urlContextMenu.classList.contains("open"));
       var sOpen = isSpacePopoverOpen();
+      var cpOpen = isContainerPopoverOpen();
       var cOpen = isContainerQuickMenuOpen();
       var flEl = document.getElementById("floating_urlbar_overlay");
       var flOpen = !!(flEl && flEl.style.display === "flex");
-      if (bd) bd.classList.toggle("open", (vOpen || tOpen || uOpen || sOpen || cOpen) && !flOpen);
+      if (bd) bd.classList.toggle("open", (vOpen || tOpen || uOpen || sOpen || cpOpen || cOpen) && !flOpen);
       syncOverlayHostClass();
     }
     function isSpaceOverlayOpen() {
@@ -4090,10 +4394,11 @@
       var tOpen = tabContextMenu && tabContextMenu.classList.contains("open");
       var uOpen = !!(urlContextMenu && urlContextMenu.classList.contains("open"));
       var sOpen = isSpacePopoverOpen();
+      var cpOpen = isContainerPopoverOpen();
       var cOpen = isContainerQuickMenuOpen();
       var spModOpen = isSpaceOverlayOpen();
       syncMenuBackdrop();
-      if (!vOpen && !tOpen && !uOpen && !sOpen && !cOpen && !spModOpen) {
+      if (!vOpen && !tOpen && !uOpen && !sOpen && !cpOpen && !cOpen && !spModOpen) {
         pendingSidebarMenuPos = null;
         sendRust({ cmd: "set_sidebar_menu_open", open: false });
       }
@@ -4128,6 +4433,7 @@
         urlContextMenu.replaceChildren();
       }
       closeContainerQuickMenu(true);
+      closeContainerPopover(true);
       closeVerticalUrlInfoPopover();
       closeVerticalExtensionMenu();
       closeSpacePicker(true);
@@ -4171,6 +4477,7 @@
       closeTabContextMenu(true);
       closeVerticalUrlContextMenu(true);
       closeContainerQuickMenu(true);
+      closeContainerPopover(true);
       closeSpacePicker(true);
       var prefs = getZenContextPrefs();
       verticalContextMenu.classList.toggle("compact", prefs.hide_separators);
@@ -4912,19 +5219,22 @@
           : "";
         var curNet = (typeof getContainerNetworkConfig === "function" && curCid) ? getContainerNetworkConfig(curCid) : null;
         var hasCustomNet = !!(curNet && (curNet.proxy_url || curNet.user_agent));
-        var showContPill = !!(curCid && (curCid !== "default" || spAllowed.length > 1 || hasCustomNet));
+        var showContPill = !!(curCid && (curCid !== "default" || hasCustomNet));
         contPill.hidden = !showContPill;
         if (showContPill) {
           var cColor = (typeof getContainerColor === "function") ? (getContainerColor(curCid) || "var(--accent)") : "var(--accent)";
           var dotEl = document.getElementById("v_url_cont_dot");
           var lblEl = document.getElementById("v_url_cont_lbl");
-          if (dotEl) dotEl.style.background = cColor;
-          var baseLbl = curCid === "default" ? "Chính" : curCid;
+          if (dotEl) {
+            dotEl.replaceChildren(createContainerIdentityIcon(curCid, "ui-ico"));
+            dotEl.classList.add("is-icon");
+          }
+          var baseLbl = getContainerPresentation(curCid).display_name || (curCid === "default" ? "Chính" : curCid);
           if (lblEl) lblEl.textContent = (curNet && curNet.proxy_url) ? ("🌐 " + baseLbl) : baseLbl;
           contPill.style.borderColor = "color-mix(in srgb, " + cColor + " 34%, transparent)";
           contPill.style.background = "color-mix(in srgb, " + cColor + " 12%, transparent)";
           var netTip = (curNet && curNet.proxy_url ? " • Proxy: " + curNet.proxy_url : "") + (curNet && curNet.user_agent ? " • UA riêng" : "");
-          contPill.title = "Container hiện tại: " + curCid + netTip + " — Bấm để đổi hoặc mở ở nhiều Container";
+          contPill.title = "Container hiện tại: " + baseLbl + " (ID: " + curCid + ")" + netTip + " — Bấm để đổi hoặc mở ở nhiều Container";
         }
       }
       var isReal = isVerticalRealWebUrl(raw);
@@ -5472,6 +5782,8 @@
     var clearContainerTimer = null;
     var deleteContainerArmed = false;
     var deleteContainerTimer = null;
+    var containerPresentationEditingId = "";
+    var containerPresentationDraft = null;
     var CONTAINER_PALETTE = ["#EE4D2D", "#38BDF8", "#34D399", "#A78BFA", "#F472B6", "#FBBF24", "#2DD4BF"];
 
     function normalizeContainerSlugJs(raw) {
@@ -5480,10 +5792,53 @@
       if (s.indexOf("private_") === 0) s = "p_" + s.slice(8);
       return s.slice(0, 32) || "default";
     }
+    var CONTAINER_STYLE_PALETTE = ["#D5AD58", "#E77B72", "#58A6D6", "#52B78A", "#A28AE0", "#D883B4", "#40B9B0", "#A78B70"];
+    var CONTAINER_STYLE_ICONS = [
+      { id: "browser", label: "Trình duyệt", paths: [{ d: "M2 3h12v10H2z" }, { d: "M2 6h12" }, { d: "M5 4.4h.01M7 4.4h.01" }] },
+      { id: "briefcase", label: "Công việc", paths: [{ d: "M2 5h12v8H2zM5 5V3h6v2M2 8h12M7 8v2h2V8" }] },
+      { id: "globe", label: "Web", paths: [{ d: "M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z" }, { d: "M2.4 8h11.2M8 2a9 9 0 0 1 0 12M8 2a9 9 0 0 0 0 12" }] },
+      { id: "cart", label: "Mua sắm", paths: [{ d: "M2 3h1.5l1.6 7.2h7.2l1.5-5H4" }, { d: "M5.5 12.2h.01M11.5 12.2h.01" }] },
+      { id: "user", label: "Cá nhân", paths: [{ d: "M8 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" }, { d: "M3 14v-1.2A3.8 3.8 0 0 1 6.8 9h2.4a3.8 3.8 0 0 1 3.8 3.8V14z" }] },
+      { id: "shield", label: "An toàn", paths: [{ d: "M8 2 13 4v3.6c0 3-2 5.1-5 6.4-3-1.3-5-3.4-5-6.4V4z" }, { d: "m5.5 8 1.6 1.6L10.7 6" }] },
+      { id: "chat", label: "Trò chuyện", paths: [{ d: "M2 3h12v8H7l-4 2V3z" }, { d: "M5 6h6M5 8.5h4" }] },
+      { id: "code", label: "Lập trình", paths: [{ d: "m5.5 4-3 4 3 4M10.5 4l3 4-3 4M9 3l-2 10" }] },
+      { id: "play", label: "Media", paths: [{ d: "M3 2.5v11l10-5.5z" }] },
+      { id: "sparkle", label: "Khác", paths: [{ d: "m8 2 1.3 4.7L14 8l-4.7 1.3L8 14l-1.3-4.7L2 8l4.7-1.3zM12.5 2v3M11 3.5h3" }] }
+    ];
+    function getContainerPresentation(cid) {
+      var c = normalizeContainerSlugJs(cid || "default");
+      var map = (lastShellState && lastShellState.container_presentations) || {};
+      var item = map[c] || {};
+      var color = String(item.color || "").trim();
+      return {
+        display_name: String(item.display_name || "").trim().slice(0, 32),
+        icon_id: CONTAINER_STYLE_ICONS.some(function(icon) { return icon.id === item.icon_id; }) ? item.icon_id : "browser",
+        color: /^#[0-9a-f]{6}$/i.test(color) ? color : ""
+      };
+    }
+    function getContainerLabel(cid) {
+      var c = normalizeContainerSlugJs(cid || "default");
+      var name = getContainerPresentation(c).display_name;
+      return name || c;
+    }
+    function getContainerIconDefinition(iconId) {
+      return CONTAINER_STYLE_ICONS.find(function(icon) { return icon.id === iconId; }) || CONTAINER_STYLE_ICONS[0];
+    }
+    function createContainerIdentityIcon(cid, className) {
+      var presentation = getContainerPresentation(cid);
+      var icon = getContainerIconDefinition(presentation.icon_id);
+      var node = createSvgIcon(icon.paths, className || "ui-ico sm-cont-identity-icon");
+      node.setAttribute("aria-hidden", "true");
+      node.style.color = presentation.color || getContainerColor(cid) || "var(--accent)";
+      return node;
+    }
     function getContainerColor(cid) {
       var c = String(cid || "").trim();
-      if (!c || c === "default") return "";
+      if (!c) return "";
       if (c.indexOf("private_") === 0) return "#94A3B8";
+      var customColor = getContainerPresentation(c).color;
+      if (customColor) return customColor;
+      if (c === "default") return "";
       var ws = (lastShellState && Array.isArray(lastShellState.workspaces)) ? lastShellState.workspaces : [];
       for (var i = 0; i < ws.length; i++) {
         if (ws[i] && ws[i].container_id === c && ws[i].accent) return ws[i].accent;
@@ -5493,6 +5848,164 @@
         hash = ((hash * 31) + c.charCodeAt(j)) >>> 0;
       }
       return CONTAINER_PALETTE[hash % CONTAINER_PALETTE.length];
+    }
+    function syncContainerPresentationEditorChoices() {
+      var draft = containerPresentationDraft;
+      if (!draft) return;
+      document.querySelectorAll("#sm_container_presentation_editor .sm-cont-pres-icon").forEach(function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-icon-id") === draft.icon_id);
+      });
+      document.querySelectorAll("#sm_container_presentation_editor .sm-cont-pres-color").forEach(function(btn) {
+        btn.classList.toggle("active", (btn.getAttribute("data-color") || "") === draft.color);
+      });
+    }
+    function openContainerPresentationEditor(cid) {
+      var rawId = String(cid || "default").trim().toLowerCase();
+      if (rawId.indexOf("private_") === 0) return;
+      var id = normalizeContainerSlugJs(rawId);
+      if (!id || id.indexOf("private_") === 0) return;
+      containerPresentationEditingId = id;
+      var current = getContainerPresentation(id);
+      containerPresentationDraft = {
+        container_id: id,
+        display_name: current.display_name,
+        icon_id: current.icon_id,
+        color: current.color
+      };
+      var panel = document.getElementById("sm_container_presentation_editor");
+      if (!panel) return;
+      panel.hidden = false;
+      panel.replaceChildren();
+
+      var head = document.createElement("div");
+      head.className = "sm-cont-pres-head";
+      var heading = document.createElement("span");
+      heading.textContent = "Giao diện Container";
+      var idLabel = document.createElement("span");
+      idLabel.className = "sm-cont-pres-id";
+      idLabel.textContent = id;
+      head.append(heading, idLabel);
+      panel.appendChild(head);
+
+      var nameField = document.createElement("label");
+      nameField.className = "sm-cont-pres-field";
+      nameField.htmlFor = "sm_container_presentation_name";
+      var nameLabel = document.createElement("span");
+      nameLabel.className = "sm-cont-pres-label";
+      nameLabel.textContent = "Tên hiển thị";
+      var nameInput = document.createElement("input");
+      nameInput.id = "sm_container_presentation_name";
+      nameInput.className = "zd-input";
+      nameInput.type = "text";
+      nameInput.maxLength = 32;
+      nameInput.autocomplete = "off";
+      nameInput.placeholder = id;
+      nameInput.value = current.display_name;
+      nameInput.setAttribute("aria-label", "Tên hiển thị Container");
+      nameField.append(nameLabel, nameInput);
+      panel.appendChild(nameField);
+
+      var iconField = document.createElement("div");
+      iconField.className = "sm-cont-pres-field";
+      var iconLabel = document.createElement("span");
+      iconLabel.className = "sm-cont-pres-label";
+      iconLabel.textContent = "Biểu tượng";
+      var iconGrid = document.createElement("div");
+      iconGrid.className = "sm-cont-pres-icons";
+      iconGrid.setAttribute("role", "group");
+      iconGrid.setAttribute("aria-label", "Chọn biểu tượng Container");
+      CONTAINER_STYLE_ICONS.forEach(function(icon) {
+        var choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "sm-cont-pres-icon";
+        choice.title = icon.label;
+        choice.setAttribute("aria-label", icon.label);
+        choice.setAttribute("data-icon-id", icon.id);
+        choice.appendChild(createSvgIcon(icon.paths, "ui-ico"));
+        choice.onclick = function() {
+          containerPresentationDraft.icon_id = icon.id;
+          syncContainerPresentationEditorChoices();
+        };
+        iconGrid.appendChild(choice);
+      });
+      iconField.append(iconLabel, iconGrid);
+      panel.appendChild(iconField);
+
+      var colorField = document.createElement("div");
+      colorField.className = "sm-cont-pres-field";
+      var colorLabel = document.createElement("span");
+      colorLabel.className = "sm-cont-pres-label";
+      colorLabel.textContent = "Màu";
+      var colorGrid = document.createElement("div");
+      colorGrid.className = "sm-cont-pres-colors";
+      colorGrid.setAttribute("role", "group");
+      colorGrid.setAttribute("aria-label", "Chọn màu Container");
+      var autoColor = document.createElement("button");
+      autoColor.type = "button";
+      autoColor.className = "sm-cont-pres-color is-auto";
+      autoColor.textContent = "A";
+      autoColor.title = "Màu tự động";
+      autoColor.setAttribute("aria-label", "Dùng màu tự động");
+      autoColor.setAttribute("data-color", "");
+      autoColor.onclick = function() {
+        containerPresentationDraft.color = "";
+        syncContainerPresentationEditorChoices();
+      };
+      colorGrid.appendChild(autoColor);
+      CONTAINER_STYLE_PALETTE.forEach(function(color) {
+        var choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "sm-cont-pres-color";
+        choice.style.setProperty("--swatch-color", color);
+        choice.title = color;
+        choice.setAttribute("aria-label", "Màu " + color);
+        choice.setAttribute("data-color", color);
+        choice.onclick = function() {
+          containerPresentationDraft.color = color;
+          syncContainerPresentationEditorChoices();
+        };
+        colorGrid.appendChild(choice);
+      });
+      colorField.append(colorLabel, colorGrid);
+      panel.appendChild(colorField);
+
+      var actions = document.createElement("div");
+      actions.className = "sm-cont-pres-actions";
+      var cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "zd-btn";
+      cancelBtn.textContent = "Hủy";
+      cancelBtn.setAttribute("aria-label", "Hủy sửa Container");
+      cancelBtn.onclick = closeContainerPresentationEditor;
+      var saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "zd-btn primary";
+      saveBtn.textContent = "Lưu";
+      saveBtn.setAttribute("aria-label", "Lưu giao diện Container");
+      saveBtn.onclick = saveContainerPresentation;
+      actions.append(cancelBtn, saveBtn);
+      panel.appendChild(actions);
+      syncContainerPresentationEditorChoices();
+      nameInput.focus();
+    }
+    function closeContainerPresentationEditor() {
+      var panel = document.getElementById("sm_container_presentation_editor");
+      if (panel) { panel.hidden = true; panel.replaceChildren(); }
+      containerPresentationEditingId = "";
+      containerPresentationDraft = null;
+    }
+    function saveContainerPresentation() {
+      if (!containerPresentationDraft || !containerPresentationEditingId) return;
+      var nameInput = document.getElementById("sm_container_presentation_name");
+      var name = nameInput ? String(nameInput.value || "").trim().slice(0, 32) : "";
+      sendRust({
+        cmd: "save_container_presentation",
+        container_id: containerPresentationEditingId,
+        display_name: name,
+        icon_id: containerPresentationDraft.icon_id,
+        color: containerPresentationDraft.color
+      });
+      closeContainerPresentationEditor();
     }
     function getWorkspaceAllowedContainers(ws) {
       if (!ws) return ["default"];
@@ -5534,6 +6047,16 @@
       });
       return out;
     }
+    function getSpacePrimaryContainerMap() {
+      var spaces = (lastShellState && Array.isArray(lastShellState.workspaces)) ? lastShellState.workspaces : [];
+      var primary = Object.create(null);
+      spaces.forEach(function(space) {
+        if (!space) return;
+        var cid = normalizeContainerSlugJs(space.container_id || "default");
+        if (cid && cid.indexOf("private_") !== 0) primary[cid] = true;
+      });
+      return primary;
+    }
 
     var SPACE_ICONS = ["✦", "🏠", "🛒", "💼", "📊", "🎯", "💬", "⚡", "🔥", "🔒"];
     var SPACE_COLORS = [
@@ -5554,15 +6077,26 @@
       { label: "Hổ Phách", val: "preset:crimson-ember" }
     ];
 
+    function setContainerConfirmButton(btn, armed, label, title, ariaLabel) {
+      if (!btn) return;
+      var labelEl = btn.querySelector(".sm-confirm-label");
+      if (labelEl) {
+        labelEl.textContent = armed ? "Xác nhận" : "";
+        labelEl.hidden = !armed;
+      }
+      btn.classList.toggle("armed", !!armed);
+      btn.title = title;
+      btn.setAttribute("aria-label", ariaLabel || label);
+    }
     function resetSpaceClearContainerArm() {
       clearContainerArmed = false;
       if (clearContainerTimer) { clearTimeout(clearContainerTimer); clearContainerTimer = null; }
       var btn = document.getElementById("space_clear_container_btn");
-      if (btn) btn.textContent = "🧹 Dọn cookie";
+      setContainerConfirmButton(btn, false, "Dọn Cookie", "Dọn Cookie", "Dọn Cookie");
       deleteContainerArmed = false;
       if (deleteContainerTimer) { clearTimeout(deleteContainerTimer); deleteContainerTimer = null; }
       var delBtn = document.getElementById("space_delete_container_btn");
-      if (delBtn) delBtn.textContent = "🗑 Xóa Container";
+      setContainerConfirmButton(delBtn, false, "Xóa Container", "Xóa Container và hồ sơ", "Xóa Container");
     }
     function resetSmDeleteArm() {
       smDeleteArmed = false;
@@ -5717,35 +6251,54 @@
       var badgeEl = document.getElementById("sm_rep_badge");
       if (!listEl || !smDraft) return;
       if (badgeEl) {
-        badgeEl.textContent = "★ Đại diện: " + smDraft.container_id;
+        badgeEl.replaceChildren(createSvgIcon([{ d: "m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.4l4-.6z" }]), document.createTextNode(getContainerLabel(smDraft.container_id)));
       }
       listEl.replaceChildren();
       smDraft.allowed_containers.forEach(function(cid) {
         var isPrimary = cid === smDraft.container_id;
         var row = document.createElement("div");
         row.className = "sm-cont-row" + (isPrimary ? " primary" : "");
-
-        var dot = document.createElement("span");
-        dot.className = "v-cont-dot";
-        dot.style.background = getContainerColor(cid) || "var(--accent)";
-        row.appendChild(dot);
+        row.appendChild(createContainerIdentityIcon(cid, "ui-ico sm-cont-identity-icon"));
 
         var nameSpan = document.createElement("span");
         nameSpan.className = "sm-cont-name";
         var netCfg = getContainerNetworkConfig(cid);
-        var netSuffix = "";
-        if (netCfg.proxy_url) netSuffix += " • 🌐 Proxy";
-        if (netCfg.user_agent) netSuffix += " • UA";
-        nameSpan.textContent = (cid === "default" ? "default (Cookie chính)" : cid) + netSuffix;
+        nameSpan.textContent = getContainerLabel(cid);
+        nameSpan.title = "ID: " + cid;
         row.appendChild(nameSpan);
+        if (netCfg.proxy_url) {
+          var proxyBadge = document.createElement("span");
+          proxyBadge.className = "space-container-pill";
+          proxyBadge.textContent = "Proxy";
+          proxyBadge.title = "Proxy đã cấu hình";
+          row.appendChild(proxyBadge);
+        }
+        if (netCfg.user_agent) {
+          var uaBadge = document.createElement("span");
+          uaBadge.className = "space-container-pill";
+          uaBadge.textContent = "UA";
+          uaBadge.title = "User-Agent đã cấu hình";
+          row.appendChild(uaBadge);
+        }
 
         var acts = document.createElement("div");
         acts.className = "sm-cont-actions";
 
+        var editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "sm-icon-btn";
+        editBtn.title = "Sửa tên, biểu tượng và màu";
+        editBtn.setAttribute("aria-label", "Sửa " + getContainerLabel(cid));
+        editBtn.appendChild(createSvgIcon([{ d: "m9.6 3.1 3.3 3.3M2.5 13.5l2.9-.6 7.8-7.8a1.4 1.4 0 0 0-2-2l-7.8 7.8z" }]));
+        editBtn.onclick = function() { openContainerPresentationEditor(cid); };
+        acts.appendChild(editBtn);
+
         var repBtn = document.createElement("button");
         repBtn.type = "button";
-        repBtn.className = "space-mini-chip" + (isPrimary ? " active" : "");
-        repBtn.textContent = isPrimary ? "★ Đại diện" : "Đặt làm đại diện";
+        repBtn.className = "sm-icon-btn" + (isPrimary ? " active" : "");
+        repBtn.title = isPrimary ? "Container đại diện" : "Đặt làm Container đại diện";
+        repBtn.setAttribute("aria-label", repBtn.title);
+        repBtn.appendChild(createSvgIcon([{ d: "m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.4l4-.6z" }]));
         repBtn.disabled = isPrimary;
         repBtn.onclick = function() {
           smDraft.container_id = cid;
@@ -5760,9 +6313,10 @@
         if (!isPrimary && smDraft.allowed_containers.length > 1) {
           var rmBtn = document.createElement("button");
           rmBtn.type = "button";
-          rmBtn.className = "space-mini-chip";
-          rmBtn.textContent = "× Gỡ";
+          rmBtn.className = "sm-icon-btn danger";
           rmBtn.title = "Gỡ Container khỏi Space này (tab giữ nguyên cookie hoặc chuyển về đại diện)";
+          rmBtn.setAttribute("aria-label", "Gỡ " + cid + " khỏi Space");
+          rmBtn.appendChild(createSvgIcon([{ d: "M4 4l8 8M12 4l-8 8" }]));
           rmBtn.onclick = function() {
             smDraft.allowed_containers = smDraft.allowed_containers.filter(function(x) { return x !== cid; });
             renderSpaceManagerContainersPane();
@@ -5793,7 +6347,10 @@
       allCids.forEach(function(cid) {
         var opt = document.createElement("option");
         opt.value = cid;
-        opt.textContent = cid === "default" ? "default (Cookie chính)" : cid;
+        opt.textContent = getContainerLabel(cid);
+        opt.title = "ID: " + cid;
+        var optionColor = getContainerColor(cid);
+        if (optionColor) opt.style.color = optionColor;
         sel.appendChild(opt);
       });
       sel.value = prevCid;
@@ -5811,16 +6368,17 @@
 
         var lbl = document.createElement("button");
         lbl.type = "button";
-        lbl.className = "zd-pill" + (checked ? " active" : "");
+        lbl.className = "zd-pill sm-matrix-space" + (checked ? " active" : "");
         lbl.setAttribute("role", "checkbox");
         lbl.setAttribute("aria-checked", String(checked));
-        lbl.style.cssText = "display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;";
+        lbl.title = sp.name + (isPrimary ? " · Container đại diện" : "");
         if (isPrimary) {
           lbl.disabled = true;
           lbl.title = "Container này đang là Đại diện của Space \"" + sp.name + "\" (không thể bỏ tick khi chưa đổi đại diện)";
         }
         var box = document.createElement("span");
-        box.textContent = checked ? "☑" : "☐";
+        box.className = "sm-matrix-check" + (checked ? " checked" : "");
+        if (checked) box.appendChild(createSvgIcon([{ d: "m3 8.2 3.1 3.1L13 4.8" }]));
         lbl.onclick = function() {
           if (isPrimary) return;
           var nextChecked = !checked;
@@ -5835,9 +6393,10 @@
           sendRust({ cmd: "set_container_workspaces", container_id: prevCid, workspace_ids: nextWorkspaceIds });
         };
         var txt = document.createElement("span");
-        txt.textContent = (sp.icon ? sp.icon + " " : "") + sp.name + (isPrimary ? " ★" : "");
+        txt.textContent = (sp.icon ? sp.icon + " " : "") + sp.name;
         lbl.appendChild(box);
         lbl.appendChild(txt);
+        if (isPrimary) lbl.appendChild(createSvgIcon([{ d: "m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.4l4-.6z" }]));
         listEl.appendChild(lbl);
       });
       syncContainerNetworkEditor(prevCid);
@@ -5860,7 +6419,7 @@
       var proxyEl = document.getElementById("sm_cont_proxy");
       var uaEl = document.getElementById("sm_cont_ua");
       var presetEl = document.getElementById("sm_cont_ua_preset");
-      if (badge) badge.textContent = targetCid;
+      if (badge) { badge.textContent = getContainerLabel(targetCid); badge.title = "ID: " + targetCid; }
       var cfg = getContainerNetworkConfig(targetCid);
       if (proxyEl && document.activeElement !== proxyEl) proxyEl.value = cfg.proxy_url;
       if (uaEl && document.activeElement !== uaEl) uaEl.value = cfg.user_agent;
@@ -5936,7 +6495,7 @@
       if (!btn) return;
       if (!clearContainerArmed) {
         clearContainerArmed = true;
-        btn.textContent = "Xóa cookie " + cid + "?";
+        setContainerConfirmButton(btn, true, "Dọn Cookie", "Xác nhận dọn Cookie của " + cid, "Xác nhận dọn Cookie của " + cid);
         if (clearContainerTimer) clearTimeout(clearContainerTimer);
         clearContainerTimer = setTimeout(resetSpaceClearContainerArm, 2800);
         return;
@@ -5952,7 +6511,7 @@
       if (!delBtn || cid === "default") return;
       if (!deleteContainerArmed) {
         deleteContainerArmed = true;
-        delBtn.textContent = "Xác nhận xóa " + cid + "?";
+        setContainerConfirmButton(delBtn, true, "Xóa Container", "Xác nhận xóa " + cid + " và hồ sơ", "Xác nhận xóa Container " + cid);
         if (deleteContainerTimer) clearTimeout(deleteContainerTimer);
         deleteContainerTimer = setTimeout(resetSpaceClearContainerArm, 3000);
         return;
@@ -6293,14 +6852,11 @@
           renderMultiContainerModalList();
         };
 
-        var dot = document.createElement("span");
-        dot.className = "v-cont-dot";
-        dot.style.background = getContainerColor(cid) || "var(--accent)";
-        row.appendChild(dot);
+        row.appendChild(createContainerIdentityIcon(cid, "ui-ico sm-cont-identity-icon"));
 
         var nm = document.createElement("span");
         nm.className = "sm-cont-name";
-        nm.textContent = (cid === "default" ? "default (Cookie chính)" : cid)
+        nm.textContent = (getContainerPresentation(cid).display_name || (cid === "default" ? "default (Cookie chính)" : cid))
           + (ws && cid === normalizeContainerSlugJs(ws.container_id) ? " ★" : "")
           + (inSpace ? "" : " (ngoài Space)");
         row.appendChild(nm);
@@ -6487,9 +7043,7 @@
           list.appendChild(row);
         })(spaces[i]);
       }
-      var cleanCont = activeCont && activeCont.trim();
-      var sameAsSpace = cleanCont && cleanCont.toLowerCase() === String(activeName || "").trim().toLowerCase();
-      label.textContent = (sameAsSpace || !cleanCont) ? (activeName + " ▾") : (activeName + " · " + cleanCont + " ▾");
+      label.textContent = activeName + " ▾";
       label.title = "Bấm để mở Quản lý Space, Container & Extension (" + activeName + ")";
       var ntDot = document.getElementById("v_newtab_cont_dot");
       var ntLbl = document.getElementById("v_newtab_cont_lbl");
@@ -6497,10 +7051,24 @@
       if (actWs) {
         var spAllowed = getWorkspaceAllowedContainers(actWs);
         var primCid = normalizeContainerSlugJs(actWs.container_id || "default");
-        if (ntDot) ntDot.style.background = getContainerColor(primCid) || "var(--accent)";
+        var primColor = getContainerColor(primCid) || "var(--accent)";
+        if (ntDot) ntDot.style.background = primColor;
         if (ntLbl) ntLbl.textContent = spAllowed.length > 1 ? (spAllowed.length + "▾") : "▾";
         var ntContBtn = document.getElementById("v_newtab_cont_btn");
-        if (ntContBtn) ntContBtn.title = "Mở Tab mới theo Container (" + spAllowed.join(", ") + ")";
+        if (ntContBtn) ntContBtn.title = "Mở Tab mới theo Container (" + spAllowed.map(getContainerLabel).join(", ") + ")";
+        var scBtn = document.getElementById("space_cont_btn");
+        var scDot = document.getElementById("space_cont_dot");
+        var scLbl = document.getElementById("space_cont_lbl");
+        if (scBtn) scBtn.style.setProperty("--cont-pill-color", primColor);
+        if (scDot) scDot.style.background = primColor;
+        if (scLbl) scLbl.textContent = String(spAllowed.length);
+        if (scBtn) {
+          scBtn.title = "Quản lý " + spAllowed.length + " Container Cookie của Space";
+          scBtn.setAttribute("aria-label", "Quản lý " + spAllowed.length + " Container Cookie của Space");
+        }
+      }
+      if (isContainerPopoverOpen()) {
+        renderContainerPopover();
       }
       var smOv = document.getElementById("space_manager_overlay");
       if (smOv && (smOv.classList.contains("open") || smOv.style.display === "flex")) {
@@ -6508,6 +7076,278 @@
         renderSpaceManagerContainersPane();
         renderSpaceManagerExtensionsPane();
       }
+    }
+
+    function getSidebarContainerOrderedList(state) {
+      var actWs = getActiveWorkspaceObj();
+      var spAllowed = getWorkspaceAllowedContainers(actWs);
+      var ordered = spAllowed.slice();
+      var tabs = (state && Array.isArray(state.tabs)) ? state.tabs : ((lastShellState && Array.isArray(lastShellState.tabs)) ? lastShellState.tabs : []);
+      tabs.forEach(function(t) {
+        if (!t || t.private || t.worker_kind) return;
+        var cid = normalizeContainerSlugJs(t.container_id || "default");
+        if (ordered.indexOf(cid) === -1) ordered.push(cid);
+      });
+      return ordered;
+    }
+
+    function countTabsByContainer(state) {
+      var counts = Object.create(null);
+      var total = 0;
+      var tabs = (state && Array.isArray(state.tabs)) ? state.tabs : ((lastShellState && Array.isArray(lastShellState.tabs)) ? lastShellState.tabs : []);
+      tabs.forEach(function(t) {
+        if (!t || t.worker_kind) return;
+        total += 1;
+        if (t.private) return;
+        var cid = normalizeContainerSlugJs(t.container_id || "default");
+        counts[cid] = (counts[cid] || 0) + 1;
+      });
+      return { counts: counts, total: total };
+    }
+
+    function toggleVerticalContainerFilter(cid) {
+      var next = normalizeContainerSlugJs(cid || "");
+      if (!cid) next = "";
+      vTabContainerFilter = (vTabContainerFilter === next) ? "" : next;
+      if (lastShellState && window.__tpSyncShellState) {
+        window.__tpSyncShellState(lastShellState);
+      }
+    }
+
+    function renderContainerStrip(state) {
+      var strip = document.getElementById("v_container_strip");
+      var ntContBtn = document.getElementById("v_newtab_cont_btn");
+      if (!strip) return;
+      var ordered = getSidebarContainerOrderedList(state);
+      var hasMulti = ordered.length > 1 || (ordered.length === 1 && ordered[0] !== "default");
+      if (!hasMulti) {
+        vTabContainerFilter = "";
+        strip.hidden = true;
+        strip.replaceChildren();
+        if (ntContBtn) ntContBtn.hidden = true;
+        return;
+      }
+      if (ntContBtn) ntContBtn.hidden = true;
+      strip.hidden = false;
+      var stats = countTabsByContainer(state);
+      if (vTabContainerFilter && ordered.indexOf(vTabContainerFilter) === -1) {
+        vTabContainerFilter = "";
+      }
+      strip.replaceChildren();
+
+      var allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "v-cont-chip" + (!vTabContainerFilter ? " active" : "");
+      allBtn.title = "Hiển thị tất cả Tab trong Space";
+      allBtn.setAttribute("aria-label", "Tất cả container, " + stats.total + " tab");
+      allBtn.setAttribute("aria-pressed", String(!vTabContainerFilter));
+      var allLbl = document.createElement("span");
+      allLbl.className = "v-cont-chip-lbl";
+      allLbl.textContent = "Tất cả";
+      allBtn.appendChild(allLbl);
+      if (stats.total > 0) {
+        var allCnt = document.createElement("span");
+        allCnt.className = "v-cont-chip-cnt";
+        allCnt.textContent = String(stats.total);
+        allBtn.appendChild(allCnt);
+      }
+      allBtn.onclick = function() {
+        if (vTabContainerFilter) toggleVerticalContainerFilter("");
+      };
+      strip.appendChild(allBtn);
+
+      ordered.forEach(function(cid) {
+        var cColor = getContainerColor(cid) || "var(--accent)";
+        var isAct = vTabContainerFilter === cid;
+        var chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "v-cont-chip is-container" + (isAct ? " active" : "");
+        chip.style.setProperty("--chip-color", cColor);
+        var labelTxt = getContainerPresentation(cid).display_name || (cid === "default" ? "Chính" : cid);
+        var cnt = stats.counts[cid] || 0;
+        chip.title = labelTxt + (cnt ? " · " + cnt + " tab" : "");
+        chip.setAttribute("aria-label", "Lọc tab " + labelTxt + (cnt ? ", " + cnt + " tab" : ""));
+        chip.setAttribute("aria-pressed", String(isAct));
+        chip.appendChild(createContainerIdentityIcon(cid, "ui-ico v-cont-chip-icon"));
+        var lbl = document.createElement("span");
+        lbl.className = "v-cont-chip-lbl";
+        lbl.textContent = labelTxt;
+        chip.appendChild(lbl);
+        if (cnt > 0) {
+          var cntEl = document.createElement("span");
+          cntEl.className = "v-cont-chip-cnt";
+          cntEl.textContent = String(cnt);
+          chip.appendChild(cntEl);
+        }
+        chip.onclick = function() {
+          toggleVerticalContainerFilter(cid);
+        };
+        chip.ondblclick = function(ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (vTabContainerFilter && vTabContainerFilter !== cid) vTabContainerFilter = cid;
+          sendRust({ cmd: "new_tab", url: "tp://newtab", isolated: false, container_id: cid });
+        };
+        chip.oncontextmenu = function(ev) {
+          openContainerNewTabMenu(ev);
+        };
+        strip.appendChild(chip);
+      });
+
+      var addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "v-cont-chip-add";
+      addBtn.title = "Quản lý nhanh / Tạo Container mới";
+      addBtn.setAttribute("aria-label", "Quản lý nhanh / Tạo Container mới");
+      var addIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      addIcon.setAttribute("class", "ui-ico");
+      addIcon.setAttribute("viewBox", "0 0 16 16");
+      addIcon.setAttribute("aria-hidden", "true");
+      var addPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      addPath.setAttribute("d", "M8 3v10M3 8h10");
+      addIcon.appendChild(addPath);
+      addBtn.appendChild(addIcon);
+      addBtn.onmousedown = function(ev) { ev.stopPropagation(); };
+      addBtn.onclick = function(ev) {
+        openContainerQuickPopover(ev);
+      };
+      strip.appendChild(addBtn);
+    }
+
+    function closeContainerPopover(silent) {
+      var pop = document.getElementById("v_container_popover");
+      var btn = document.getElementById("space_cont_btn");
+      if (pop) pop.classList.remove("open");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (!silent) maybeCollapseSidebarMenuHost();
+    }
+
+    function renderContainerPopover() {
+      var pop = document.getElementById("v_container_popover");
+      var titleEl = document.getElementById("v_cont_pop_title");
+      var listEl = document.getElementById("v_cont_pop_list");
+      if (!pop || !listEl) return;
+      var actWs = getActiveWorkspaceObj();
+      var primCid = normalizeContainerSlugJs((actWs && actWs.container_id) || "default");
+      if (titleEl) {
+        titleEl.textContent = "Container · " + ((actWs && actWs.name) || "Default");
+      }
+      var ordered = getSidebarContainerOrderedList(lastShellState);
+      var stats = countTabsByContainer(lastShellState);
+      listEl.replaceChildren();
+      ordered.forEach(function(cid) {
+        var isPrim = cid === primCid;
+        var cnt = stats.counts[cid] || 0;
+        var netCfg = (typeof getContainerNetworkConfig === "function") ? getContainerNetworkConfig(cid) : null;
+        var row = document.createElement("div");
+        row.className = "v-cont-pop-row" + (vTabContainerFilter === cid ? " is-filtered" : "");
+
+        var mainBtn = document.createElement("button");
+        mainBtn.type = "button";
+        mainBtn.className = "v-cont-pop-main";
+        mainBtn.title = "Bấm để lọc danh sách Tab theo " + getContainerLabel(cid);
+        mainBtn.appendChild(createContainerIdentityIcon(cid, "ui-ico sm-cont-identity-icon"));
+        var nameEl = document.createElement("span");
+        nameEl.className = "v-cont-pop-name";
+        var suffix = (netCfg && netCfg.proxy_url) ? " · 🌐" : "";
+        nameEl.textContent = (getContainerPresentation(cid).display_name || (cid === "default" ? "Chính (default)" : cid)) + suffix;
+        mainBtn.appendChild(nameEl);
+        var metaEl = document.createElement("span");
+        metaEl.className = "v-cont-pop-meta";
+        metaEl.textContent = cnt + "t";
+        mainBtn.appendChild(metaEl);
+        mainBtn.onclick = function() {
+          toggleVerticalContainerFilter(cid);
+          renderContainerPopover();
+        };
+        row.appendChild(mainBtn);
+
+        var newBtn = document.createElement("button");
+        newBtn.type = "button";
+        newBtn.className = "v-cont-pop-act";
+        newBtn.textContent = "+ Tab";
+        newBtn.title = "Mở Tab mới trong Container " + cid;
+        newBtn.onclick = function() {
+          if (vTabContainerFilter && vTabContainerFilter !== cid) vTabContainerFilter = cid;
+          closeContainerPopover();
+          sendRust({ cmd: "new_tab", url: "tp://newtab", isolated: false, container_id: cid });
+        };
+        row.appendChild(newBtn);
+
+        var starBtn = document.createElement("button");
+        starBtn.type = "button";
+        starBtn.className = "v-cont-pop-act" + (isPrim ? " is-primary" : "");
+        starBtn.textContent = "★";
+        starBtn.disabled = isPrim;
+        starBtn.title = isPrim ? "Đang là Container mặc định của Space" : "Đặt làm Container mặc định khi bấm Ctrl+T";
+        starBtn.onclick = function() {
+          if (!actWs || isPrim) return;
+          var draft = cloneSpaceToDraft(actWs);
+          draft.container_id = cid;
+          if (draft.allowed_containers.indexOf(cid) === -1) {
+            draft.allowed_containers.unshift(cid);
+          }
+          sendWorkspaceStyleUpdateFromDraft(draft, false);
+        };
+        row.appendChild(starBtn);
+        listEl.appendChild(row);
+      });
+    }
+
+    function openContainerQuickPopover(ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      var pop = document.getElementById("v_container_popover");
+      var btn = document.getElementById("space_cont_btn");
+      if (!pop) return;
+      var willOpen = !pop.classList.contains("open");
+      if (!willOpen) {
+        closeContainerPopover();
+        return;
+      }
+      closeVerticalContextMenu(true);
+      closeTabContextMenu(true);
+      closeVerticalUrlContextMenu(true);
+      closeContainerQuickMenu(true);
+      closeSpacePicker(true);
+      renderContainerPopover();
+      var anchorBtn = document.getElementById("space_cont_btn");
+      if (anchorBtn && typeof anchorBtn.getBoundingClientRect === "function") {
+        var ar = anchorBtn.getBoundingClientRect();
+        if (ar && ar.top > 120) {
+          pop.style.bottom = Math.max(52, Math.round(window.innerHeight - ar.top + 8)) + "px";
+        }
+      }
+      pop.classList.add("open");
+      if (btn) btn.setAttribute("aria-expanded", "true");
+      syncMenuBackdrop();
+      sendRust({ cmd: "set_sidebar_menu_open", open: true });
+      var inp = document.getElementById("v_cont_quick_create_inp");
+      if (inp) { inp.focus(); }
+    }
+
+    function submitQuickCreateContainer() {
+      var inp = document.getElementById("v_cont_quick_create_inp");
+      if (!inp) return;
+      var cid = normalizeContainerSlugJs(inp.value);
+      if (!cid || cid === "private_") {
+        inp.focus();
+        return;
+      }
+      var actWs = getActiveWorkspaceObj();
+      if (!actWs) return;
+      inp.value = "";
+      var draft = cloneSpaceToDraft(actWs);
+      if (draft.allowed_containers.indexOf(cid) === -1) {
+        draft.allowed_containers.push(cid);
+      }
+      sendWorkspaceStyleUpdateFromDraft(draft, false);
+      renderContainerPopover();
+    }
+
+    function openFullContainerManagerFromPopover() {
+      var actWs = getActiveWorkspaceObj();
+      closeContainerPopover(true);
+      openSpaceManager(actWs ? actWs.id : "default", "containers");
     }
 
     function openQuickCreateSpacePopover(ev) {
@@ -6521,6 +7361,7 @@
         closeTabContextMenu(true);
         closeVerticalUrlContextMenu(true);
         closeContainerQuickMenu(true);
+        closeContainerPopover(true);
         popover.classList.add("open", "quick-create-only");
         if (toggle) toggle.setAttribute("aria-expanded", "true");
         syncMenuBackdrop();
@@ -6583,6 +7424,7 @@
     document.getElementById("space_toggle").oncontextmenu = function(ev) {
       ev.preventDefault();
       ev.stopPropagation();
+      closeContainerPopover(true);
       var popover = document.getElementById("space_popover");
       if (!popover) return;
       popover.classList.remove("quick-create-only");
@@ -7403,8 +8245,7 @@
       if (!prefs.hide_move_space && otherSpaces.length) {
         addSep();
         otherSpaces.forEach(function(sp) {
-          var contTag = (sp.container_id && sp.container_id !== "default") ? (" [" + sp.container_id + "]") : "";
-          addItem("Chuyển sang: " + (sp.icon ? sp.icon + " " : "") + (sp.name || sp.id) + contTag, function() {
+          addItem("Di chuyển Tab sang Space: " + (sp.icon ? sp.icon + " " : "") + (sp.name || sp.id), function() {
             sendRust({ cmd: "move_tab_to_workspace", tab_id: tab.id, workspace_id: sp.id });
           });
         });
@@ -7417,11 +8258,12 @@
         var curCont = normalizeContainerSlugJs(tab.container_id || "default");
         var actWs = getActiveWorkspaceObj();
         var spAllowed = getWorkspaceAllowedContainers(actWs);
+        var spacePrimaryContainers = getSpacePrimaryContainerMap();
         var orderedConts = spAllowed.slice();
         collectAllContainerIds().forEach(function(c) {
           if (orderedConts.indexOf(c) === -1) orderedConts.push(c);
         });
-        var contIds = orderedConts.filter(function(c) { return c !== curCont; }).slice(0, 6);
+        var contIds = orderedConts.filter(function(c) { return c !== curCont && !spacePrimaryContainers[c]; }).slice(0, 6);
         contIds.forEach(function(cid) {
           var btn = document.createElement("button");
           btn.type = "button";
@@ -7429,17 +8271,15 @@
           btn.style.display = "flex";
           btn.style.alignItems = "center";
           btn.style.gap = "7px";
-          var dot = document.createElement("span");
-          dot.className = "v-cont-dot";
-          dot.style.background = getContainerColor(cid) || "var(--accent)";
+          var identityIcon = createContainerIdentityIcon(cid, "ui-ico sm-cont-identity-icon");
           var txt = document.createElement("span");
           var star = (actWs && cid === normalizeContainerSlugJs(actWs.container_id)) ? " ★" : "";
-          txt.textContent = "Mở trong Container: " + (cid === "default" ? "default (chung)" : cid) + star;
-          btn.appendChild(dot);
+          txt.textContent = "Mở tab mới trong Container: " + (getContainerPresentation(cid).display_name || (cid === "default" ? "default (chung)" : cid)) + star;
+          btn.appendChild(identityIcon);
           btn.appendChild(txt);
           btn.onclick = function() {
             closeTabContextMenu();
-            sendRust({ cmd: "reopen_tab_in_container", tab_id: tab.id, container_id: cid });
+            sendRust({ cmd: "new_tab", url: tab.url || "tp://newtab", isolated: false, container_id: cid });
           };
           tabContextMenu.appendChild(btn);
         });
@@ -7464,6 +8304,7 @@
       closeVerticalContextMenu(true);
       closeTabContextMenu(true);
       closeVerticalUrlContextMenu(true);
+      closeContainerPopover(true);
       closeSpacePicker(true);
       containerQuickMenu.replaceChildren();
       var actWs = getActiveWorkspaceObj();
@@ -7482,12 +8323,10 @@
         b.style.alignItems = "center";
         b.style.gap = "7px";
         if (isExtra) b.style.opacity = "0.78";
-        var dot = document.createElement("span");
-        dot.className = "v-cont-dot";
-        dot.style.background = getContainerColor(cid) || "var(--accent)";
+        var identityIcon = createContainerIdentityIcon(cid, "ui-ico sm-cont-identity-icon");
         var lbl = document.createElement("span");
-        lbl.textContent = (cid === "default" ? "default (Cookie chính)" : cid) + (isPrimary ? " ★ Đại diện" : "");
-        b.appendChild(dot);
+        lbl.textContent = (getContainerPresentation(cid).display_name || (cid === "default" ? "default (Cookie chính)" : cid)) + (isPrimary ? " ★ Đại diện" : "");
+        b.appendChild(identityIcon);
         b.appendChild(lbl);
         b.onclick = function() {
           closeContainerQuickMenu();
@@ -7537,6 +8376,7 @@
       closeVerticalContextMenu(true);
       closeTabContextMenu(true);
       closeVerticalUrlContextMenu(true);
+      closeContainerPopover(true);
       closeSpacePicker(true);
       containerQuickMenu.replaceChildren();
       var curCid = normalizeContainerSlugJs(tab.container_id || "default");
@@ -7608,6 +8448,7 @@
       if (event.key === "Escape") {
         closeTabContextMenu();
         closeContainerQuickMenu();
+        closeContainerPopover();
         closeSpacePicker();
         closeSpaceManager(false);
         closeMultiContainerModal(false);
@@ -7730,7 +8571,8 @@
         normalTabs.map(mapTab).join(","),
         workerTabs.map(mapTab).join(","),
         fSig,
-        vTabFilterQuery || ""
+        vTabFilterQuery || "",
+        vTabContainerFilter || ""
       ].join("|");
     }
 
@@ -7756,7 +8598,10 @@
         if (title === "Trang Bắt Đầu Trắng") title = "Không gian bắt đầu";
         var contId = (t.container_id && String(t.container_id).trim()) || "default";
         var hasCont = contId !== "default";
-        row.title = title + (hasCont ? " [Container: " + contId + "]" : "") + (t.sleeping ? " (Đang ngủ đông)" : "");
+        var contColor = getContainerColor(contId);
+        if (contColor) row.style.setProperty("--tab-container-color", contColor);
+        else row.style.removeProperty("--tab-container-color");
+        row.title = title + (hasCont ? " [Container: " + getContainerLabel(contId) + " · ID: " + contId + "]" : "") + (t.sleeping ? " (Đang ngủ đông)" : "");
         var titleEl = row.querySelector(".tab-title");
         if (titleEl && titleEl.textContent !== title) {
           titleEl.textContent = title;
@@ -7856,13 +8701,13 @@
       var favUrl = resolveTabFavicon(t);
       var contId = (t.container_id && String(t.container_id).trim()) || "default";
       var hasCont = contId !== "default";
-      var contColor = hasCont ? getContainerColor(contId) : "";
+      var contColor = getContainerColor(contId);
 
       var row = document.createElement("div");
       row.setAttribute("data-tab-id", String(t.id));
       row.className = "v-tab-item " + (isAct ? "active " : "") + (t.selected ? "selected " : "") + (t.group_id ? "grouped " : "") + (t.sleeping ? "sleeping " : "") + (hasCont ? "has-container " : "");
       if (contColor) row.style.setProperty("--tab-container-color", contColor);
-      row.title = title + (hasCont ? " [Container: " + contId + "]" : "") + (t.sleeping ? " (Đang ngủ đông)" : "");
+      row.title = title + (hasCont ? " [Container: " + getContainerLabel(contId) + " · ID: " + contId + "]" : "") + (t.sleeping ? " (Đang ngủ đông)" : "");
       if (!t.worker_kind) {
         row.draggable = true;
         row.addEventListener("dragstart", function(event) {
@@ -7972,8 +8817,9 @@
       if (!iconOnly && hasCont && !t.worker_kind) {
         var cPill = document.createElement("span");
         cPill.className = "v-tab-container-pill hide-when-collapsed";
-        cPill.textContent = contId;
-        cPill.title = "Container cookie: " + contId;
+        cPill.textContent = "";
+        cPill.setAttribute("aria-label", "Container cookie: " + getContainerLabel(contId));
+        cPill.title = "Container cookie: " + getContainerLabel(contId) + " (ID: " + contId + ")";
         row.appendChild(cPill);
       }
 
@@ -8092,6 +8938,9 @@
     }
 
     var vTabFilterQuery = "";
+    var vTabContainerFilter = "";
+    var lastContainerFilterSpaceId = "";
+    var lastActiveTabIdForContFilter = -1;
     function toggleVerticalTabFilter(forceOpen) {
       var bar = document.getElementById("v_tab_filter_bar");
       var inp = document.getElementById("v_tab_filter_inp");
@@ -8669,8 +9518,20 @@
 
       var tabs = state.tabs || [];
       var activeIdx = state.active_idx || 0;
+      var curWsId = String(state.active_workspace_id || "default");
+      var curActiveId = activeTabObj ? activeTabObj.id : -1;
+      if (lastContainerFilterSpaceId && lastContainerFilterSpaceId !== curWsId) {
+        vTabContainerFilter = "";
+      } else if (vTabContainerFilter && lastActiveTabIdForContFilter !== -1 && curActiveId !== lastActiveTabIdForContFilter) {
+        if (activeTabObj && !activeTabObj.worker_kind && !activeTabObj.private && normalizeContainerSlugJs(activeTabObj.container_id || "default") !== vTabContainerFilter) {
+          vTabContainerFilter = "";
+        }
+      }
+      lastContainerFilterSpaceId = curWsId;
+      lastActiveTabIdForContFilter = curActiveId;
       renderSpaces(state);
       renderSpaceIconStrip(state);
+      renderContainerStrip(state);
       renderVerticalExtensions(state);
 
       var workerTabs = tabs.filter(isWorkerTab);
@@ -8679,6 +9540,14 @@
       var essentialTabs = tabs.filter(function(t) { return !isWorkerTab(t) && !!t.essential; });
       pinnedTabs = pinnedTabs.filter(function(t) { return !t.essential; });
       normalTabs = normalTabs.filter(function(t) { return !t.essential; });
+      if (vTabContainerFilter) {
+        var tabMatchCont = function(t) {
+          return !t.private && normalizeContainerSlugJs(t.container_id || "default") === vTabContainerFilter;
+        };
+        pinnedTabs = pinnedTabs.filter(tabMatchCont);
+        normalTabs = normalTabs.filter(tabMatchCont);
+        essentialTabs = essentialTabs.filter(tabMatchCont);
+      }
       if (vTabFilterQuery) {
         var tabMatchFilter = function(t) {
           var hay = (String(t.title || "") + " " + String(t.url || "") + " " + String(t.container_id || "")).toLowerCase();

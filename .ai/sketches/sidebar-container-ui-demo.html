@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TPbrowser — So Sánh Giao Diện Container Trên Sidebar</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #F4F1EA;
+    color: #14110C;
+    font-family: "Segoe UI", Arial, sans-serif;
+    padding: 22px 26px 32px;
+    line-height: 1.45;
+  }
+  .page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #DDD4C2;
+    margin-bottom: 18px;
+  }
+  .page-head h1 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #14110C;
+    letter-spacing: -0.2px;
+  }
+  .page-head p {
+    font-size: 13px;
+    color: #4A4031;
+    margin-top: 3px;
+  }
+  .legend {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .tag-bad {
+    background: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .tag-good {
+    background: #DCFCE7;
+    color: #166534;
+    border: 1px solid #86EFAC;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(300px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .panel {
+    background: #FFFFFF;
+    border: 1px solid #DFD7C8;
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 6px 20px rgba(20, 17, 12, 0.06);
+  }
+  .panel.recommended {
+    border: 2px solid #B5872E;
+    box-shadow: 0 10px 26px rgba(181, 135, 46, 0.14);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .panel-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #14110C;
+  }
+  .panel-sub {
+    font-size: 11.5px;
+    color: #524737;
+    margin-bottom: 12px;
+  }
+
+  /* Simulated TPbrowser AURELIA Dark Sidebar (244px) */
+  .sb-frame {
+    width: 248px;
+    margin: 0 auto;
+    background: linear-gradient(180deg, #161922 0%, #10131A 100%);
+    border: 1px solid rgba(226, 190, 104, 0.25);
+    border-radius: 14px;
+    padding: 9px;
+    color: #F3EFE6;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+  }
+  .sb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sb-logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: rgba(226, 190, 104, 0.16);
+    border: 1px solid rgba(226, 190, 104, 0.35);
+    color: #E2BE68;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sb-drag {
+    flex: 1;
+    height: 18px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .sb-drag i {
+    width: 2.5px;
+    height: 2.5px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.32);
+    display: block;
+  }
+  .sb-win {
+    font-size: 11px;
+    color: #9CA3AF;
+    letter-spacing: 5px;
+  }
+  .sb-nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .sb-nav-btn {
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #D1D5DB;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sb-url {
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 0 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #E5E7EB;
+    position: relative;
+  }
+  .sb-url-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pill-old-chinh {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #FBBF24;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    flex-shrink: 0;
+  }
+  .pill-shop2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #38BDF8;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    flex-shrink: 0;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .sb-newtab-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .sb-newtab {
+    flex: 1;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #E5E7EB;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sb-kbd {
+    font-size: 9.5px;
+    color: #9CA3AF;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .sb-ico-btn {
+    height: 28px;
+    min-width: 26px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #D1D5DB;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .sb-cont-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .c-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #D1D5DB;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+  }
+  .c-chip.active {
+    background: rgba(226, 190, 104, 0.16);
+    border-color: rgba(226, 190, 104, 0.45);
+    color: #F6E2A8;
+  }
+  .c-chip.blue {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #BAE6FD;
+  }
+  .c-chip.add {
+    margin-left: auto;
+    color: #E2BE68;
+    padding: 3px 6px;
+    border-color: rgba(226, 190, 104, 0.28);
+  }
+  .c-cnt {
+    font-size: 9.5px;
+    opacity: 0.72;
+  }
+  .sb-tab {
+    height: 32px;
+    border-radius: 8px;
+    padding: 0 8px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: #D1D5DB;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid transparent;
+    position: relative;
+  }
+  .sb-tab.active {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(226, 190, 104, 0.35);
+    color: #FFFFFF;
+    font-weight: 600;
+  }
+  .sb-tab.cont-blue {
+    box-shadow: inset 3px 0 0 #38BDF8;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), transparent 65%);
+  }
+  .sb-tab.cont-orange {
+    box-shadow: inset 3px 0 0 #EE4D2D;
+    background: linear-gradient(90deg, rgba(238, 77, 45, 0.12), transparent 65%);
+  }
+  .sb-tab-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sb-tab-pill-old {
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 99px;
+    color: #38BDF8;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.12);
+    flex-shrink: 0;
+  }
+  .sb-pop-demo {
+    background: #1B1F2A;
+    border: 1px solid rgba(226, 190, 104, 0.35);
+    border-radius: 11px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  }
+  .sb-pop-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #E2BE68;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .sb-pop-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 11px;
+    color: #F3EFE6;
+  }
+  .sb-pop-row span.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-pop-btn {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(226, 190, 104, 0.16);
+    color: #E2BE68;
+    border: 1px solid rgba(226, 190, 104, 0.3);
+  }
+  .sb-pop-input {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .sb-pop-input div.inp {
+    flex: 1;
+    height: 24px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #9CA3AF;
+    font-size: 10.5px;
+    padding: 0 7px;
+    display: flex;
+    align-items: center;
+  }
+  .sb-pop-input div.btn {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: #E2BE68;
+    color: #14110C;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+  }
+  .sb-footer {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .sb-space-pill {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #F3EFE6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .sb-cont-badge-btn {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 7px;
+    background: rgba(226, 190, 104, 0.14);
+    border: 1px solid rgba(226, 190, 104, 0.35);
+    color: #E2BE68;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .notes {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .note-item {
+    font-size: 11.5px;
+    padding: 6px 9px;
+    border-radius: 8px;
+  }
+  .note-bad {
+    background: #FEF2F2;
+    border-left: 3px solid #DC2626;
+    color: #7F1D1D;
+  }
+  .note-good {
+    background: #F0FDF4;
+    border-left: 3px solid #16A34A;
+    color: #14532D;
+  }
+  .ring-bad {
+    outline: 1.5px dashed #EF4444;
+    outline-offset: 1px;
+  }
+  .ring-good {
+    outline: 1.5px dashed #22C55E;
+    outline-offset: 1px;
+  }
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <div>
+      <h1>Tối Ưu Giao Diện Container Trên Sidebar TPbrowser</h1>
+      <p>Đối chiếu hiện trạng đang thấy trên ảnh thật của anh với 2 phương án thiết kế lại Container trên Sidebar dọc</p>
+    </div>
+    <div class="legend">
+      <span class="tag-bad">Viền đỏ: điểm rối / chật hiện tại</span>
+      <span class="tag-good">Viền xanh: điểm cải thiện</span>
+    </div>
+  </div>
+
+  <div class="cols">
+    <!-- CỘT 1: HIỆN TẠI -->
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">1. HIỆN TẠI</span>
+        <span class="tag-bad">Rối &amp; khó hiểu</span>
+      </div>
+      <p class="panel-sub">Đúng trạng thái trong ảnh: nhồi nhãn vào ô URL, nút số mơ hồ, và chữ <code>+1c</code> ở thanh đáy.</p>
+
+      <div class="sb-frame">
+        <div class="sb-top">
+          <span class="sb-logo">TP</span>
+          <div class="sb-drag"><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="sb-win">— □ ×</span>
+        </div>
+        <div class="sb-nav">
+          <div class="sb-nav-btn">←</div>
+          <div class="sb-nav-btn">→</div>
+          <div class="sb-nav-btn">↻</div>
+        </div>
+        <div class="sb-url">
+          <span>🔒</span>
+          <span class="sb-url-text">venusnail.vn</span>
+          <span class="pill-old-chinh ring-bad"><span class="dot" style="background:#FBBF24;"></span>Chính</span>
+        </div>
+        <div class="sb-newtab-row">
+          <div class="sb-newtab"><span>+ Tab mới</span><span class="sb-kbd">Ctrl+T</span></div>
+          <div class="sb-ico-btn ring-bad"><span class="dot" style="background:#FBBF24;"></span>2 ▾</div>
+          <div class="sb-ico-btn">📁</div>
+          <div class="sb-ico-btn">🔍</div>
+        </div>
+        <div class="sb-tab active">
+          <span>💅</span>
+          <span class="sb-tab-title">Venus Nail · Nail Gui...</span>
+        </div>
+        <div class="sb-tab cont-blue">
+          <span>🛒</span>
+          <span class="sb-tab-title">Shopee Seller Kênh...</span>
+          <span class="sb-tab-pill-old ring-bad">shop2</span>
+        </div>
+        <div class="sb-tab cont-orange">
+          <span>🎵</span>
+          <span class="sb-tab-title">TikTok Seller Center</span>
+          <span class="sb-tab-pill-old ring-bad" style="color:#EE4D2D;border-color:rgba(238,77,45,0.4);background:rgba(238,77,45,0.12);">tiktok</span>
+        </div>
+        <div class="sb-footer">
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">✦</div>
+          <div class="sb-space-pill ring-bad"><span>Default · +1c</span><span>▾</span></div>
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">+</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note-item note-bad">1. Tab mặc định (<code>default</code>) vẫn gắn pill <b>Chính</b> chiếm chỗ ô URL hẹp.</div>
+        <div class="note-item note-bad">2. Nút <b>● 2 ▾</b> không nhãn, khó biết dùng để mở tab theo Container.</div>
+        <div class="note-item note-bad">3. Hàng tab chật khi vừa có tiêu đề vừa gắn pill chữ <code>9px</code> + nút đóng.</div>
+        <div class="note-item note-bad">4. Thanh đáy ghi <b>Default · +1c ▾</b> khó hiểu, bấm vào bật modal 2 cột rất lớn.</div>
+      </div>
+    </section>
+
+    <!-- CỘT 2: ĐỀ XUẤT A (KHUYÊN DÙNG) -->
+    <section class="panel recommended">
+      <div class="panel-head">
+        <span class="panel-title">2. ĐỀ XUẤT A (Khuyên dùng)</span>
+        <span class="tag-good">Thanh Chip 1-Chạm</span>
+      </div>
+      <p class="panel-sub">Ô URL sạch tuyệt đối; thêm dải Chip Container gọn 1 hàng để lọc tab &amp; mở tab đúng hồ sơ 1 chạm.</p>
+
+      <div class="sb-frame">
+        <div class="sb-top">
+          <span class="sb-logo">TP</span>
+          <div class="sb-drag"><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="sb-win">— □ ×</span>
+        </div>
+        <div class="sb-nav">
+          <div class="sb-nav-btn">←</div>
+          <div class="sb-nav-btn">→</div>
+          <div class="sb-nav-btn">↻</div>
+        </div>
+        <div class="sb-url ring-good">
+          <span>🔒</span>
+          <span class="sb-url-text">venusnail.vn</span>
+        </div>
+        <div class="sb-newtab-row">
+          <div class="sb-newtab"><span>+ Tab mới</span><span class="sb-kbd">Ctrl+T</span></div>
+          <div class="sb-ico-btn">📁</div>
+          <div class="sb-ico-btn">🔍</div>
+        </div>
+        <div class="sb-cont-strip ring-good">
+          <span class="c-chip active">Tất cả <span class="c-cnt">3</span></span>
+          <span class="c-chip"><span class="dot" style="background:#FBBF24;"></span>Chính <span class="c-cnt">1</span></span>
+          <span class="c-chip blue"><span class="dot" style="background:#38BDF8;"></span>shop2 <span class="c-cnt">1</span></span>
+          <span class="c-chip"><span class="dot" style="background:#EE4D2D;"></span>tiktok <span class="c-cnt">1</span></span>
+          <span class="c-chip add">+</span>
+        </div>
+        <div class="sb-tab active">
+          <span>💅</span>
+          <span class="sb-tab-title">Venus Nail · Nail Guide &amp; Đặt lịch</span>
+        </div>
+        <div class="sb-tab cont-blue">
+          <span>🛒</span>
+          <span class="sb-tab-title">Shopee Seller · Kênh Người Bán</span>
+          <span class="dot" style="background:#38BDF8;"></span>
+        </div>
+        <div class="sb-tab cont-orange">
+          <span>🎵</span>
+          <span class="sb-tab-title">TikTok Seller Center VN</span>
+          <span class="dot" style="background:#EE4D2D;"></span>
+        </div>
+        <div class="sb-footer">
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">✦</div>
+          <div class="sb-space-pill"><span>Default</span><span>▾</span></div>
+          <div class="sb-cont-badge-btn ring-good"><span class="dot" style="background:#38BDF8;"></span>3 hồ sơ</div>
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">+</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note-item note-good">1. Ô URL sạch cho tab <code>default</code>; chỉ hiện badge màu khi tab ở Container phụ (<code>shop2</code>, có Proxy).</div>
+        <div class="note-item note-good">2. Bỏ nút <code>● 2 ▾</code> khó hiểu; dải Chip Container: bấm 1 lần để <b>lọc tab</b>, nhấp đúp / chuột phải để <b>mở Tab mới</b> trong Container đó.</div>
+        <div class="note-item note-good">3. Hàng tab dùng <b>vạch màu trái + chấm tròn gọn</b>, giữ nguyên chiều ngang đọc tiêu đề.</div>
+        <div class="note-item note-good">4. Thanh đáy tách rõ Space (<code>Default ▾</code>) và nút Container (<code>3 hồ sơ</code>) mở Popover nhanh.</div>
+      </div>
+    </section>
+
+    <!-- CỘT 3: ĐỀ XUẤT B (POPOVER NHANH) -->
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">3. ĐỀ XUẤT B</span>
+        <span class="tag-good">Siêu gọn + Popover</span>
+      </div>
+      <p class="panel-sub">Không thêm hàng chip cố định; mọi thao tác gom gọn vào 1 nút Container rõ nghĩa + Popover tạo nhanh tại chỗ.</p>
+
+      <div class="sb-frame">
+        <div class="sb-top">
+          <span class="sb-logo">TP</span>
+          <div class="sb-drag"><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="sb-win">— □ ×</span>
+        </div>
+        <div class="sb-url ring-good">
+          <span>🔒</span>
+          <span class="sb-url-text">banhang.shopee.vn/portal</span>
+          <span class="pill-shop2"><span class="dot" style="background:#38BDF8;"></span>shop2</span>
+        </div>
+        <div class="sb-newtab-row">
+          <div class="sb-newtab"><span>+ Tab mới</span><span class="sb-kbd">Ctrl+T</span></div>
+          <div class="sb-ico-btn ring-good" style="padding:0 7px;"><span class="dot" style="background:#38BDF8;"></span>Hồ sơ ▾</div>
+          <div class="sb-ico-btn">📁</div>
+        </div>
+        <div class="sb-pop-demo ring-good">
+          <div class="sb-pop-head">
+            <span>Container Cookie · Default</span>
+            <span>⚙ Đầy đủ</span>
+          </div>
+          <div class="sb-pop-row">
+            <span class="dot" style="background:#FBBF24;"></span>
+            <span class="name">Chính (default) ★ · 1 tab</span>
+            <span class="sb-pop-btn">+ Tab</span>
+          </div>
+          <div class="sb-pop-row" style="border:1px solid rgba(56,189,248,0.35);">
+            <span class="dot" style="background:#38BDF8;"></span>
+            <span class="name">shop2 · Proxy VN · 1 tab</span>
+            <span class="sb-pop-btn">+ Tab</span>
+          </div>
+          <div class="sb-pop-input">
+            <div class="inp">+ Tạo nhanh (vd: shop3)...</div>
+            <div class="btn">Tạo</div>
+          </div>
+        </div>
+        <div class="sb-footer">
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">✦</div>
+          <div class="sb-space-pill"><span>Default</span><span>▾</span></div>
+          <div class="sb-ico-btn" style="height:26px;min-width:26px;">+</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note-item note-good">1. Giữ sidebar thoáng tối đa (không tốn thêm chiều cao cho hàng chip).</div>
+        <div class="note-item note-good">2. Bấm <b>Hồ sơ ▾</b> mở Popover giàu thông tin: xem số tab, trạng thái Proxy, bấm <b>+ Tab</b> hoặc tạo mới tại chỗ không cần mở modal lớn.</div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

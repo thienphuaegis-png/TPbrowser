@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,6 +10,45 @@ def test_devtools_command_is_wired():
     assert "OpenDevTools" in source
     assert "open_devtools" in source
     assert "devtools" in titlebar
+
+
+def test_mobile_preview_controls_and_emulation_are_wired():
+    source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    titlebar = (ROOT / "src/titlebar.html").read_text(encoding="utf-8")
+
+    assert "SetMobilePreview" in source
+    assert "Emulation.setDeviceMetricsOverride" in source
+    assert "Emulation.clearDeviceMetricsOverride" in source
+    assert "Emulation.setTouchEmulationEnabled" in source
+    assert "__tpMobilePreviewFrame" in source
+    assert "valid_mobile_preview_size" in source
+    assert "set_mobile_preview" in titlebar
+    assert "clear_mobile_preview" in titlebar
+    assert "width:390, height:844" in titlebar
+    assert "width:412, height:915" in titlebar
+    assert "Number.isInteger(w)" in titlebar
+
+
+def test_devtools_mobile_preview_panel_targets_the_inspected_tab():
+    ext_dir = ROOT / "extensions/tpbrowser_mobile_preview"
+    manifest = json.loads((ext_dir / "manifest.json").read_text(encoding="utf-8"))
+    devtools_js = (ext_dir / "devtools.js").read_text(encoding="utf-8")
+    panel_html = (ext_dir / "panel.html").read_text(encoding="utf-8")
+    panel_js = (ext_dir / "panel.js").read_text(encoding="utf-8")
+    source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+
+    assert manifest["manifest_version"] == 3
+    assert manifest["devtools_page"] == "devtools.html"
+    assert "chrome.devtools.panels.create" in devtools_js
+    assert "chrome.devtools.inspectedWindow.eval" in panel_js
+    assert "window.chrome.webview.postMessage" in panel_js
+    for control in ("390", "844", "412", "915", "mobile-preview-custom", "mobile-preview-clear"):
+        assert control in panel_html
+    assert "sender_tab_id" in source
+    assert "tpbrowser_mobile_preview" in source
+    assert "tab_id: sender_tab_id" in source
+    assert "Some(id) => self.tabs.iter().find(|tab| tab.id == id)" in source
+    assert "None => self.tabs.get(self.active_idx)" in source
 
 
 def test_reader_mode_command_is_wired():
@@ -1100,6 +1140,11 @@ def test_sidebar_logo_background_and_hover_only_icons_contract():
     assert "v_shot_popover" not in tab_shell
     assert ".url-form:hover .url-actions-view" in tab_shell
     assert ".v-tab-item:hover .tab-close" in tab_shell
+    assert "  .tab-close {\n    width: 23px;" in tab_shell
+    close_btn_css = tab_shell.split("  .tab-close {\n    width: 23px;", 1)[1].split("  }", 1)[0]
+    assert "height: 23px;" in close_btn_css
+    assert "font-size: 16px;" in close_btn_css and "var(--text-secondary)" in close_btn_css
+    assert ".v-tab-item.active .tab-close { display: inline-flex; opacity: 0.76; }" in tab_shell
     assert ".v-tab-item:hover .tab-audio-btn" in tab_shell
     assert ".tab-audio-btn.is-muted" in tab_shell
 
@@ -1215,12 +1260,15 @@ const fs = require("fs");
 const vm = require("vm");
 const code = fs.readFileSync(0, "utf-8");
 
-function makeHarness(isIframe) {
+function makeHarness(isIframe, pageUrl) {
   const listeners = { window: {}, document: {} };
   const appended = [];
+  const targetUrl = pageUrl || "https://www.facebook.com/";
+  const parsedUrl = new URL(targetUrl);
   function makeEl(tag) {
     const attrs = {};
     const children = [];
+    const elListeners = {};
     const el = {
       tagName: tag.toUpperCase(),
       nodeType: 1,
@@ -1230,6 +1278,7 @@ function makeHarness(isIframe) {
       },
       className: "",
       textContent: "",
+      children,
       classList: {
         _set: new Set(),
         add(c) { this._set.add(c); },
@@ -1240,7 +1289,15 @@ function makeHarness(isIframe) {
       getAttribute(k) { return attrs[k] || null; },
       appendChild(c) { c.parentNode = el; children.push(c); appended.push(c); return c; },
       removeChild(c) { const i = children.indexOf(c); if (i >= 0) children.splice(i, 1); },
-      addEventListener() {},
+      contains(node) {
+        if (node === el) return true;
+        return children.some((c) => typeof c.contains === "function" && c.contains(node));
+      },
+      addEventListener(type, fn) { elListeners[type] = elListeners[type] || []; elListeners[type].push(fn); },
+      dispatchEvent(ev) {
+        (elListeners[ev.type] || []).forEach((fn) => fn(ev));
+      },
+      getBoundingClientRect() { return { left: 140, top: 220, right: 360, bottom: 440, width: 220, height: 220 }; },
       closest(sel) {
         if (attrs["data-editable"] === "1" || attrs.contenteditable === "true") return el;
         if (tag === "a" && sel.includes("a[href]")) return el;
@@ -1268,7 +1325,7 @@ function makeHarness(isIframe) {
     elementsFromPoint: () => [],
   };
   const winObj = {
-    location: { protocol: "https:", hostname: "www.facebook.com", href: "https://www.facebook.com/", origin: "https://www.facebook.com" },
+    location: { protocol: parsedUrl.protocol, hostname: parsedUrl.hostname, href: parsedUrl.href, origin: parsedUrl.origin },
     innerWidth: 1280,
     innerHeight: 800,
     ipc: { postMessage() {} },
@@ -1296,7 +1353,7 @@ function makeHarness(isIframe) {
   }, {});
   vm.createContext(ctx);
   vm.runInContext(code.replace("__TAB_ID__", "1"), ctx);
-  return { listeners, makeEl, appended };
+  return { listeners, makeEl, appended, docObj, body };
 }
 
 function dispatchCtx(h, target, shiftKey) {
@@ -1312,7 +1369,11 @@ function dispatchCtx(h, target, shiftKey) {
     stopImmediatePropagation() { stopped = true; },
   };
   h.listeners.window.contextmenu(ev);
-  return { prevented, stopped, menuMounted: h.appended.some((e) => e.tagName === "DIV" && e.getAttribute("id") === "__tp_web_ctx_menu") };
+  const menuEl = h.body.children.find((e) => e.tagName === "DIV" && e.getAttribute("id") === "__tp_web_ctx_menu") || null;
+  const subHostEl = h.body.children.find((e) => e.tagName === "DIV" && e.getAttribute("id") === "__tp_web_ctx_sub_host") || null;
+  const subCountInMenu = menuEl ? JSON.stringify(menuEl.children.map((c) => c.className)).includes("tp-wctx-submenu") : false;
+  const subCountInPortal = subHostEl ? subHostEl.children.filter((c) => (c.className || "").includes("tp-wctx-submenu")).length : 0;
+  return { prevented, stopped, menuMounted: !!menuEl, subHostEl, subCountInMenu, subCountInPortal };
 }
 
 const topH = makeHarness(false);
@@ -1324,11 +1385,48 @@ const inputTarget = topH.makeEl("input");
 inputTarget.setAttribute("type", "text");
 const resInput = dispatchCtx(topH, inputTarget, false);
 
+const normalSiteH = makeHarness(false, "https://example.com/article");
+const normalDiv = normalSiteH.makeEl("div");
+const resNormalSite = dispatchCtx(normalSiteH, normalDiv, false);
+const subItem = resNormalSite.subHostEl && resNormalSite.subHostEl.children[0] && resNormalSite.subHostEl.children[0].children[0];
+let stayedOpenOnSubMousedown = false;
+if (subItem && normalSiteH.listeners.document.mousedown) {
+  normalSiteH.listeners.document.mousedown({ target: subItem });
+  stayedOpenOnSubMousedown = normalSiteH.body.children.some((e) => e.getAttribute("id") === "__tp_web_ctx_menu");
+}
+let stayedOpenOnChildScroll = false;
+let closedOnDocScroll = false;
+if (normalSiteH.listeners.window.scroll) {
+  normalSiteH.listeners.window.scroll({ target: normalDiv });
+  stayedOpenOnChildScroll = normalSiteH.body.children.some((e) => e.getAttribute("id") === "__tp_web_ctx_menu");
+  normalSiteH.listeners.window.scroll({ target: normalSiteH.docObj });
+  closedOnDocScroll = !normalSiteH.body.children.some((e) => e.getAttribute("id") === "__tp_web_ctx_menu");
+}
+
 const iframeH = makeHarness(true);
 const iframeDiv = iframeH.makeEl("div");
 const resIframe = dispatchCtx(iframeH, iframeDiv, false);
 
-console.log(JSON.stringify({ resTopText, resShift, resInput, resIframe }));
+const errorH = makeHarness(false);
+errorH.docObj.createElement = () => { throw new Error("simulated custom menu failure"); };
+const resError = dispatchCtx(errorH, errorH.makeEl("div"), false);
+
+console.log(JSON.stringify({
+  resTopText: { prevented: resTopText.prevented, menuMounted: resTopText.menuMounted },
+  resShift: { prevented: resShift.prevented },
+  resInput: { prevented: resInput.prevented },
+  resNormalSite: {
+    prevented: resNormalSite.prevented,
+    menuMounted: resNormalSite.menuMounted,
+    subCountInMenu: resNormalSite.subCountInMenu,
+    subCountInPortal: resNormalSite.subCountInPortal,
+    stayedOpenOnSubMousedown,
+    stayedOpenOnChildScroll,
+    closedOnDocScroll,
+  },
+  resIframe: { prevented: resIframe.prevented, menuMounted: resIframe.menuMounted },
+  resError,
+}));
 """
     proc = subprocess.run(
         ["node", "-e", node_script],
@@ -1341,9 +1439,17 @@ console.log(JSON.stringify({ resTopText, resShift, resInput, resIframe }));
     assert proc.returncode == 0, f"Node contextmenu test failed:\n{proc.stderr}\n{proc.stdout}"
     res = json.loads(proc.stdout.strip().splitlines()[-1])
     assert res["resTopText"]["prevented"] is True and res["resTopText"]["menuMounted"] is True
+    assert res["resNormalSite"]["prevented"] is True and res["resNormalSite"]["menuMounted"] is True
+    assert res["resNormalSite"]["subCountInMenu"] is False
+    assert res["resNormalSite"]["subCountInPortal"] >= 1
+    assert res["resNormalSite"]["stayedOpenOnSubMousedown"] is True
+    assert res["resNormalSite"]["stayedOpenOnChildScroll"] is True
+    assert res["resNormalSite"]["closedOnDocScroll"] is True
     assert res["resIframe"]["prevented"] is True and res["resIframe"]["menuMounted"] is True
     assert res["resShift"]["prevented"] is False
     assert res["resInput"]["prevented"] is False
+    assert res["resError"]["prevented"] is False and res["resError"]["stopped"] is False
+    assert res["resError"]["menuMounted"] is False
 
     # 3. Middle-click closes vertical and horizontal tabs (including worker/essential tabs) reliably across WebView2 events
     assert "function bindMiddleClickCloseTab(el, tabId)" in tab_shell
@@ -1572,6 +1678,17 @@ def test_space_and_container_cookie_polish_and_sync():
     move_ws_blk = main_rs.split("AppCmd::MoveTabToWorkspace { tab_id, workspace_id } => {", 1)[1].split("AppCmd::ReorderTab { source_id,", 1)[0]
     assert "migrate_tab_container" in move_ws_blk
 
+    space_move_blk = tab_shell.split("var otherSpaces = spaces.filter(function(w)", 1)[1].split("if (!tab.worker_kind", 1)[0]
+    assert "Di chuyển Tab sang Space:" in space_move_blk
+    assert "move_tab_to_workspace" in space_move_blk
+    assert "contTag" not in space_move_blk
+
+    container_open_blk = tab_shell.split('var curCont = normalizeContainerSlugJs(tab.container_id || "default");', 1)[1].split('addSep();\n      if (!prefs.hide_close_others)', 1)[0]
+    assert "getSpacePrimaryContainerMap" in tab_shell
+    assert "!spacePrimaryContainers[c]" in container_open_blk
+    assert 'cmd: "new_tab", url: tab.url || "tp://newtab", isolated: false, container_id: cid' in container_open_blk
+    assert 'cmd: "reopen_tab_in_container"' not in container_open_blk
+
     upd_ws_blk = main_rs.rsplit("AppCmd::UpdateWorkspaceStyle {", 1)[1].split("AppCmd::ReopenTabInContainer { tab_id,", 1)[0]
     assert "migrate_tab_container" in upd_ws_blk
     assert "self.save_session();" in upd_ws_blk
@@ -1617,10 +1734,21 @@ def test_space_and_container_cookie_polish_and_sync():
     assert "isSpaceOverlayOpen" in tab_shell
     assert 'id="v_url_cont_pill"' in tab_shell
     assert 'id="v_newtab_cont_btn"' in tab_shell
+    assert 'id="v_container_strip"' in tab_shell
+    assert 'id="v_container_popover"' in tab_shell
+    assert 'id="space_cont_btn"' in tab_shell
     assert 'id="space_quick_add_btn"' in tab_shell
+    assert ".v-cont-chip.is-container" in tab_shell
+    assert "overflow-x: auto" in tab_shell and "scrollbar-width: none" in tab_shell
+    assert 'setAttribute("aria-pressed", String(isAct))' in tab_shell
+    assert 'document.createElementNS("http://www.w3.org/2000/svg", "svg")' in tab_shell
+    assert 'scLbl.textContent = String(spAllowed.length)' in tab_shell
     assert 'id="space_delete_container_btn"' in tab_shell
     assert "openActiveTabContainerMenu" in tab_shell
     assert "openQuickCreateSpacePopover" in tab_shell
+    assert "openContainerQuickPopover" in tab_shell
+    assert "renderContainerStrip" in tab_shell
+    assert "submitQuickCreateContainer" in tab_shell
     assert "deleteSelectedMatrixContainer" in tab_shell
 
     for sym in (
@@ -1833,6 +1961,39 @@ def test_container_proxy_and_user_agent_contract():
     assert "SaveContainerNetwork" in main_rs
 
 
+def test_container_editor_compact_visual_contract():
+    tab_shell = (ROOT / "src" / "tab_shell.html").read_text(encoding="utf-8")
+    pane = tab_shell.split('<section class="sm-pane active" id="sm_pane_containers"', 1)[1].split("</section>", 1)[0]
+    tabs = tab_shell.split('<div class="sm-tabs" id="sm_tabs">', 1)[1].split("</div>", 1)[0]
+
+    assert '<details class="sm-box sm-network-box" id="sm_container_network_details">' in pane
+    assert "<details" in pane and "<details open" not in pane
+    assert "sm-icon-btn" in pane and "aria-label=\"Dọn Cookie\"" in pane
+    assert "sm-confirm-label" in pane and 'querySelector(".sm-confirm-label")' in tab_shell
+    assert "id=\"space_delete_container_btn\"" in pane
+    assert "Container trong Space" in pane and "Dùng trong Spaces" in pane
+    assert "1. Container" not in pane and "2. Chọn Space" not in pane
+    assert "ui-ico" in tabs and "📦" not in tabs and "🧩" not in tabs and "🎨" not in tabs
+
+    for element_id in (
+        "sm_space_containers_list", "sm_container_presentation_editor", "sm_new_container_inp",
+        "sm_matrix_container_sel", "sm_edit_matrix_container_btn",
+        "sm_matrix_spaces_list", "sm_cont_proxy", "sm_cont_ua_preset", "sm_cont_ua",
+        "sm_cont_net_status", "sm_net_cid_badge",
+    ):
+        assert f'id="{element_id}"' in pane, f"Missing Container editor hook {element_id}"
+
+    assert "saveSelectedContainerNetwork()" in pane
+    assert "resetSelectedContainerNetwork()" in pane
+    assert "sendRust({ cmd: \"set_container_workspaces\"" in tab_shell
+    assert "createSvgIcon([{ d: \"m3 8.2 3.1 3.1L13 4.8\" }])" in tab_shell
+    assert "openContainerPresentationEditor" in tab_shell
+    assert "saveContainerPresentation" in tab_shell
+    assert "save_container_presentation" in tab_shell
+    assert "createContainerIdentityIcon" in tab_shell
+    assert "SaveContainerPresentation" in (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
+
+
 def test_force_dark_glass_24px_15pct_contract():
     main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
     content_js = (ROOT / "src" / "content_agent.js").read_text(encoding="utf-8")
@@ -2043,12 +2204,13 @@ def test_sidebar_zen_polish_and_instant_switch_contract():
     for raw_emoji in ("<span>⬇</span>", "<span>🕘</span>", "<span>🧩</span>"):
         assert raw_emoji not in ext_row
 
-    # 3. 2-row compact footer without duplicate "✦ x · ★ x ⚙" text
-    assert "sameAsSpace" in tab_shell
+    # 3. 2-row compact footer without duplicate "✦ x · ★ x ⚙" or "+1c" clutter
     space_strip = tab_shell.split('<div class="space-strip-row">', 1)[1].split('<div class="v-ext-row"', 1)[0]
     assert 'id="space_icon_strip"' in space_strip
     assert 'id="space_toggle"' in space_strip
+    assert 'id="space_cont_btn"' in space_strip
     assert 'id="space_quick_add_btn"' in space_strip
+    assert '+1c' not in tab_shell
 
     # 4. 0ms optimistic tab active switch + sliding pill + DOM reuse (no replaceChildren on active switch)
     assert 'id="v_active_pill"' in tab_shell
@@ -2056,6 +2218,16 @@ def test_sidebar_zen_polish_and_instant_switch_contract():
     assert "function positionVerticalActiveIndicator(animate)" in tab_shell
     assert "function reconcileVerticalTabStates(tabs, activeIdx)" in tab_shell
     assert "function buildVerticalLayoutSig(" in tab_shell
+
+    # Active tab border and sliding pill follow the tab's live Container color.
+    active_pill_css = tab_shell.split("  .v-active-pill {", 1)[1].split("  .v-active-pill::before", 1)[0]
+    active_tab_css = tab_shell.split("  .v-tab-item.active {", 1)[1].split("  .v-tab-item.active::after", 1)[0]
+    assert "border: 1px solid var(--tab-container-color, var(--space-accent, var(--accent)));" in active_pill_css
+    assert "border-color: var(--tab-container-color, var(--space-accent, var(--accent)));" in active_tab_css
+    assert ".v-tab-item.selected:not(.active)" in tab_shell
+    reconcile_block = tab_shell.split("function reconcileVerticalTabStates(tabs, activeIdx)", 1)[1].split("function appendVerticalEndDropTarget", 1)[0]
+    assert 'var contColor = getContainerColor(contId);' in reconcile_block
+    assert 'row.style.setProperty("--tab-container-color", contColor)' in reconcile_block
 
     # 5. FocusIndex syncs single-tab selection natively to skip duplicate set_tab_selection IPC
     focus_idx = main_rs.split("AppCmd::FocusIndex(idx) => {", 1)[1].split("AppCmd::FocusLastTab =>", 1)[0]
@@ -2137,31 +2309,46 @@ def test_translate_vn_font_fix_web_ctx_font_and_sidebar_url_nav_contract():
         assert f"cmd:'{cmd}'" in url_row
 
 
-def test_kurama_peeker_bottom_seam_overlay_contract():
+def test_kurama_peeker_is_disabled():
     main_rs = (ROOT / "src" / "main.rs").read_text(encoding="utf-8")
-    kurama_html = (ROOT / "src" / "kurama_peeker.html").read_text(encoding="utf-8")
 
-    assert 'include_str!("kurama_peeker.html")' in main_rs
-    assert "kurama_peeker_shell: Option<WebView>" in main_rs
-    assert "apply_kurama_window_region" in main_rs
-    assert "CreatePolygonRgn" in main_rs
-    assert "k_sb_h as i32 - kh as i32 - 68" in main_rs
-    assert "background: transparent !important;" in kurama_html
-    assert "kurama-idle" in kurama_html and "iris-look" in kurama_html
-    assert "doBlink(" in kurama_html and "__tpKuramaTrackCursor" in kurama_html
-    assert len(kurama_html.encode("utf-8")) < 250_000
+    assert 'include_str!("kurama_peeker.html")' not in main_rs
+    assert "with_html(KURAMA_PEEKER_HTML)" not in main_rs
+    assert "let show_kurama =" not in main_rs
 
 
+def test_sidebar_container_chip_strip_url_pill_and_quick_popover_contract():
+    tab_shell = (ROOT / "src" / "tab_shell.html").read_text(encoding="utf-8")
 
+    # 1. URL container pill stays hidden on default container without custom network config
+    url_pill_blk = tab_shell.split('var contPill = document.getElementById("v_url_cont_pill");', 1)[1].split("var isReal = isVerticalRealWebUrl", 1)[0]
+    assert 'curCid !== "default" || hasCustomNet' in url_pill_blk
+    assert "spAllowed.length > 1" not in url_pill_blk
 
+    # 2. Tab rows use compact colored dot indicator instead of text pill crowding titles
+    pill_blk = tab_shell.split("if (!iconOnly && hasCont && !t.worker_kind) {", 1)[1].split("row.appendChild(cPill);", 1)[0]
+    assert 'cPill.textContent = ""' in pill_blk
+    assert 'cPill.setAttribute("aria-label", "Container cookie: " + getContainerLabel(contId))' in pill_blk
 
+    # 3. 1-tap Container chip strip + footer quick popover + Space toggle without "+1c"
+    assert "+1c" not in tab_shell
+    assert 'label.textContent = activeName + " ▾";' in tab_shell
+    assert 'id="v_container_strip"' in tab_shell
+    assert 'id="v_container_popover"' in tab_shell
+    assert 'id="space_cont_btn"' in tab_shell
+    assert "cloneSpaceToDraft(actWs)" in tab_shell
+    assert "vTabContainerFilter" in tab_shell
 
-
-
-
-
-
-
-
-
-
+    # 4. Inline JS inside tab_shell.html parses cleanly in Node vm
+    import subprocess
+    scripts = tab_shell.split("<script>")[1:]
+    main_js = scripts[-1].split("</script>", 1)[0]
+    proc = subprocess.run(
+        ["node", "-e", "const fs=require('fs'),vm=require('vm'); new vm.Script(fs.readFileSync(0,'utf8'));"],
+        input=main_js,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 0, f"tab_shell.html inline JS syntax error:\n{proc.stderr}"

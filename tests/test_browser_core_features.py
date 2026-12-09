@@ -25,6 +25,23 @@ def test_titlebar_exposes_browser_core_actions():
     assert "new_private_tab" in titlebar
 
 
+def test_default_browser_registration_and_settings_flow():
+    source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    mcp = (ROOT / "src/mcp_server.rs").read_text(encoding="utf-8")
+    settings = (ROOT / "src/settings_modal.html").read_text(encoding="utf-8")
+
+    assert 'data-tab="default_browser"' in settings
+    assert "register_default_browser" in settings
+    assert "Windows sẽ yêu cầu anh xác nhận" in settings
+    assert "RegisterDefaultBrowser" in source
+    assert r"HKCU\Software\RegisteredApplications" in source
+    assert "TPbrowserURL" in source
+    assert "ms-settings:defaultapps" in source
+    assert "is_supported_browser_launch_url" in source
+    assert "tp_open_tab" in source
+    assert '"/mcp"' in mcp
+
+
 def test_private_tabs_are_marked_in_shell_state_and_tab_strip():
     source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
     titlebar = (ROOT / "src/titlebar.html").read_text(encoding="utf-8")

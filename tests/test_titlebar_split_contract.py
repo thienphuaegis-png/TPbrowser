@@ -80,6 +80,10 @@ def test_vertical_orientation_uses_full_height_sidebar_and_preserves_commands():
     assert 'self.titlebar_shell.set_visible(titlebar_visible)' in native
     assert '.with_visible(init_tab_orient == TabOrientation::HorizontalTop)' in native
     assert 'shell.tab_bar.y += top_reserved as i32;' in native
+    startup_layout = native.split('let init_shell = compute_shell_layout(', 1)[1].split('let mut init_tabs_json', 1)[0]
+    assert 'let init_top_reserved = match init_tab_orient {' in native
+    assert 'win_h.saturating_sub(init_top_reserved)' in startup_layout
+    assert 'init_shell.tab_bar.y + init_top_reserved as i32' in native
     assert "cmd:'nav_back'" in titlebar
     assert "cmd:'nav_forward'" in titlebar
     assert "cmd:'reload'" in titlebar
@@ -468,8 +472,10 @@ def test_second_host_exits_even_when_wake_tcp_fails():
     startup = native.split('let mutex_name = b"TPbrowser_SingleInstance_Mutex\\0";', 1)[1].split('let is_silent =', 1)[0]
 
     assert 'if handle != 0 && GetLastError() == 183 {' in startup
-    assert 'if let Ok(mut stream) = std::net::TcpStream::connect("127.0.0.1:17777") {' in startup
-    assert startup.rfind('std::process::exit(0);') > startup.rfind('if let Ok(mut stream)')
+    assert 'fn send_local_http_request(port: u16, request: &str) -> bool' in native
+    assert 'std::net::TcpStream::connect(address)' in native
+    assert 'let _ = send_local_http_request(port, &req);' in startup
+    assert startup.rfind('std::process::exit(0);') > startup.rfind('send_local_http_request(port, &req)')
 
 
 def test_titlebar_popover_and_url_dropdown_contract():

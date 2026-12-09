@@ -429,7 +429,6 @@ const CHAT_HEADER_HTML: &str = include_str!("chat_header.html");
 const TITLEBAR_HTML: &str = include_str!("titlebar.html");
 const DOCK_RESIZER_HTML: &str = include_str!("dock_resizer.html");
 const SIDEBAR_RESIZER_HTML: &str = include_str!("sidebar_resizer.html");
-const KURAMA_PEEKER_HTML: &str = include_str!("kurama_peeker.html");
 const SPLIT_RESIZER_HTML: &str = include_str!("split_resizer.html");
 const SETTINGS_MODAL_HTML: &str = include_str!("settings_modal.html");
 const GLANCE_HEADER_HTML: &str = include_str!("glance_header.html");
@@ -3123,6 +3122,9 @@ enum AppCmd {
     NewPrivateTab(String),
     PrintActive,
     OpenDevTools,
+    RegisterDefaultBrowser,
+    SetMobilePreview { width: u32, height: u32, tab_id: Option<u64> },
+    ClearMobilePreview { tab_id: Option<u64> },
     ToggleReaderMode,
     DownloadStarted { uri: String, path: String },
     DownloadCompleted { uri: String, path: String, success: bool },
@@ -3839,6 +3841,12 @@ enum AppCmd {
         proxy_url: String,
         user_agent: String,
     },
+    SaveContainerPresentation {
+        container_id: String,
+        display_name: String,
+        icon_id: String,
+        color: String,
+    },
     ToggleForceDarkGlass,
     ToggleForceDarkDomain(String),
     SaveSitePermission {
@@ -3872,6 +3880,71 @@ enum AppCmd {
 struct ContainerNetworkProfile {
     proxy_url: String,
     user_agent: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ContainerPresentation {
+    display_name: String,
+    icon_id: String,
+    color: String,
+}
+
+fn normalize_container_presentation_name(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !c.is_control())
+        .take(32)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn normalize_container_presentation_icon(raw: &str) -> String {
+    match raw.trim() {
+        "browser" | "briefcase" | "globe" | "cart" | "user" | "shield" | "chat" | "code" | "play" | "sparkle" => raw.trim().to_string(),
+        _ => "browser".to_string(),
+    }
+}
+
+fn normalize_container_presentation_color(raw: &str) -> String {
+    let color = raw.trim();
+    if valid_workspace_accent(color) && !color.is_empty() {
+        color.to_ascii_uppercase()
+    } else {
+        String::new()
+    }
+}
+
+fn normalize_container_presentation_map(val: &JsonVal) -> BTreeMap<String, ContainerPresentation> {
+    let mut out = BTreeMap::new();
+    let JsonVal::Obj(entries) = val else { return out; };
+    for (raw_cid, item) in entries {
+        let cid = TpBrowserApp::normalize_container_id(raw_cid);
+        if raw_cid.trim().to_ascii_lowercase().starts_with("private_")
+            || cid.starts_with("private_")
+            || !valid_workspace_container_id(&cid)
+        {
+            continue;
+        }
+        out.insert(cid, ContainerPresentation {
+            display_name: normalize_container_presentation_name(
+                item.get("display_name").and_then(JsonVal::as_str).unwrap_or(""),
+            ),
+            icon_id: normalize_container_presentation_icon(
+                item.get("icon_id").and_then(JsonVal::as_str).unwrap_or("browser"),
+            ),
+            color: normalize_container_presentation_color(
+                item.get("color").and_then(JsonVal::as_str).unwrap_or(""),
+            ),
+        });
+    }
+    out
+}
+
+fn json_object_set_field(raw: &str, key: &str, value: JsonVal) -> String {
+    let Ok(JsonVal::Obj(mut pairs)) = parse_json(raw) else { return raw.to_string(); };
+    pairs.retain(|(existing, _)| existing != key);
+    pairs.push((key.to_string(), value));
+    JsonVal::Obj(pairs).to_json()
 }
 
 fn sanitize_container_user_agent(raw: &str) -> String {
@@ -4535,6 +4608,10 @@ struct BrowserTab {
     navigation_events: NavigationCorrelationRegistration,
 }
 
+fn valid_mobile_preview_size(width: u32, height: u32) -> bool {
+    (240..=1440).contains(&width) && (320..=2560).contains(&height)
+}
+
 struct WarmStandbyTab {
     id: u64,
     ui_theme: String,
@@ -4601,6 +4678,7 @@ struct TpBrowserApp {
     web_context: WebContext,
     proxy_web_contexts: HashMap<String, WebContext>,
     container_network_profiles: BTreeMap<String, ContainerNetworkProfile>,
+    container_presentations: BTreeMap<String, ContainerPresentation>,
     exe_dir: PathBuf,
     titlebar_shell: WebView,
     tab_shell: WebView,
@@ -6671,9 +6749,13 @@ impl TpBrowserApp {
         let win_sz = window.inner_size().to_logical::<u32>(scale);
         let win_w = win_sz.width.max(320);
         let win_h = win_sz.height.max(240);
+        let init_top_reserved = match init_tab_orient {
+            TabOrientation::VerticalLeft => 0,
+            TabOrientation::HorizontalTop => TITLEBAR_HEIGHT,
+        };
         let init_shell = compute_shell_layout(
             win_w,
-            win_h.saturating_sub(TITLEBAR_HEIGHT),
+            win_h.saturating_sub(init_top_reserved),
             init_tab_orient,
             init_sidebar_collapsed,
             init_sidebar_width,
@@ -6750,7 +6832,7 @@ impl TpBrowserApp {
                 Self::handle_ipc(&proxy_tab, req.body(), None);
             })
             .with_bounds(Rect {
-                position: LogicalPosition::new(init_shell.tab_bar.x, init_shell.tab_bar.y + TITLEBAR_HEIGHT as i32).into(),
+                position: LogicalPosition::new(init_shell.tab_bar.x, init_shell.tab_bar.y + init_top_reserved as i32).into(),
                 size: LogicalSize::new(init_shell.tab_bar.width.max(54), init_shell.tab_bar.height.max(120)).into(),
             })
             .build_as_child(&window)?;
@@ -6789,6 +6871,7 @@ impl TpBrowserApp {
             web_context,
             proxy_web_contexts: HashMap::new(),
             container_network_profiles: BTreeMap::new(),
+            container_presentations: BTreeMap::new(),
             exe_dir,
             titlebar_shell,
             tab_shell,
@@ -7195,24 +7278,6 @@ impl TpBrowserApp {
             Self::log_perf("secondary hydrate sidebar resizer shell", started.elapsed().as_secs_f64() * 1000.0);
         }
         self.ensure_split_resizer_shell();
-        if self.kurama_peeker_shell.is_none() {
-            if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
-                .with_environment(shared_env.clone())
-                .with_profile_name("default".to_string())
-                .with_transparent(true)
-                .with_autoplay(false)
-                .with_theme(Theme::Light)
-                .with_visible(false)
-                .with_html(KURAMA_PEEKER_HTML)
-                .with_bounds(Rect {
-                    position: LogicalPosition::new(90, 500).into(),
-                    size: LogicalSize::new(164, 178).into(),
-                })
-                .build_as_child(&self.window)
-            {
-                self.kurama_peeker_shell = Some(wv);
-            }
-        }
         if self.settings_shell.is_none() {
             let started = Instant::now();
             let proxy = self.proxy.clone();
@@ -7944,6 +8009,25 @@ impl TpBrowserApp {
     fn container_network_json(&self) -> String {
         self.container_network_json_val().to_json()
     }
+
+    fn container_presentation_json_val(&self) -> JsonVal {
+        JsonVal::Obj(
+            self.container_presentations
+                .iter()
+                .map(|(cid, item)| {
+                    (
+                        cid.clone(),
+                        JsonVal::obj(vec![
+                            ("display_name", JsonVal::Str(item.display_name.clone())),
+                            ("icon_id", JsonVal::Str(item.icon_id.clone())),
+                            ("color", JsonVal::Str(item.color.clone())),
+                        ]),
+                    )
+                })
+                .collect(),
+        )
+    }
+
 
     fn build_tab_webview(
         &mut self,
@@ -9073,52 +9157,6 @@ impl TpBrowserApp {
         if full_overlay_active {
             #[cfg(target_os = "windows")]
             Self::bring_webview_to_front(&self.tab_shell);
-        }
-
-        let (k_sb_x, k_sb_y, k_sb_w, k_sb_h) = if self.tab_orientation == TabOrientation::VerticalLeft && self.compact_mode {
-            (
-                0,
-                top_reserved as i32,
-                self.sidebar_width.clamp(MIN_LEFT_SIDEBAR_WIDTH, MAX_LEFT_SIDEBAR_WIDTH),
-                logical.height.saturating_sub(top_reserved),
-            )
-        } else {
-            (shell.tab_bar.x, shell.tab_bar.y, shell.tab_bar.width, shell.tab_bar.height)
-        };
-        let show_kurama = self.tab_orientation == TabOrientation::VerticalLeft
-            && !full_overlay_active
-            && !self.sidebar_collapsed
-            && (!self.compact_mode || self.compact_sidebar_hover)
-            && self.window.fullscreen().is_none()
-            && !self.settings_open
-            && !self.glance_open
-            && k_sb_w >= 150
-            && k_sb_h >= 240;
-        if show_kurama && self.kurama_peeker_shell.is_some() {
-            let kw: u32 = 164;
-            let kh: u32 = 178;
-            let kx = (k_sb_x + k_sb_w as i32 - 137).max(0);
-            let ky = (k_sb_y + k_sb_h as i32 - kh as i32 - 68)
-                .max(k_sb_y + 40);
-            // Keep sidebar_resizer_shell behind kurama_peeker_shell so Kurama's paws sit ON TOP of the divider line.
-            #[cfg(target_os = "windows")]
-            if !self.compact_mode {
-                if let Some(resizer) = &self.sidebar_resizer_shell {
-                    Self::bring_webview_to_front(resizer);
-                }
-            }
-            if let Some(kp) = &self.kurama_peeker_shell {
-                let _ = kp.set_bounds(Rect {
-                    position: LogicalPosition::new(kx, ky).into(),
-                    size: LogicalSize::new(kw, kh).into(),
-                });
-                let _ = kp.set_visible(true);
-                #[cfg(target_os = "windows")]
-                Self::bring_webview_to_front(kp);
-            }
-            self.apply_kurama_window_region();
-        } else if let Some(kp) = &self.kurama_peeker_shell {
-            let _ = kp.set_visible(false);
         }
 
         if self.settings_open {
@@ -10929,6 +10967,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             tabs_arr_str,
             folders_json
         );
+        let shell_state = json_object_set_field(&shell_state, "container_presentations", self.container_presentation_json_val());
         let _ = self.tab_shell.evaluate_script(&format!(
             "{}if (window.__tpSyncShellState) window.__tpSyncShellState({});",
             self.font_attrs_js(),
@@ -11841,6 +11880,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             self.container_network_json()
         );
         let body = config_payload_with_selections(&body, &self.selected_shops);
+        let body = json_object_set_field(&body, "container_presentations", self.container_presentation_json_val());
         let _ = write_config_snapshot(&cfg_path, &body);
     }
 
@@ -11928,6 +11968,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             ("active_workspace_id", JsonVal::Str(self.active_workspace_id.clone())),
             ("workspaces", JsonVal::Arr(ws_vals)),
             ("container_network_profiles", self.container_network_json_val()),
+            ("container_presentations", self.container_presentation_json_val()),
             ("bookmarks", bookmarks_val),
             ("boosts", boosts_val),
             ("context_menu_prefs", ctx_val),
@@ -12165,6 +12206,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         if let Some(cn_val) = val.get("container_network_profiles") {
             self.container_network_profiles = normalize_container_network_map(cn_val);
         }
+        if let Some(cp_val) = val.get("container_presentations") {
+            self.container_presentations = normalize_container_presentation_map(cp_val);
+        }
 
         let mut bm_count = 0usize;
         if let Some(bm) = val.get("bookmarks") {
@@ -12228,6 +12272,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             }
             if let Some(cn_val) = val.get("container_network_profiles") {
                 self.container_network_profiles = normalize_container_network_map(cn_val);
+            }
+            if let Some(cp_val) = val.get("container_presentations") {
+                self.container_presentations = normalize_container_presentation_map(cp_val);
             }
             if let Some(sp_val) = val.get("site_permissions") {
                 self.site_permissions = Self::normalize_site_permissions_map(sp_val);
@@ -15254,8 +15301,23 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             let _ = proxy.send_event(AppCmd::NewPrivateTab(url));
         } else if body.contains("\"cmd\":\"print_active\"") {
             let _ = proxy.send_event(AppCmd::PrintActive);
+        } else if body.contains("\"cmd\":\"set_mobile_preview\"") {
+            if let (Some(width), Some(height)) = (
+                Self::extract_u64(body, "\"width\":"),
+                Self::extract_u64(body, "\"height\":"),
+            ) {
+                let _ = proxy.send_event(AppCmd::SetMobilePreview {
+                    width: width.min(u32::MAX as u64) as u32,
+                    height: height.min(u32::MAX as u64) as u32,
+                    tab_id: sender_tab_id,
+                });
+            }
+        } else if body.contains("\"cmd\":\"clear_mobile_preview\"") {
+            let _ = proxy.send_event(AppCmd::ClearMobilePreview { tab_id: sender_tab_id });
         } else if body.contains("\"cmd\":\"open_devtools\"") {
             let _ = proxy.send_event(AppCmd::OpenDevTools);
+        } else if body.contains("\"cmd\":\"register_default_browser\"") {
+            let _ = proxy.send_event(AppCmd::RegisterDefaultBrowser);
         } else if body.contains("\"cmd\":\"reader_mode\"") {
             let _ = proxy.send_event(AppCmd::ToggleReaderMode);
         } else if body.contains("\"cmd\":\"focus_visible_index\"") {
@@ -16194,6 +16256,19 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     container_id,
                     proxy_url,
                     user_agent,
+                });
+            }
+        } else if body.contains("\"cmd\":\"save_container_presentation\"") {
+            if let Ok(val) = parse_json(body) {
+                let container_id = val.get("container_id").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let display_name = val.get("display_name").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let icon_id = val.get("icon_id").and_then(JsonVal::as_str).unwrap_or("browser").to_string();
+                let color = val.get("color").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let _ = proxy.send_event(AppCmd::SaveContainerPresentation {
+                    container_id,
+                    display_name,
+                    icon_id,
+                    color,
                 });
             }
         } else if body.contains("\"cmd\":\"toggle_force_dark_glass\"") {
@@ -17578,6 +17653,64 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             AppCmd::OpenDevTools => {
                 if let Some(tab) = self.tabs.get(self.active_idx) {
                     tab.webview.open_devtools();
+                }
+            }
+            AppCmd::RegisterDefaultBrowser => {
+                if let Err(error) = register_default_browser() {
+                    eprintln!("TPbrowser default-browser registration failed: {}", error);
+                }
+            }
+            AppCmd::SetMobilePreview { width, height, tab_id } => {
+                if valid_mobile_preview_size(width, height) {
+                    let target_tab = match tab_id {
+                        Some(id) => self.tabs.iter().find(|tab| tab.id == id),
+                        None => self.tabs.get(self.active_idx),
+                    };
+                    if let Some(tab) = target_tab {
+                        let params = format!(
+                            "{{\"width\":{width},\"height\":{height},\"deviceScaleFactor\":1,\"mobile\":true}}"
+                        );
+                        cdp_bridge::call_cdp_method(
+                            &tab.webview,
+                            "Emulation.setDeviceMetricsOverride",
+                            &params,
+                            |_| {},
+                        );
+                        cdp_bridge::call_cdp_method(
+                            &tab.webview,
+                            "Emulation.setTouchEmulationEnabled",
+                            r#"{"enabled":true,"maxTouchPoints":1}"#,
+                            |_| {},
+                        );
+                        let frame_js = format!(
+                            r#"(()=>{{let s=document.getElementById('__tpMobilePreviewFrame');if(!s){{s=document.createElement('style');s.id='__tpMobilePreviewFrame';document.documentElement.appendChild(s)}}s.textContent='html::after{{content:"";position:fixed;inset:0;z-index:2147483647;pointer-events:none;box-sizing:border-box;border:5px solid #30343b;border-radius:24px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}}';document.documentElement.dataset.tpMobilePreview='{}x{}'}})();"#,
+                            width, height
+                        );
+                        let _ = tab.webview.evaluate_script(&frame_js);
+                    }
+                }
+            }
+            AppCmd::ClearMobilePreview { tab_id } => {
+                let target_tab = match tab_id {
+                    Some(id) => self.tabs.iter().find(|tab| tab.id == id),
+                    None => self.tabs.get(self.active_idx),
+                };
+                if let Some(tab) = target_tab {
+                    cdp_bridge::call_cdp_method(
+                        &tab.webview,
+                        "Emulation.clearDeviceMetricsOverride",
+                        "{}",
+                        |_| {},
+                    );
+                    cdp_bridge::call_cdp_method(
+                        &tab.webview,
+                        "Emulation.setTouchEmulationEnabled",
+                        r#"{"enabled":false}"#,
+                        |_| {},
+                    );
+                    let _ = tab.webview.evaluate_script(
+                        "document.getElementById('__tpMobilePreviewFrame')?.remove(); delete document.documentElement.dataset.tpMobilePreview;",
+                    );
                 }
             }
             AppCmd::ToggleReaderMode => {
@@ -20492,6 +20625,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let proxy_dir = self.exe_dir.join("user_data").join("proxy_profiles").join(&cid);
                 let _ = fs::remove_dir_all(&proxy_dir);
                 self.container_network_profiles.remove(&cid);
+                self.container_presentations.remove(&cid);
                 self.proxy_web_contexts.retain(|k, _| !k.starts_with(&format!("{}::", cid)));
                 let act_ws = self.active_workspace_id.clone();
                 self.apply_workspace_extension_policy(&act_ws);
@@ -23619,6 +23753,38 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     ));
                 }
             }
+            AppCmd::SaveContainerPresentation {
+                container_id,
+                display_name,
+                icon_id,
+                color,
+            } => {
+                let raw_cid = container_id.trim();
+                if raw_cid.is_empty() || raw_cid.to_ascii_lowercase().starts_with("private_") {
+                    return;
+                }
+                let cid = Self::normalize_container_id(raw_cid);
+                if !valid_workspace_container_id(&cid) || cid.starts_with("private_") {
+                    return;
+                }
+                self.container_presentations.insert(
+                    cid.clone(),
+                    ContainerPresentation {
+                        display_name: normalize_container_presentation_name(&display_name),
+                        icon_id: normalize_container_presentation_icon(&icon_id),
+                        color: normalize_container_presentation_color(&color),
+                    },
+                );
+                self.save_config();
+                self.sync_all_ui();
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let safe = Self::escape_json(&cid);
+                    let _ = tab.webview.evaluate_script(&format!(
+                        "if (window.__tpShowToast) window.__tpShowToast(\"Đã lưu giao diện Container: {}\");",
+                        safe
+                    ));
+                }
+            }
             AppCmd::ToggleForceDarkGlass => {
                 self.force_dark_glass = !self.force_dark_glass;
                 if self.force_dark_glass {
@@ -24996,6 +25162,9 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     || (lower.contains("ublock") && (dlow.contains("ubo") || flow.contains("ublock")))
                     || (!dlow.is_empty() && lower.contains(&dlow))
             });
+            if matched.is_some_and(|m| m.dir_name == "tpbrowser_mobile_preview") {
+                continue;
+            }
             let is_builtin_wv2 = matched.is_none()
                 && (ext_id == "dgiklkfkllikcanfonkcabmbdfmgleag"
                     || ext_id == "mhjfbmdgcfjbbpaeojofohoefgiehjai"
@@ -27415,6 +27584,156 @@ impl LittleZenRuntime {
     }
 }
 
+fn is_supported_browser_launch_url(raw: &str) -> bool {
+    if raw.is_empty() || raw.len() > 32_768 || raw.chars().any(char::is_control) {
+        return false;
+    }
+    let Some((scheme, remainder)) = raw.split_once("://") else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let authority = remainder.split(['/', '?', '#']).next().unwrap_or_default();
+    !authority.is_empty() && !authority.contains('@') && !authority.chars().any(char::is_whitespace)
+}
+
+fn browser_launch_url_from_args() -> Option<String> {
+    env::args()
+        .skip(1)
+        .find(|arg| is_supported_browser_launch_url(arg))
+}
+
+#[cfg(target_os = "windows")]
+fn add_current_user_registry_value(
+    key: &str,
+    value_name: Option<&str>,
+    value: &str,
+) -> Result<(), String> {
+    let mut command = std::process::Command::new("reg.exe");
+    command.args(["add", key, "/f", "/t", "REG_SZ"]);
+    if let Some(name) = value_name {
+        command.args(["/v", name]);
+    } else {
+        command.arg("/ve");
+    }
+    let output = command
+        .args(["/d", value])
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn register_default_browser() -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| error.to_string())?;
+    let exe = exe.to_string_lossy();
+    let icon = format!("\"{}\",0", exe);
+    let open_command = format!("\"{}\" \"%1\"", exe);
+    let capabilities = r"Software\TPbrowser\Capabilities";
+    let capabilities_key = format!(r"HKCU\{}", capabilities);
+
+    add_current_user_registry_value(
+        r"HKCU\Software\RegisteredApplications",
+        Some("TPbrowser"),
+        capabilities,
+    )?;
+    for (name, value) in [
+        ("ApplicationName", "TPbrowser".to_string()),
+        (
+            "ApplicationDescription",
+            "TPbrowser — Trình duyệt cá nhân".to_string(),
+        ),
+        ("ApplicationIcon", icon.clone()),
+    ] {
+        add_current_user_registry_value(&capabilities_key, Some(name), &value)?;
+    }
+    for (name, value) in [("HTTP", "TPbrowserURL"), ("HTTPS", "TPbrowserURL")] {
+        add_current_user_registry_value(
+            r"HKCU\Software\TPbrowser\Capabilities\URLAssociations",
+            Some(name),
+            value,
+        )?;
+    }
+    let url_progid = r"HKCU\Software\Classes\TPbrowserURL";
+    add_current_user_registry_value(url_progid, None, "TPbrowser URL")?;
+    add_current_user_registry_value(
+        &format!(r"{}\DefaultIcon", url_progid),
+        None,
+        &icon,
+    )?;
+    add_current_user_registry_value(
+        &format!(r"{}\shell\open\command", url_progid),
+        None,
+        &open_command,
+    )?;
+    add_current_user_registry_value(
+        r"HKCU\Software\Classes\TPbrowserURL\URL Protocol",
+        None,
+        "",
+    )?;
+
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("cmd.exe")
+        .args(["/C", "start", "", "ms-settings:defaultapps"])
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn send_local_http_request(port: u16, request: &str) -> bool {
+    use std::io::{Read, Write};
+
+    let addresses = if port == 17777 {
+        vec!["127.0.0.1:17777".to_string()]
+    } else {
+        vec!["127.0.0.1:17777".to_string(), format!("127.0.0.1:{}", port)]
+    };
+    for attempt in 0..5 {
+        for address in &addresses {
+            if let Ok(mut stream) = std::net::TcpStream::connect(address) {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+                if stream.write_all(request.as_bytes()).is_ok() {
+                    let mut response = [0u8; 256];
+                    let _ = stream.read(&mut response);
+                    return true;
+                }
+            }
+        }
+        if attempt < 4 {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+fn register_default_browser() -> Result<(), String> {
+    Err("Chỉ hỗ trợ đăng ký trình duyệt mặc định trên Windows.".to_string())
+}
+
+#[cfg(test)]
+mod default_browser_launch_tests {
+    use super::is_supported_browser_launch_url;
+
+    #[test]
+    fn accepts_only_http_and_https_urls_with_a_host() {
+        assert!(is_supported_browser_launch_url("https://example.com/path?q=1"));
+        assert!(is_supported_browser_launch_url("HTTP://localhost:8080/"));
+        assert!(!is_supported_browser_launch_url("javascript:alert(1)"));
+        assert!(!is_supported_browser_launch_url("file:///C:/test.html"));
+        assert!(!is_supported_browser_launch_url("https:///missing-host"));
+        assert!(!is_supported_browser_launch_url("https://user@example.com"));
+        assert!(!is_supported_browser_launch_url("https://example.com\r\n"));
+    }
+}
+
 fn main() -> wry::Result<()> {
     // Tối ưu hóa bộ nhớ và tài nguyên cho WebView2 (tiết kiệm RAM, khởi động nhanh)
     if env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
@@ -27428,9 +27747,10 @@ fn main() -> wry::Result<()> {
         std::process::exit(mcp_server::run_stdio_bridge());
     }
 
+    let launch_url = browser_launch_url_from_args();
+
     #[cfg(target_os = "windows")]
     {
-        use std::io::{Read, Write};
         let mutex_name = b"TPbrowser_SingleInstance_Mutex\0";
         unsafe {
             let handle = CreateMutexA(std::ptr::null_mut(), 0, mutex_name.as_ptr());
@@ -27452,38 +27772,55 @@ fn main() -> wry::Result<()> {
                 let auth_hdr = auth_tok
                     .map(|t| format!("Authorization: Bearer {}\r\n", t))
                     .unwrap_or_default();
+                let (request_path, request_body) = if let Some(url) = launch_url.as_deref() {
+                    let body = JsonVal::obj(vec![
+                        ("jsonrpc", JsonVal::Str("2.0".to_string())),
+                        ("id", JsonVal::Num(1.0)),
+                        ("method", JsonVal::Str("tools/call".to_string())),
+                        (
+                            "params",
+                            JsonVal::obj(vec![
+                                ("name", JsonVal::Str("tp_open_tab".to_string())),
+                                (
+                                    "arguments",
+                                    JsonVal::obj(vec![("url", JsonVal::Str(url.to_string()))]),
+                                ),
+                            ]),
+                        ),
+                    ])
+                    .to_json();
+                    ("/mcp", body)
+                } else {
+                    ("/wake", String::new())
+                };
                 let req = format!(
-                    "POST /wake HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
-                    port, auth_hdr
+                    "POST {} HTTP/1.1
+\nHost: 127.0.0.1:{}
+\n{}Content-Type: application/json
+\nContent-Length: {}
+\nConnection: close
+\n
+\n{}",
+                    request_path,
+                    port,
+                    auth_hdr,
+                    request_body.len(),
+                    request_body
                 );
-                let addr = format!("127.0.0.1:{}", port);
-                for attempt in 0..5 {
-                    if let Ok(mut stream) = std::net::TcpStream::connect("127.0.0.1:17777") {
-                        let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
-                        let _ = stream.write_all(req.as_bytes());
-                        let mut buf = [0u8; 128];
-                        let _ = stream.read(&mut buf);
-                        break;
-                    }
-                    if port != 17777 {
-                        if let Ok(mut stream) = std::net::TcpStream::connect(&addr) {
-                            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
-                            let _ = stream.write_all(req.as_bytes());
-                            let mut buf = [0u8; 128];
-                            let _ = stream.read(&mut buf);
-                            break;
-                        }
-                    }
-                    if attempt < 4 {
-                        std::thread::sleep(std::time::Duration::from_millis(150));
-                    }
+                if launch_url.is_some() {
+                    let wake = format!(
+                        "POST /wake HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
+                        port, auth_hdr
+                    );
+                    let _ = send_local_http_request(port, &wake);
                 }
+                let _ = send_local_http_request(port, &req);
                 std::process::exit(0);
             }
         }
     }
 
-    let is_silent = env::args().any(|a| a == "--silent");
+    let is_silent = env::args().any(|a| a == "--silent") && launch_url.is_none();
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let event_proxy = event_loop.create_proxy();
 
@@ -27542,6 +27879,9 @@ fn main() -> wry::Result<()> {
         false,
         is_silent,
     )?;
+    if let Some(url) = launch_url {
+        app.add_tab(&url, false);
+    }
     if prev_recovery.as_ref().is_some_and(|p| p.primary.bounds.maximized) && !is_silent {
         app.window.set_maximized(true);
     }
@@ -28212,6 +28552,17 @@ fn shopee_wait_flow(current: ControlFlow, deadline: Option<Instant>) -> ControlF
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mobile_preview_size_validation_rejects_out_of_range_values() {
+        use super::valid_mobile_preview_size;
+        assert!(valid_mobile_preview_size(390, 844));
+        assert!(valid_mobile_preview_size(1440, 2560));
+        assert!(!valid_mobile_preview_size(239, 844));
+        assert!(!valid_mobile_preview_size(390, 319));
+        assert!(!valid_mobile_preview_size(1441, 844));
+        assert!(!valid_mobile_preview_size(390, 2561));
+    }
+
     #[test]
     fn tiktok_ads_status_contract_fails_closed() {
         use super::{mark_tiktok_cache_restored, tiktok_ads_status, tiktok_status_messages, TIKTOK_ADS_STATUSES};
@@ -29456,6 +29807,28 @@ mod tests {
         let entry = map.get("shop-1").expect("normalized key");
         assert_eq!(entry.proxy_url, "socks5://127.0.0.1:9050");
         assert_eq!(entry.user_agent, "Mozilla/5.0Test");
+    }
+
+    #[test]
+    fn container_presentation_metadata_normalizes_and_skips_private_profiles() {
+        let raw = parse_json(
+            r##"{
+                "shop-1": {"display_name": "  My\u0000 Shop  ", "icon_id": "globe", "color": "#38bdf8"},
+                "default": {"display_name": "", "icon_id": "unknown", "color": "red"},
+                "private_99": {"display_name": "Private", "icon_id": "user", "color": "#FFFFFF"}
+            }"##,
+        )
+        .unwrap();
+        let map = normalize_container_presentation_map(&raw);
+        assert_eq!(map.len(), 2);
+        let shop = map.get("shop-1").expect("public container metadata");
+        assert_eq!(shop.display_name, "My Shop");
+        assert_eq!(shop.icon_id, "globe");
+        assert_eq!(shop.color, "#38BDF8");
+        let default = map.get("default").expect("default container metadata");
+        assert_eq!(default.icon_id, "browser");
+        assert_eq!(default.color, "");
+        assert!(!map.contains_key("private_99"));
     }
 
     #[test]

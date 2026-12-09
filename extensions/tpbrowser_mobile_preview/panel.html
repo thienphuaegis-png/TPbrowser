@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xem trên điện thoại</title>
+  <style>
+    :root { color-scheme: light dark; font: 13px/1.45 "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 22px; color: CanvasText; background: Canvas; }
+    main { width: min(100%, 520px); margin: 0 auto; }
+    h1 { margin: 0 0 5px; font-size: 20px; font-weight: 600; }
+    .intro { margin: 0 0 20px; color: color-mix(in srgb, CanvasText 68%, transparent); }
+    section { padding: 16px 0; border-top: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }
+    h2 { margin: 0 0 11px; font-size: 14px; font-weight: 600; }
+    .row { display: flex; flex-wrap: wrap; gap: 9px; }
+    button { min-height: 34px; padding: 6px 12px; border: 1px solid color-mix(in srgb, CanvasText 28%, transparent); border-radius: 6px; color: CanvasText; background: color-mix(in srgb, CanvasText 7%, Canvas); font: inherit; cursor: pointer; }
+    button:hover { background: color-mix(in srgb, CanvasText 13%, Canvas); }
+    button:focus-visible, input:focus-visible { outline: 2px solid #c7a957; outline-offset: 2px; }
+    button.primary { color: #171717; background: #d7b65a; border-color: #d7b65a; font-weight: 600; }
+    button.primary:hover { background: #e5c878; }
+    .fields { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    label { display: grid; gap: 4px; color: color-mix(in srgb, CanvasText 78%, transparent); }
+    input { width: 112px; height: 34px; padding: 5px 8px; border: 1px solid color-mix(in srgb, CanvasText 28%, transparent); border-radius: 5px; color: CanvasText; background: Canvas; font: inherit; }
+    #mobile-preview-status { min-height: 20px; margin: 16px 0 0; color: color-mix(in srgb, CanvasText 72%, transparent); }
+    .hint { margin: 8px 0 0; font-size: 12px; color: color-mix(in srgb, CanvasText 62%, transparent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Xem trang trên điện thoại</h1>
+    <p class="intro">Mô phỏng kích thước màn hình và thao tác chạm cho trang đang được DevTools kiểm tra.</p>
+
+    <section aria-labelledby="preset-heading">
+      <h2 id="preset-heading">Kích thước phổ biến</h2>
+      <div class="row">
+        <button type="button" data-preset-width="390" data-preset-height="844">390 × 844 · Điện thoại</button>
+        <button type="button" data-preset-width="412" data-preset-height="915">412 × 915 · Điện thoại lớn</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="custom-heading">
+      <h2 id="custom-heading">Kích thước tùy chỉnh</h2>
+      <div class="fields">
+        <label for="mobile-preview-width">Chiều rộng (px)
+          <input id="mobile-preview-width" type="number" min="240" max="1440" step="1" value="390">
+        </label>
+        <label for="mobile-preview-height">Chiều cao (px)
+          <input id="mobile-preview-height" type="number" min="320" max="2560" step="1" value="844">
+        </label>
+        <button type="button" class="primary" id="mobile-preview-custom">Áp dụng</button>
+      </div>
+      <p class="hint">Chiều rộng 240–1440 px; chiều cao 320–2560 px.</p>
+    </section>
+
+    <section aria-label="Tắt mô phỏng">
+      <div class="row">
+        <button type="button" id="mobile-preview-clear">Tắt mô phỏng điện thoại</button>
+      </div>
+    </section>
+
+    <p id="mobile-preview-status" role="status" aria-live="polite">Các lệnh áp dụng cho trang đang được DevTools kiểm tra.</p>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

@@ -1255,6 +1255,24 @@
               <span class="tb-more-label">In hoặc lưu PDF</span>
               <span class="tb-more-kbd">Ctrl+P</span>
             </button>
+            <div class="tb-more-sep"></div>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'set_mobile_preview', width:390, height:844})" title="Mô phỏng viewport điện thoại 390 × 844" role="menuitem">
+              <svg viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 3h2M7.5 12.5h1"/></svg>
+              <span class="tb-more-label">Xem trên điện thoại · 390 × 844</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'set_mobile_preview', width:412, height:915})" title="Mô phỏng viewport điện thoại 412 × 915" role="menuitem">
+              <svg viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="7" height="13" rx="1.4"/><path d="M7 3h2M7.5 12.5h1"/></svg>
+              <span class="tb-more-label">Điện thoại lớn · 412 × 915</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); var w=prompt('Chiều rộng viewport (240–1440 px):','390'); if(w!==null){var h=prompt('Chiều cao viewport (320–2560 px):','844'); if(h!==null){w=Number(w);h=Number(h); if(Number.isInteger(w)&&Number.isInteger(h)&&w>=240&&w<=1440&&h>=320&&h<=2560) sendRust({cmd:'set_mobile_preview',width:w,height:h}); else alert('Kích thước không hợp lệ.');}}" title="Nhập kích thước viewport tùy chỉnh" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M2 4h12M4 2v12M12 2v12M2 12h12"/></svg>
+              <span class="tb-more-label">Kích thước tùy chỉnh…</span>
+            </button>
+            <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'clear_mobile_preview'})" title="Tắt mô phỏng mobile" role="menuitem">
+              <svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg>
+              <span class="tb-more-label">Tắt xem trên điện thoại</span>
+            </button>
+            <div class="tb-more-sep"></div>
             <button type="button" class="tb-more-row" onclick="closeMoreMenu(); sendRust({cmd:'open_devtools'})" title="Developer Tools (F12)" role="menuitem">
               <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6 2 2-2 2M8.5 10h2.5"/></svg>
               <span class="tb-more-label">Developer Tools</span>
@@ -1575,7 +1593,7 @@
       if (!prefs.hide_move_space && otherSpaces.length) {
         addSep();
         otherSpaces.forEach(function(sp) {
-          addItem("Chuyển sang: " + (sp.icon ? sp.icon + " " : "") + (sp.name || sp.id), function() {
+          addItem("Di chuyển Tab sang Space: " + (sp.icon ? sp.icon + " " : "") + (sp.name || sp.id), function() {
             sendRust({ cmd: "move_tab_to_workspace", tab_id: tab.id, workspace_id: sp.id });
           });
         });

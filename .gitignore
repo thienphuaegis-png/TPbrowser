@@ -1,6 +1,8 @@
 target/
 user_data/
-extensions/
+extensions/*
+!extensions/tpbrowser_mobile_preview/
+!extensions/tpbrowser_mobile_preview/**
 config.json
 session.json
 TPbrowser.exe

@@ -956,6 +956,10 @@
               <svg class="ui-ico" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8.5" rx="2"/><path d="M4.5 7h1M7.5 7h1M10.5 7h1M4.5 10h7"/></svg>
               <span>Phím Tắt</span>
             </button>
+            <button type="button" class="zs-tab-btn" data-tab="default_browser" onclick="switchTab('default_browser')">
+              <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2.3 6h11.4M2.3 10h11.4M8 2a9 9 0 0 1 0 12M8 2a9 9 0 0 0 0 12"/></svg>
+              <span>Trình Duyệt</span>
+            </button>
             <button type="button" class="zs-tab-btn" data-tab="about" onclick="switchTab('about')">
               <svg class="ui-ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.75h.01" stroke-width="2" stroke-linecap="round"/></svg>
               <span>Thông Tin</span>
@@ -1980,6 +1984,19 @@
             </div>
           </div>
 
+          <div class="zs-pane" id="pane_default_browser">
+            <div class="setting-group">
+              <div class="group-eyebrow">Ứng Dụng Mặc Định</div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <b>Chọn TPbrowser làm trình duyệt mặc định</b>
+                  <span>Đăng ký TPbrowser với Windows rồi mở trang Ứng dụng mặc định. Windows sẽ yêu cầu anh xác nhận TPbrowser cho HTTP và HTTPS; ứng dụng không tự đổi lựa chọn của anh.</span>
+                </div>
+                <button type="button" class="pill-btn cta" onclick="sendRust({cmd:'register_default_browser'})">Mở Cài Đặt Windows</button>
+              </div>
+            </div>
+          </div>
+
           <!-- 7. ABOUT & UPDATES -->
           <div class="zs-pane" id="pane_about">
             <div class="setting-group about-hero">
@@ -2099,6 +2116,10 @@
       },
       shortcuts: {
         title: "Phím Tắt Nhanh",
+        desc: ""
+      },
+      default_browser: {
+        title: "Trình Duyệt Mặc Định",
         desc: ""
       },
       about: {

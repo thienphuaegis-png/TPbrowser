@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "TPbrowser Mobile Preview",
+  "version": "1.0.0",
+  "description": "Adds a phone viewport control panel to TPbrowser Developer Tools.",
+  "devtools_page": "devtools.html"
+}
