@@ -8204,7 +8204,8 @@ impl TpBrowserApp {
             .with_clipboard(true)
             .with_devtools(true)
             .with_theme(Theme::Light)
-            .with_visible(visible && !is_worker);
+            .with_visible(visible && !is_worker)
+            .with_focused(visible && url == "tp://newtab" && !is_worker);
         if allow_exts {
             builder = builder.with_browser_extensions_enabled(true);
         }
@@ -28295,6 +28296,22 @@ fn main() -> wry::Result<()> {
                     alt_keys = AltKeyState::default();
                     if app.mru_hud_open {
                         app.execute(AppCmd::CommitMruTab(None));
+                    }
+                }
+                WindowEvent::Focused(true) => {
+                    if !app.floating_urlbar_open
+                        && !app.command_bar_open
+                        && !app.settings_open
+                        && !app.glance_open
+                    {
+                        if let Some(tab_id) = app
+                            .tabs
+                            .get(app.active_idx)
+                            .filter(|tab| tab.url == "tp://newtab" && tab.worker_kind.is_none())
+                            .map(|tab| tab.id)
+                        {
+                            app.focus_newtab_or_chrome_url(tab_id);
+                        }
                     }
                 }
                 WindowEvent::KeyboardInput { event: KeyEvent { physical_key, state, .. }, .. } => {

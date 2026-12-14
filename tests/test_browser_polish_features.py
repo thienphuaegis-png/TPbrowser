@@ -1251,6 +1251,12 @@ def test_newtab_url_autofocus_hardened_context_menu_middle_close_logo_gif_and_si
     assert 't.id == tab_id && t.url == "tp://newtab"' in focus_newtab
     assert "if self.floating_omnibox" not in focus_newtab
     assert "window.__tpFocusNewTabOmnibox" in focus_newtab
+    tab_builder = main_rs.split("fn build_tab_webview(", 1)[1].split("fn add_tab_internal(", 1)[0]
+    assert '.with_focused(visible && url == "tp://newtab" && !is_worker)' in tab_builder
+    focus_restore = main_rs.split("WindowEvent::Focused(true)", 1)[1].split("WindowEvent::KeyboardInput", 1)[0]
+    assert "!app.floating_urlbar_open" in focus_restore
+    assert 'tab.url == "tp://newtab"' in focus_restore
+    assert "app.focus_newtab_or_chrome_url(tab_id);" in focus_restore
     assert 'if url == "tp://newtab" && !is_worker' in main_rs
     assert "self.focus_newtab_or_chrome_url(tab_id);" in main_rs
     assert 'id="nt_suggest_dropdown"' in newtab_html
