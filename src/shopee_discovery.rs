@@ -83,6 +83,10 @@ impl NavigationReadiness {
         *self = Self::default();
     }
 
+    pub fn is_superseded(&self, navigation_id: u64) -> bool {
+        self.current.is_some_and(|cur| cur != navigation_id)
+    }
+
     pub fn ready_navigation_id(&self) -> Option<u64> {
         self.ready.then_some(self.current).flatten()
     }
@@ -353,5 +357,18 @@ mod tests {
         state.completed(40, true);
         assert!(!state.is_ready_for(40));
         assert!(state.is_ready_for(41));
+    }
+
+    #[test]
+    fn superseded_navigation_is_detected_when_newer_navigation_starts() {
+        let mut state = NavigationReadiness::default();
+        assert!(!state.is_superseded(1));
+        state.start(10);
+        assert!(!state.is_superseded(10));
+        state.start(11);
+        assert!(state.is_superseded(10));
+        assert!(!state.is_superseded(11));
+        state.close();
+        assert!(!state.is_superseded(11));
     }
 }

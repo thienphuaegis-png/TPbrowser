@@ -364,6 +364,14 @@ console.log(JSON.stringify(result));
     assert data["betPopupAfterRestore"] is None
 
 
+def test_facebook_is_excluded_from_generic_adshield_css():
+    content_js = (ROOT / "src/content_agent.js").read_text(encoding="utf-8")
+    assert 'CURRENT_HOST === "facebook.com"' in content_js
+    assert 'CURRENT_HOST.endsWith(".facebook.com")' in content_js
+    mount_fn = content_js.split("function mountAdShieldCss()", 1)[1].split("function isYouTubeProtectedSurface", 1)[0]
+    assert "if (IS_FACEBOOK_HOST ||" in mount_fn
+
+
 def test_auto_route_space_and_keyword_command_bar_contract():
     main_rs = (ROOT / "src/main.rs").read_text(encoding="utf-8")
     tab_shell = (ROOT / "src/tab_shell.html").read_text(encoding="utf-8")
@@ -1488,9 +1496,29 @@ console.log(JSON.stringify({
     assert "body.modal-overlay-open.mode-vertical.compact-mode #vertical_root" in tab_shell
     assert "body.overlay-fullscreen.mode-vertical.compact-mode #vertical_root" not in tab_shell
     assert 'id="v_compact_pin_btn"' not in tab_shell
-    assert 'id="v_drag_region"' in tab_shell and "v-drag-dots" in tab_shell
+    assert 'class="v-drag-region" id="v_drag_region"' in tab_shell
+    assert "v-drag-dots" not in tab_shell
     assert 'id="v_ctx_compact_btn"' in tab_shell
     assert "📌 Ghim Sidebar" in tab_shell and "⇄ Bỏ ghim Sidebar" in tab_shell
+
+
+def test_vertical_sidebar_blank_space_moves_window_without_stealing_tab_drag():
+    tab_shell = (ROOT / "src/tab_shell.html").read_text(encoding="utf-8")
+    assert 'verticalRoot.addEventListener("mousedown"' in tab_shell
+    assert 'sendRust({ cmd: "drag_window" });' in tab_shell
+    assert "isVerticalWindowDragBlockedTarget(event.target)" in tab_shell
+    assert "node.draggable || node.onclick || node.onmousedown || node.onpointerdown" in tab_shell
+    assert '.v-drag-region, .v-tab-item, .v-folder-header' in tab_shell
+    assert "isVerticalScrollbarDrag(event)" in tab_shell
+    assert 'id="v_drag_region"' in tab_shell
+    assert "ondblclick=\"sendRust({cmd:'win_toggle_maximize'})\"" in tab_shell
+    drag_region_css = tab_shell.split("\n  .v-drag-region {", 1)[1].split("}", 1)[0]
+    assert "height: 26px;" in drag_region_css and "cursor: grab;" in drag_region_css
+    assert "border:" not in drag_region_css and "background:" not in drag_region_css
+    assert ".v-drag-region:hover" not in tab_shell
+    vertical_tab = tab_shell.split('function renderVerticalTab(t, isAct, iconOnly) {', 1)[1].split('function renderFolderBlock', 1)[0]
+    assert "row.draggable = true;" in vertical_tab
+    assert 'row.addEventListener("dragstart"' in vertical_tab
 
 
 def test_zen_library_downloads_and_history_drawer():
@@ -2352,3 +2380,13 @@ def test_sidebar_container_chip_strip_url_pill_and_quick_popover_contract():
         check=False,
     )
     assert proc.returncode == 0, f"tab_shell.html inline JS syntax error:\n{proc.stderr}"
+
+
+def test_vertical_webview_left_corners_use_native_clip_region():
+    source = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    assert "fn build_web_corner_cap_html" in source
+    assert "web_corner_top_shell" in source
+    assert "web_corner_bot_shell" in source
+    assert "EnableWindow(wv.hwnd().0 as isize, 0)" in source
+    assert "self.tab_orientation == TabOrientation::VerticalLeft" in source
+    assert "Self::send_webview_to_back(&active_tab.webview)" in source

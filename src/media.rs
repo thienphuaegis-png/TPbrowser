@@ -932,6 +932,60 @@ pub fn convert_and_save_image(
     ))
 }
 
+pub fn copy_image_to_clipboard(
+    source_url: &str,
+    referer: &str,
+    data_url: Option<&str>,
+    tools: &MediaToolsStatus,
+) -> Result<(), String> {
+    let mut guards = TempPathGuard(Vec::new());
+    let (src_bytes, src_ext_guess) = if let Some(du) = data_url.filter(|s| !s.trim().is_empty()) {
+        let bytes = screenshot::decode_data_url_png(du)?;
+        let mime_ext = data_url_mime_ext(du);
+        (bytes, if mime_ext.is_empty() { "png".to_string() } else { mime_ext })
+    } else {
+        let orig_ext = extract_clean_ext(source_url);
+        let tmp = unique_temp_path("tp_clip_src", if orig_ext.is_empty() { "bin" } else { &orig_ext });
+        guards.0.push(tmp.clone());
+        download_url_via_curl(source_url, referer, &tmp, 30)?;
+        let bytes = fs::read(&tmp).map_err(|e| format!("Không đọc được ảnh tạm: {}", e))?;
+        (bytes, orig_ext)
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        match screenshot::copy_image_bytes_to_clipboard(&src_bytes) {
+            Ok(()) => return Ok(()),
+            Err(first_err) => {
+                if let Some(ffmpeg) = &tools.ffmpeg_path {
+                    let tmp_in = unique_temp_path(
+                        "tp_clip_in",
+                        if src_ext_guess.is_empty() { "bin" } else { &src_ext_guess },
+                    );
+                    let tmp_png = unique_temp_path("tp_clip_out", "png");
+                    guards.0.push(tmp_in.clone());
+                    guards.0.push(tmp_png.clone());
+                    if fs::write(&tmp_in, &src_bytes).is_ok() {
+                        let args = build_ffmpeg_image_args(&tmp_in, &tmp_png, "png", 92);
+                        if run_ffmpeg(ffmpeg, &args).is_ok() {
+                            if let Ok(png_bytes) = fs::read(&tmp_png) {
+                                return screenshot::copy_image_bytes_to_clipboard(&png_bytes);
+                            }
+                        }
+                    }
+                }
+                return Err(first_err);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (src_bytes, src_ext_guess, tools);
+        Err("Copy ảnh vào clipboard chỉ hỗ trợ trên Windows".to_string())
+    }
+}
+
 pub fn convert_and_save_video(
     video_url: &str,
     page_url: &str,

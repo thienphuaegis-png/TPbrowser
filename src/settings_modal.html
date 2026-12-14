@@ -1776,14 +1776,14 @@
             </div>
           </div>
 
-          <!-- 5. PRIVACY & UBLOCK -->
+          <!-- 5. PRIVACY & FILTERS -->
           <div class="zs-pane" id="pane_privacy">
             <div class="setting-group">
               <div class="group-eyebrow">Khiên Chặn Quảng Cáo Đa Lớp</div>
               <div class="setting-row">
                 <div class="setting-info">
-                  <b>Khiên Chặn Quảng Cáo &amp; Bộ Lọc ABPVN</b>
-                  <span>Kích hoạt đồng thời <b>uBlock Origin Lite (MV3)</b> với danh sách <b>ABPVN (Tiếng Việt)</b>, khóa cửa sổ nhảy popunder và tự tua nhanh 16x quảng cáo YouTube.</span>
+                  <b>Khiên Chặn Quảng Cáo Nội Tại</b>
+                  <span>Kích hoạt bộ lọc quảng cáo tích hợp, khóa cửa sổ nhảy popunder và tự tua nhanh 16x quảng cáo YouTube.</span>
                 </div>
                 <button type="button" role="switch" class="pill-switch checked" id="sw_adblock" onclick="toggleBoolSetting('adblock_enabled')" aria-label="Adblock enabled"></button>
               </div>
@@ -1793,7 +1793,7 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <b>Trạng thái các lớp bảo vệ nội tại</b>
-                  <span id="lbl_adblock_detail">Đang bật: uBlock Origin Lite MV3 • ABPVN List (vie-1) • Anti-Popunder Shield • YouTube Auto-Skip</span>
+                  <span id="lbl_adblock_detail">Đang bật: Bộ lọc quảng cáo tích hợp • Anti-Popunder Shield • YouTube Auto-Skip</span>
                 </div>
                 <span class="kbd-badge ok" id="bdg_adblock_state">ĐANG BẢO VỆ</span>
               </div>
@@ -2900,7 +2900,7 @@
         bdgAd.className = "kbd-badge " + (adOn ? "ok" : "");
       }
       document.getElementById("lbl_adblock_detail").textContent = adOn
-        ? "Đang bật: uBlock Origin Lite MV3 • ABPVN List (vie-1) • Anti-Popunder Shield • YouTube Auto-Skip"
+        ? "Đang bật: Bộ lọc quảng cáo tích hợp • Anti-Popunder Shield • YouTube Auto-Skip"
         : "Khiên lọc DOM & Auto-Skip đang tạm tắt theo lựa chọn của anh (bấm công tắc để bật lại ngay).";
 
       var permPairs = [
@@ -3154,7 +3154,7 @@
           var bOpt = document.createElement("button");
           bOpt.type = "button";
           bOpt.className = "pill-btn";
-          bOpt.textContent = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
+          bOpt.textContent = "Tùy chọn";
           bOpt.onclick = function () {
             requestCloseModal();
             sendRust({ cmd: "open_extension", id: ext.ext_id || ext.id, page: "dashboard" });
@@ -3209,7 +3209,7 @@
         };
         actions.appendChild(bPin);
 
-        if (ext.id !== "ublock" && ext.source !== "builtin") {
+        if (ext.source !== "builtin") {
           var bRm = document.createElement("button");
           bRm.type = "button";
           bRm.className = "pill-btn danger";

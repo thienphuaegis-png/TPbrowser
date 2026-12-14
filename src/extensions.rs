@@ -300,13 +300,7 @@ pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Opt
     let raw_name = parsed.get("name").and_then(JsonVal::as_str).unwrap_or("").trim();
     let resolved_name = resolve_i18n_msg(dir, default_locale, raw_name);
     let friendly_name = if resolved_name.is_empty() || resolved_name.starts_with("__MSG_") {
-        if dir_name.to_ascii_lowercase().contains("ubo") {
-            "uBlock Origin Lite + ABPVN".to_string()
-        } else {
-            dir_name.clone()
-        }
-    } else if dir_name.to_ascii_lowercase().contains("ubo") {
-        "uBlock Origin Lite + ABPVN".to_string()
+        dir_name.clone()
     } else {
         resolved_name
     };
@@ -317,9 +311,7 @@ pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Opt
         .unwrap_or("")
         .trim();
     let resolved_desc = resolve_i18n_msg(dir, default_locale, raw_desc);
-    let desc = if dir_name.to_ascii_lowercase().contains("ubo") {
-        "Khiên chặn quảng cáo 3 lớp".to_string()
-    } else if resolved_desc.starts_with("__MSG_") {
+    let desc = if resolved_desc.starts_with("__MSG_") {
         String::new()
     } else {
         resolved_desc
@@ -362,23 +354,14 @@ pub fn read_extension_manifest(dir: &Path, source_override: Option<&str>) -> Opt
 
     let meta_raw = fs::read_to_string(dir.join(".tp_ext_meta.json")).ok();
     let meta_val = meta_raw.as_deref().and_then(|s| parse_json(s).ok());
-    let mut source = source_override
+    let source = source_override
         .map(|s| s.to_string())
         .or_else(|| {
             meta_val
                 .as_ref()
                 .and_then(|v| v.get("source").and_then(JsonVal::as_str).map(|s| s.to_string()))
         })
-        .unwrap_or_else(|| {
-            if dir_name.to_ascii_lowercase().contains("ubo") {
-                "builtin".to_string()
-            } else {
-                "archive".to_string()
-            }
-        });
-    if dir_name.to_ascii_lowercase().contains("ubo") && source == "archive" {
-        source = "builtin".to_string();
-    }
+        .unwrap_or_else(|| "archive".to_string());
     let store_id = meta_val
         .as_ref()
         .and_then(|v| v.get("store_id").and_then(JsonVal::as_str).map(|s| s.to_string()))
@@ -825,9 +808,9 @@ mod tests {
     fn parses_chrome_and_edge_store_urls_and_raw_ids() {
         assert_eq!(
             parse_store_extension_input(
-                "https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh?hl=vi"
+                "https://chromewebstore.google.com/detail/google-translate/aapbdbdomjkkjkaonfhkkikfgjllcleb"
             ),
-            Some(("chrome".to_string(), "ddkjiahejlhfcafbddmgiahcphecmpfh".to_string()))
+            Some(("chrome".to_string(), "aapbdbdomjkkjkaonfhkkikfgjllcleb".to_string()))
         );
         assert_eq!(
             parse_store_extension_input(
@@ -840,8 +823,8 @@ mod tests {
             Some(("edge".to_string(), "amkbmndfnliijdhojkpoglbnaaahippg".to_string()))
         );
         assert_eq!(
-            parse_store_extension_input("cjpalhdlnbpafiamejdnhcphjbkeiagm"),
-            Some(("chrome".to_string(), "cjpalhdlnbpafiamejdnhcphjbkeiagm".to_string()))
+            parse_store_extension_input("aapbdbdomjkkjkaonfhkkikfgjllcleb"),
+            Some(("chrome".to_string(), "aapbdbdomjkkjkaonfhkkikfgjllcleb".to_string()))
         );
         assert_eq!(parse_store_extension_input("https://example.com/not-an-ext"), None);
     }

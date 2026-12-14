@@ -626,20 +626,20 @@ def test_zen_translations_glance_and_autopip_contract():
     assert 'type="checkbox"' not in settings
 
 
-def test_youtube_telemetry_requests_are_not_blocked_by_local_rules():
+def test_youtube_click_surface_contract_survives_ublock_removal():
     content_agent = (ROOT / "src/content_agent.js").read_text(encoding="utf-8")
     native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
-    vie_rules = (ROOT / "extensions/uBOLite.chromium/rulesets/main/vie-1.json").read_text(encoding="utf-8")
     assert "releaseYouTubeClickSurface" in content_agent
     assert "data-tp-youtube-overlay-released" in content_agent
+    assert 'var isYouTubeShorts = /^\\/shorts(?:\\/|$)/i.test(window.location.pathname || "");' in content_agent
+    assert "if (isYouTube && !isYouTubeShorts)" in content_agent
     assert 'frame.closest("#movie_player, #masthead, ytd-app")' not in content_agent
     assert 'querySelectorAll("iframe, [style*=\'position\'], [class], [id]")' not in content_agent
     assert "tp-yt-iron-overlay-backdrop" in content_agent
     assert "AppCmd::FocusContentTab" in native
     assert "pos != self.active_idx" in native
-    assert "youtube.com/youtubei/v1/log_event" in vie_rules
-    assert "youtube.com/api/stats/qoe" in vie_rules
-    assert "youtube.com/ptracking" in vie_rules
+    assert not (ROOT / "extensions/uBOLite.chromium").exists()
+    assert "fn is_ublock_extension" in native
 
 
 def test_mcp_auth_middleware_and_task_selection_json_contract():
@@ -709,10 +709,13 @@ def test_secondary_staging_defers_auxiliary_shells_until_transfer_commits():
         "ai_shell",
         "dock_resizer_shell",
         "sidebar_resizer_shell",
-        "settings_shell",
     ):
         assert f"{shell}: Option<WebView>" in native
         assert f"if self.{shell}.is_none()" in helper
+    assert "settings_shell: Option<WebView>" in native
+    settings_builder = native.split("fn ensure_settings_shell(&mut self)", 1)[1].split("fn hydrate_secondary_shells", 1)[0]
+    assert "if self.settings_shell.is_some()" in settings_builder
+    assert "self.settings_shell = Some(wv);" in settings_builder
     assert "optional_shells_enabled: !secondary_runtime" in constructor
     assert "if !self.optional_shells_enabled {" in helper
     hydrate = native.split('fn hydrate_secondary_shells(&mut self)', 1)[1].split('fn ensure_fb_shell', 1)[0]
@@ -751,6 +754,17 @@ def test_optional_secondary_shells_are_ensured_before_secondary_feature_entry_an
         assert f"app.{shell} = None;" in cleanup
     assert '"Settings WebView unavailable"' in native
     assert '"AI WebView unavailable"' in native
+
+
+def test_settings_webview_is_lazy_until_settings_are_opened():
+    native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    optional_shells = native.split("fn ensure_optional_shells(&mut self)", 1)[1].split("fn hydrate_secondary_shells", 1)[0]
+    settings_open = native.split("AppCmd::OpenSettingsModal(section) => {", 1)[1].split("AppCmd::CloseSettingsModal", 1)[0]
+
+    assert "self.settings_shell.is_none()" not in optional_shells
+    assert "fn ensure_settings_shell(&mut self)" in native
+    assert "self.ensure_settings_shell();" in settings_open
+    assert settings_open.index("self.ensure_settings_shell();") < settings_open.index("self.sync_settings_modal(")
 
 
 def test_secondary_lazy_shell_benchmark_hooks_are_present():
@@ -807,6 +821,15 @@ def test_newtab_fast_path_and_prewarm_contract():
     assert "IS_INTERNAL_HTML_PAGE" in content_agent
     assert "backdrop-filter: blur(" not in newtab
     assert 'window.Motion.animate(".clock-hero"' not in newtab
+
+
+def test_newtab_prewarm_has_runtime_benchmark_override():
+    native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    schedule = native.split("fn schedule_prewarm_newtab(&mut self, delay_ms: u64)", 1)[1].split(
+        "fn ensure_warm_newtab(&mut self)", 1
+    )[0]
+
+    assert 'std::env::var_os("TPBROWSER_DISABLE_NEWTAB_PREWARM")' in schedule
 
 
 def test_zen_context_menu_customization_and_surfaces_contract():
@@ -885,7 +908,7 @@ def test_better_find_bar_counter_case_and_theme_contract():
     assert ".innerHTML" not in content_agent
 
 
-def test_extension_popup_and_dashboard_integration_contract():
+def test_extension_popup_and_options_integration_contract():
     native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
     titlebar = _titlebar()
     tab_shell = _tab_shell()
@@ -896,7 +919,7 @@ def test_extension_popup_and_dashboard_integration_contract():
     assert "BrowserExtensionsLoaded" in native
     assert "OpenExtensionPopup" in native
     assert "open_extension" in native and "open_extension" in titlebar and "open_extension" in tab_shell
-    assert "popup.html" in native and "dashboard.html" in native
+    assert "popup_path" in native and "options_path" in native
     assert "chrome-extension://" in native
     assert "mhjfbmdgcfjbbpaeojofohoefgiehjai" in native
 
@@ -923,4 +946,20 @@ def test_extension_manager_and_store_installer_contract():
     assert 'section:\'extensions\'' in titlebar
     assert "__tp_store_install_pill" in agent
     assert ".innerHTML" not in agent and "insertAdjacentHTML" not in agent
+
+
+def test_ublock_bundle_and_ui_are_removed_and_existing_profiles_are_cleaned():
+    native = (ROOT / "src/main.rs").read_text(encoding="utf-8")
+    extension_dir = ROOT / "extensions" / "uBOLite.chromium"
+    assert not extension_dir.exists()
+    assert "fn is_ublock_extension" in native
+    assert "self.remove_extension_from_profiles(&ext_id, PostRemoveAction::None)" in native
+    assert "Self::remove_ublock_extension_from_webview(&webview)" in native
+
+    for path in (ROOT / "src/titlebar.html", ROOT / "src/tab_shell.html", ROOT / "src/settings_modal.html"):
+        html = path.read_text(encoding="utf-8")
+        assert "uBlock Origin Lite" not in html
+        assert 'id: "ublock"' not in html
+
+    assert "Bộ lọc quảng cáo tích hợp" in (ROOT / "src/settings_modal.html").read_text(encoding="utf-8")
 

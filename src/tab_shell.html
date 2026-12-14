@@ -232,43 +232,9 @@
     flex: 1;
     min-width: 24px;
     height: 26px;
-    border-radius: 8px;
-    border: 1px solid var(--gold-line);
-    background: rgba(255, 255, 255, 0.035);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     cursor: grab;
-    transition: background-color 0.14s var(--ease-ui), border-color 0.14s var(--ease-ui);
-  }
-  .v-drag-region:hover {
-    background: rgba(212, 175, 55, 0.10);
-    border-color: var(--gold-line-strong);
   }
   .v-drag-region:active { cursor: grabbing; }
-  .v-drag-dots {
-    display: grid;
-    grid-template-columns: repeat(4, 3px);
-    grid-template-rows: repeat(2, 3px);
-    gap: 3px;
-    pointer-events: none;
-  }
-  .v-drag-dots span {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--accent-text);
-    opacity: 0.65;
-    display: block;
-    transition: opacity 0.14s ease;
-  }
-  .v-drag-region:hover .v-drag-dots span { opacity: 0.95; }
-  html[data-theme="carrara-light"] .v-drag-region {
-    background: rgba(16, 24, 40, 0.04);
-  }
-  html[data-theme="carrara-light"] .v-drag-region:hover {
-    background: rgba(212, 175, 55, 0.14);
-  }
 
   /* Vertical Zen chrome: brand logo + native window controls stay visible. */
   .vertical-menu {
@@ -357,7 +323,7 @@
   }
   .v-url-nav-btn {
     width: 100%;
-    height: 22px;
+    height: 27px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -369,7 +335,9 @@
     padding: 0;
     transition: background-color 0.14s var(--ease-ui), color 0.14s var(--ease-ui), transform 0.12s ease;
   }
-  .v-url-nav-btn .ui-ico { width: 12.5px; height: 12.5px; }
+  .v-url-nav-btn .ui-ico { width: 15px; height: 15px; }
+  .v-url-nav-btn.is-loading .ui-ico { animation: v-nav-spin 0.9s linear infinite; }
+  @keyframes v-nav-spin { to { transform: rotate(360deg); } }
   .v-url-nav-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
   .v-url-nav-btn:active { transform: scale(0.95); }
   .v-url-nav.has-unsplit {
@@ -3593,9 +3561,7 @@
           <img id="vertical_brand_img" class="brand-logo-img" alt="" style="display:none;" />
           <span id="vertical_brand_fallback" class="brand-logo-fallback">TP</span>
         </button>
-        <div class="v-drag-region" id="v_drag_region" onmousedown="if(event.button===0)sendRust({cmd:'drag_window'})" ondblclick="sendRust({cmd:'win_toggle_maximize'})" title="Kéo để di chuyển cửa sổ (Nhấp đúp để phóng to)">
-          <div class="v-drag-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-        </div>
+        <div class="v-drag-region" id="v_drag_region" onmousedown="if(event.button===0)sendRust({cmd:'drag_window'})" ondblclick="sendRust({cmd:'win_toggle_maximize'})" title="Kéo để di chuyển cửa sổ (Nhấp đúp để phóng to)"></div>
         <div class="v-window-controls">
           <button class="ghost-btn v-window-btn" id="v_win_min_btn" type="button" onclick="sendRust({cmd:'win_minimize'})" title="Thu nhỏ" aria-label="Thu nhỏ"><svg class="ui-ico" viewBox="0 0 16 16"><path d="M3 8.5h10"/></svg></button>
           <button class="ghost-btn v-window-btn" id="v_win_max_btn" type="button" onclick="sendRust({cmd:'win_toggle_maximize'})" title="Phóng to" aria-label="Phóng to"><svg class="ui-ico" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.8"/></svg></button>
@@ -3612,7 +3578,7 @@
         <button class="v-url-nav-btn" id="v_nav_fwd" type="button" onclick="sendRust({cmd:'nav_forward'})" title="Đi tới (Alt+→)" aria-label="Đi tới">
           <svg class="ui-ico" viewBox="0 0 16 16"><path d="M5.5 3.5L10.5 8l-5 4.5"/></svg>
         </button>
-        <button class="v-url-nav-btn" id="v_nav_reload" type="button" onclick="sendRust({cmd:'reload'})" title="Tải lại trang (F5)" aria-label="Tải lại">
+        <button class="v-url-nav-btn" id="v_nav_reload" type="button" onclick="verticalNavReloadOrStop({cmd:'reload'})" title="Tải lại trang (F5)" aria-label="Tải lại">
           <svg class="ui-ico" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.35-3.42M13 2.8v2.5h-2.5"/></svg>
         </button>
         <button class="v-url-nav-btn unsplit-active" id="v_unsplit_btn" type="button" hidden onclick="sendRust({cmd:'unsplit'})" title="Hủy chia khung (về 1 Tab)" aria-label="Hủy chia khung">
@@ -4284,6 +4250,25 @@
     }
 
 
+    function setVerticalNavLoading(loading) {
+      var btn = document.getElementById("v_nav_reload");
+      if (!btn) return;
+      btn.classList.toggle("is-loading", !!loading);
+      btn.setAttribute("aria-label", loading ? "Dừng tải" : "Tải lại");
+      btn.title = loading ? "Dừng tải trang" : "Tải lại trang (F5)";
+      var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "ui-ico");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", loading ? "M4 4h8v8H4z" : "M13 8a5 5 0 1 1-1.35-3.42M13 2.8v2.5h-2.5");
+      svg.appendChild(path);
+      btn.replaceChildren(svg);
+    }
+    window.__tpSetVerticalNavLoading = setVerticalNavLoading;
+    window.verticalNavReloadOrStop = function(reloadCommand) {
+      sendRust({ cmd: document.getElementById("v_nav_reload")?.classList.contains("is-loading") ? "stop_loading" : reloadCommand.cmd });
+    };
+
     function sendRust(payload) {
       try {
         if (window.ipc && typeof window.ipc.postMessage === "function") {
@@ -4293,6 +4278,32 @@
     }
 
     var verticalRoot = document.getElementById("vertical_root");
+    function isVerticalScrollbarDrag(event) {
+      for (var node = event.target; node && node !== verticalRoot; node = node.parentElement) {
+        var style = window.getComputedStyle(node);
+        var rect = node.getBoundingClientRect();
+        var verticalBar = node.offsetWidth - node.clientWidth;
+        var horizontalBar = node.offsetHeight - node.clientHeight;
+        if ((style.overflowY === "auto" || style.overflowY === "scroll") && verticalBar > 0
+          && event.clientX >= rect.right - verticalBar) return true;
+        if ((style.overflowX === "auto" || style.overflowX === "scroll") && horizontalBar > 0
+          && event.clientY >= rect.bottom - horizontalBar) return true;
+      }
+      return false;
+    }
+    function isVerticalWindowDragBlockedTarget(target) {
+      for (var node = target; node && node !== verticalRoot; node = node.parentElement) {
+        if (node.draggable || node.onclick || node.onmousedown || node.onpointerdown) return true;
+        if (node.matches && node.matches("button, a, input, textarea, select, summary, [role='button'], [contenteditable='true'], .v-drag-region, .v-tab-item, .v-folder-header")) return true;
+      }
+      return false;
+    }
+    if (verticalRoot) {
+      verticalRoot.addEventListener("mousedown", function(event) {
+        if (event.button !== 0 || isVerticalWindowDragBlockedTarget(event.target) || isVerticalScrollbarDrag(event)) return;
+        sendRust({ cmd: "drag_window" });
+      });
+    }
     var verticalContextMenu = document.getElementById("vertical_context_menu");
     var lastShellState = null;
     var verticalDragTabId = null;
@@ -7466,14 +7477,13 @@
       var list = (state && Array.isArray(state.extensions) && state.extensions.length)
         ? state.extensions
         : [
-            { id: "ublock", name: "uBlock Origin Lite + ABPVN", desc: "Khiên chặn quảng cáo 3 lớp", enabled: true, has_popup: true, has_options: true },
             { id: "ai_cowork", name: "TP AI Cowork", desc: "Trợ lý tự động hóa tác vụ", enabled: true, has_popup: true, has_options: false }
           ];
       return list;
     }
     function getPinnedExtMap(state) {
       var m = {};
-      var arr = state && Array.isArray(state.pinned_extensions) ? state.pinned_extensions : ["ublock", "ai_cowork"];
+      var arr = state && Array.isArray(state.pinned_extensions) ? state.pinned_extensions : ["ai_cowork"];
       arr.forEach(function(id) { if (id) m[id] = true; });
       return m;
     }
@@ -7500,7 +7510,7 @@
             img.src = ext.icon_data_url;
             b.appendChild(img);
           } else {
-            b.textContent = ext.id === "ublock" ? "UB" : (ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase());
+            b.textContent = ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase();
           }
           b.onclick = function() {
             if (ext.id === "ai_cowork") {
@@ -7535,7 +7545,7 @@
             img.src = ext.icon_data_url;
             ico.appendChild(img);
           } else {
-            ico.textContent = ext.id === "ublock" ? "UB" : (ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase());
+            ico.textContent = ext.id === "ai_cowork" ? "AI" : (ext.name || "EX").slice(0, 2).toUpperCase();
           }
           row.appendChild(ico);
 
@@ -7569,7 +7579,7 @@
             opt.type = "button";
             opt.className = "v-ext-chip";
             opt.textContent = "⚙";
-            opt.title = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
+            opt.title = "Tùy chọn";
             opt.onclick = function(ev) {
               ev.stopPropagation();
               closeVerticalExtensionMenu();
@@ -7850,7 +7860,7 @@
         }
         if (ext.has_options) {
           extsCmds.push({
-            label: "Tiện ích: " + (ext.name || ext.id) + (ext.id === "ublock" ? " (Dashboard)" : " (Tùy chọn)"),
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Tùy chọn)",
             detail: "Tiện ích",
             cmd: "open_extension",
             id: ext.ext_id || ext.id,

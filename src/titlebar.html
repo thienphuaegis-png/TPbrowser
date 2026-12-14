@@ -1319,10 +1319,9 @@
     var editingBookmarkIdx = -1;
 
     var defaultExtensions = [
-      { id: "ublock", name: "uBlock Origin Lite + ABPVN", desc: "Khiên chặn quảng cáo 3 lớp", pinned: true, enabled: true },
       { id: "ai_cowork", name: "TP AI Cowork", desc: "Trợ lý tự động hóa tác vụ", pinned: true, enabled: true }
     ];
-    var pinnedExtIds = { ublock: true, ai_cowork: true };
+    var pinnedExtIds = { ai_cowork: true };
 
     function syncTitlebarBrand() {
       var img = document.getElementById("tb_brand_icon");
@@ -1390,10 +1389,7 @@
         b.type = "button";
         b.className = "tb-pinned-ext-btn" + (ext.enabled !== false ? " on" : "");
         b.title = ext.name + (ext.desc ? " — " + ext.desc : "");
-        if (ext.id === "ublock") {
-          b.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 2L3 4.2v3.6c0 3.2 2.1 5.4 5 6.4 2.9-1 5-3.2 5-6.4V4.2L8 2Z"/></svg>';
-          b.onclick = function() { sendRust({ cmd: "open_extension", id: "ublock", page: "popup" }); };
-        } else if (ext.id === "ai_cowork") {
+        if (ext.id === "ai_cowork") {
           b.textContent = "AI";
           b.onclick = function() { sendRust({ cmd: "open_chat_channel", channel: "ai" }); };
         } else {
@@ -2161,7 +2157,7 @@
           var optBtn = document.createElement("button");
           optBtn.type = "button";
           optBtn.className = "tb-ext-pin-btn";
-          optBtn.textContent = ext.id === "ublock" ? "Bảng lọc" : "Tùy chọn";
+          optBtn.textContent = "Tùy chọn";
           optBtn.onclick = function(ev) {
             ev.stopPropagation();
             closeExtensionMenu();
@@ -2689,7 +2685,7 @@
         }
         if (ext.has_options) {
           extsCmds.push({
-            label: "Tiện ích: " + (ext.name || ext.id) + (ext.id === "ublock" ? " (Dashboard)" : " (Tùy chọn)"),
+            label: "Tiện ích: " + (ext.name || ext.id) + " (Tùy chọn)",
             detail: "Tiện ích",
             cmd: "open_extension",
             id: ext.ext_id || ext.id,

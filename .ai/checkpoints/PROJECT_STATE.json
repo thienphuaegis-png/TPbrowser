@@ -1,12 +1,12 @@
 {
   "project": "TPbrowser",
   "version": "0.1.0",
-  "git_commit": "a14e6db",
-  "updated_at": "2026-12-09 20:13:17",
+  "git_commit": "d20cd20",
+  "updated_at": "2026-12-14 09:11:49",
   "codegraph_ast": {
     "files": 33,
-    "nodes": 1607,
-    "edges": 7123
+    "nodes": 1622,
+    "edges": 7190
   },
   "codegraph_commands": {
     "callers": "codegraph callers <symbol>",
@@ -43,13 +43,12 @@
       "responsibility": "Bronze-Gold AURELIA Dark (obsidian-gold) & Light (carrara-light) UI surfaces, transparent single-host Command Bar & Ctrl+Tab MRU Switcher HUD, synchronized Zen right-click menus, unified 40px titlebar + horizontal/vertical tabs, live extension menu, free-resize sidebar, and AI Cowork dock/bubble."
     },
     {
-      "layer": "3. Content Agent, Better Find Bar & 3-Layer Ad Shield",
+      "layer": "3. Content Agent, Better Find Bar & Integrated Ad Shield",
       "files": [
         "src/content_agent.js",
-        "skills/skills.json",
-        "extensions/uBOLite.chromium/manifest.json"
+        "skills/skills.json"
       ],
-      "responsibility": "Trusted-Types-safe DOM context extraction, theme-aware Better Find Bar with match counter & CSS Custom Highlight API, Alt+Click Glance interception, Zen web context menu with clean tracking URLs, Zen Boosts + Zap, YouTube 16x auto-skipper, and uBOLite MV3 manifest rules."
+      "responsibility": "Trusted-Types-safe DOM context extraction, theme-aware Better Find Bar with match counter & CSS Custom Highlight API, Alt+Click Glance interception, Zen web context menu with clean tracking URLs, Zen Boosts + Zap, YouTube 16x auto-skipper, and integrated page-level ad shield."
     },
     {
       "layer": "4. Contract, Integrity & Core Verification Suite",

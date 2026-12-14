@@ -116,15 +116,32 @@ pub(crate) fn error_copy_for_web_error(
             subtitle: "Chứng chỉ SSL/HTTPS của trang web này không hợp lệ hoặc đã hết hạn.".to_string(),
         });
     }
-    if status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED
-        || status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET
-        || status == COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT
-        || status == COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE
-    {
+    if status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED {
         return Some(NavErrorCopy {
-            code_label: "ERR_CONNECTION_FAILED".to_string(),
+            code_label: "ERR_CONNECTION_ABORTED".to_string(),
+            headline: "Kết nối tới trang web bị gián đoạn...",
+            subtitle: "Kết nối đã bị ngắt giữa chừng khi đang tải trang. Bạn có thể thử tải lại.".to_string(),
+        });
+    }
+    if status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET {
+        return Some(NavErrorCopy {
+            code_label: "ERR_CONNECTION_RESET".to_string(),
+            headline: "Kết nối tới máy chủ bị đặt lại...",
+            subtitle: "Máy chủ hoặc đường truyền vừa ngắt kết nối (reset). Hãy thử tải lại trang.".to_string(),
+        });
+    }
+    if status == COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT {
+        return Some(NavErrorCopy {
+            code_label: "ERR_CANNOT_CONNECT".to_string(),
             headline: "Không thể kết nối tới trang web...",
-            subtitle: "Máy chủ đích hiện không phản hồi hoặc từ chối kết nối vào lúc này.".to_string(),
+            subtitle: "Máy chủ đích hiện không phản hồi hoặc từ chối kết nối (kiểm tra lại mạng hoặc Proxy nếu đang bật).".to_string(),
+        });
+    }
+    if status == COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE {
+        return Some(NavErrorCopy {
+            code_label: "ERR_SERVER_UNREACHABLE".to_string(),
+            headline: "Không thể truy cập máy chủ...",
+            subtitle: "Không tìm thấy đường tới máy chủ đích. Hãy kiểm tra lại kết nối mạng hoặc Proxy.".to_string(),
         });
     }
     Some(NavErrorCopy {
@@ -651,9 +668,13 @@ mod tests {
     #[test]
     fn web_error_mapping_ignores_canceled_and_maps_dns_disconnect() {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET,
             COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED,
             COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED,
             COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE,
         };
         assert!(error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED).is_none());
         assert_eq!(
@@ -667,6 +688,30 @@ mod tests {
                 .unwrap()
                 .code_label,
             "ERR_NAME_NOT_RESOLVED"
+        );
+        assert_eq!(
+            error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED)
+                .unwrap()
+                .code_label,
+            "ERR_CONNECTION_ABORTED"
+        );
+        assert_eq!(
+            error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET)
+                .unwrap()
+                .code_label,
+            "ERR_CONNECTION_RESET"
+        );
+        assert_eq!(
+            error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT)
+                .unwrap()
+                .code_label,
+            "ERR_CANNOT_CONNECT"
+        );
+        assert_eq!(
+            error_copy_for_web_error(COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE)
+                .unwrap()
+                .code_label,
+            "ERR_SERVER_UNREACHABLE"
         );
     }
 }

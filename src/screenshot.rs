@@ -575,10 +575,57 @@ mod win {
             copied_to_clipboard: copied,
         })
     }
+
+    pub fn copy_image_bytes_to_clipboard(raw_bytes: &[u8]) -> Result<(), String> {
+        if raw_bytes.is_empty() {
+            return Err("Dữ liệu ảnh trống".to_string());
+        }
+        ensure_gdiplus()?;
+        let src_stream = create_stream_from_bytes(raw_bytes)?;
+        let mut src_ptr: *mut c_void = std::ptr::null_mut();
+        let st = unsafe { GdipCreateBitmapFromStream(src_stream.as_raw(), &mut src_ptr) };
+        if st != 0 || src_ptr.is_null() {
+            return Err(format!("GdipCreateBitmapFromStream failed ({})", st));
+        }
+        let src_guard = BitmapGuard(src_ptr);
+
+        let png_for_clip: Vec<u8> = if raw_bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+            raw_bytes.to_vec()
+        } else {
+            let png_stream = create_memory_stream()?;
+            let p_st = unsafe {
+                GdipSaveImageToStream(
+                    src_guard.0,
+                    png_stream.as_raw(),
+                    &CLSID_PNG,
+                    std::ptr::null(),
+                )
+            };
+            if p_st == 0 {
+                read_stream_bytes(&png_stream).unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        };
+
+        let mut hbitmap: isize = 0;
+        let hb_st = unsafe { GdipCreateHBITMAPFromBitmap(src_guard.0, &mut hbitmap, 0xFF00_0000) };
+        if hb_st != 0 || hbitmap == 0 {
+            return Err(format!("GdipCreateHBITMAPFromBitmap failed ({})", hb_st));
+        }
+        let copied = copy_hbitmap_and_png_to_clipboard(hbitmap, &png_for_clip);
+        if !copied {
+            unsafe {
+                let _ = DeleteObject(hbitmap);
+            }
+            return Err("Không mở được Windows Clipboard".to_string());
+        }
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "windows")]
-pub use win::{create_memory_stream, process_captured_image, read_stream_bytes};
+pub use win::{copy_image_bytes_to_clipboard, create_memory_stream, process_captured_image, read_stream_bytes};
 
 #[cfg(test)]
 mod tests {

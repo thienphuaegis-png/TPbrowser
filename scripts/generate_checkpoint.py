@@ -115,9 +115,9 @@ def main() -> None:
                 "responsibility": "Bronze-Gold AURELIA Dark (obsidian-gold) & Light (carrara-light) UI surfaces, transparent single-host Command Bar & Ctrl+Tab MRU Switcher HUD, synchronized Zen right-click menus, unified 40px titlebar + horizontal/vertical tabs, live extension menu, free-resize sidebar, and AI Cowork dock/bubble.",
             },
             {
-                "layer": "3. Content Agent, Better Find Bar & 3-Layer Ad Shield",
-                "files": ["src/content_agent.js", "skills/skills.json", "extensions/uBOLite.chromium/manifest.json"],
-                "responsibility": "Trusted-Types-safe DOM context extraction, theme-aware Better Find Bar with match counter & CSS Custom Highlight API, Alt+Click Glance interception, Zen web context menu with clean tracking URLs, Zen Boosts + Zap, YouTube 16x auto-skipper, and uBOLite MV3 manifest rules.",
+                "layer": "3. Content Agent, Better Find Bar & Integrated Ad Shield",
+                "files": ["src/content_agent.js", "skills/skills.json"],
+                "responsibility": "Trusted-Types-safe DOM context extraction, theme-aware Better Find Bar with match counter & CSS Custom Highlight API, Alt+Click Glance interception, Zen web context menu with clean tracking URLs, Zen Boosts + Zap, YouTube 16x auto-skipper, and integrated page-level ad shield.",
             },
             {
                 "layer": "4. Contract, Integrity & Core Verification Suite",

@@ -7,6 +7,9 @@
   var TAB_ID = __TAB_ID__;
   var IS_TIKTOK_HOST = (window.location.hostname || "").toLowerCase().indexOf("tiktok.com") !== -1;
   var IS_YOUTUBE_HOST = (window.location.hostname || "").toLowerCase().indexOf("youtube.com") !== -1;
+  var CURRENT_HOST = (window.location.hostname || "").toLowerCase();
+  var IS_FACEBOOK_HOST = CURRENT_HOST === "facebook.com" || CURRENT_HOST.endsWith(".facebook.com")
+    || CURRENT_HOST === "fb.com" || CURRENT_HOST.endsWith(".fb.com");
   var IS_INTERNAL_HTML_PAGE =
     window.location.protocol === "about:" || window.location.protocol === "data:";
   window.__tpRecordingSkill = false;
@@ -180,6 +183,8 @@
     }
   }
 
+  var webCtxAccessActions = null;
+
   function closeWebContextMenu() {
     if (webCtxMenuEl && webCtxMenuEl.parentNode) {
       webCtxMenuEl.parentNode.removeChild(webCtxMenuEl);
@@ -189,6 +194,7 @@
     }
     webCtxMenuEl = null;
     webCtxSubHostEl = null;
+    webCtxAccessActions = null;
   }
 
   function isTargetInsideWebContextMenu(target) {
@@ -466,6 +472,68 @@
     } else {
       dispatchRust(drawElToDataUrl(imgEl, targetMime, fmt === "jpg"), origExt);
     }
+  }
+
+  function copyImageToClipboard(imgSrc, canvasEl, imgEl) {
+    var pageUrl = window.location.href || "";
+    function sendCopy(dataUrl) {
+      sendRust({
+        cmd: "copy_image_to_clipboard",
+        url: imgSrc || "",
+        page_url: pageUrl,
+        data_url: dataUrl || ""
+      });
+    }
+    function drawPngDataUrl(el) {
+      if (!el) return "";
+      try {
+        var w = el.naturalWidth || el.videoWidth || el.width || 0;
+        var h = el.naturalHeight || el.videoHeight || el.height || 0;
+        if (!w || !h) return "";
+        var c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        var g = c.getContext("2d");
+        if (!g) return "";
+        g.drawImage(el, 0, 0);
+        return c.toDataURL("image/png");
+      } catch (_) {
+        return "";
+      }
+    }
+    if (canvasEl && !imgSrc) {
+      try {
+        sendCopy(canvasEl.toDataURL("image/png"));
+        return;
+      } catch (_) {}
+    }
+    if (imgSrc && /^data:image\//i.test(imgSrc)) {
+      sendCopy(imgSrc);
+      return;
+    }
+    if (imgSrc && typeof fetch === "function" && typeof createImageBitmap === "function") {
+      fetch(imgSrc, { credentials: "include" })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error("fetch_fail");
+          return resp.blob();
+        })
+        .then(function (blob) { return createImageBitmap(blob); })
+        .then(function (bmp) {
+          var c = document.createElement("canvas");
+          c.width = bmp.width || 1;
+          c.height = bmp.height || 1;
+          var g = c.getContext("2d");
+          if (!g) throw new Error("no_ctx");
+          g.drawImage(bmp, 0, 0);
+          if (typeof bmp.close === "function") bmp.close();
+          sendCopy(c.toDataURL("image/png"));
+        })
+        .catch(function () {
+          sendCopy(drawPngDataUrl(imgEl));
+        });
+      return;
+    }
+    sendCopy(drawPngDataUrl(imgEl));
   }
 
   function saveVideoWithFormat(videoSrc, fmt, suggestedName) {
@@ -959,6 +1027,13 @@
       subHost.style.setProperty("font-family", resolvePageContextFont(), "important");
     } catch (_) {}
     var openSubmenus = [];
+    var accessActions = {};
+
+    function registerAccessKey(accessKey, fn) {
+      if (!accessKey || typeof fn !== "function") return;
+      var k = String(accessKey).toLowerCase();
+      if (!accessActions[k]) accessActions[k] = fn;
+    }
 
     function closeAllSubmenus() {
       for (var si = 0; si < openSubmenus.length; si++) {
@@ -966,7 +1041,7 @@
       }
     }
 
-    function addBtn(label, onClick, kbd) {
+    function addBtn(label, onClick, kbd, accessKey) {
       var children = [domEl("span", { className: "tp-wctx-btn-lbl", text: label })];
       if (kbd) children.push(domEl("span", { className: "tp-wctx-kbd", text: kbd }));
       var b = domEl("button", { type: "button", className: "tp-wctx-btn", role: "menuitem" }, children);
@@ -976,10 +1051,11 @@
         closeWebContextMenu();
         onClick();
       });
+      registerAccessKey(accessKey, onClick);
       menu.appendChild(b);
     }
 
-    function addSubmenu(label, subItems, noteText) {
+    function addSubmenu(label, subItems, noteText, accessKey) {
       var wrap = domEl("div", { className: "tp-wctx-subwrap" });
       var trig = domEl("button", { type: "button", className: "tp-wctx-btn tp-wctx-subtrigger", role: "menuitem" }, [
         domEl("span", { text: label }),
@@ -1110,8 +1186,8 @@
       addSubmenu("📸 Chụp ảnh màn hình...", shotSubItems);
       addBtn("Kiểm tra phần tử (DevTools)", function () {
         sendRust({ cmd: "open_devtools" });
-      });
-      menu.appendChild(domEl("div", { className: "tp-wctx-hint", text: "Shift + Chuột phải: Menu gốc" }));
+      }, "F12", "i");
+      menu.appendChild(domEl("div", { className: "tp-wctx-hint", text: "Shift + Chuột phải: Menu gốc • Bấm phím chữ chọn nhanh" }));
     } else {
       if (!IS_INTERNAL_HTML_PAGE) {
         var navRow = domEl("div", { className: "tp-wctx-nav" });
@@ -1130,14 +1206,15 @@
       if (rawLinkHref) {
         addBtn("Mở link ở Tab mới", function () {
           sendRust({ cmd: "new_tab", url: rawLinkHref, isolated: false });
-        });
+        }, "N", "n");
         addBtn("◫ Mở nhanh Zen Glance", function () {
           var gTitle = (typeof pickGlanceLinkTitle === "function") ? pickGlanceLinkTitle(linkEl, rawLinkHref) : rawLinkHref;
           sendRust({ cmd: "open_glance", url: rawLinkHref, title: gTitle });
-        });
+        }, "G", "g");
         addBtn(cleanCopy ? "Sao chép link sạch" : "Sao chép link", function () {
           sendRust({ cmd: "copy_to_clipboard", text: cleanCopy ? cleanWebTrackingUrl(rawLinkHref) : rawLinkHref });
-        });
+          if (typeof window.__tpShowToast === "function") window.__tpShowToast("🔗 Đã sao chép liên kết");
+        }, "L", "l");
         addSep();
       }
 
@@ -1156,14 +1233,18 @@
             image_url: imgSrc || "",
             data_url: durl
           });
-        });
+        }, "T", "t");
+        addBtn("📋 Sao chép ảnh", function () {
+          copyImageToClipboard(imgSrc, canvasEl, ctx.imgEl);
+        }, "C", "c");
         if (imgSrc && /^https?:\/\//i.test(imgSrc)) {
           addBtn("Mở ảnh ở Tab mới", function () {
             sendRust({ cmd: "new_tab", url: imgSrc, isolated: false });
           });
           addBtn("Sao chép URL ảnh", function () {
             sendRust({ cmd: "copy_to_clipboard", text: imgSrc });
-          });
+            if (typeof window.__tpShowToast === "function") window.__tpShowToast("🔗 Đã sao chép URL ảnh");
+          }, "U", "u");
         }
         var origImgExt = extractUrlExt(imgSrc) || "png";
         addSubmenu("💾 Lưu ảnh thành...", [
@@ -1172,7 +1253,8 @@
           { label: "WebP (Siêu nhẹ cho Web)", ext: ".webp", onClick: function () { saveImageWithFormat(imgSrc, canvasEl, "webp", undefined, ctx.imgEl); } },
           { label: "ICO (Icon Windows / Favicon)", ext: ".ico", onClick: function () { saveImageWithFormat(imgSrc, canvasEl, "ico", undefined, ctx.imgEl); } },
           { label: "Giữ nguyên bản gốc", ext: "." + origImgExt, onClick: function () { saveImageWithFormat(imgSrc, canvasEl, "original", undefined, ctx.imgEl); } }
-        ], "Chọn định dạng → mở Save As Windows");
+        ], "Chọn định dạng → mở Save As Windows (S: Lưu nhanh PNG)");
+        registerAccessKey("s", function () { saveImageWithFormat(imgSrc, canvasEl, "png", undefined, ctx.imgEl); });
         addSep();
       }
 
@@ -1207,35 +1289,37 @@
           if (typeof window.__tpTogglePageTranslate === "function") {
             window.__tpTogglePageTranslate();
           }
-        });
+        }, "Alt+Shift+T");
         addBtn(cleanCopy ? "Sao chép URL trang (Sạch)" : "Sao chép URL trang", function () {
           var href = window.location.href || "";
           sendRust({ cmd: "copy_to_clipboard", text: cleanCopy ? cleanWebTrackingUrl(href) : href });
-        });
+          if (typeof window.__tpShowToast === "function") window.__tpShowToast("🔗 Đã sao chép URL hiện tại");
+        }, "Ctrl+Shift+C");
         if (typeof window.__tpStartZapMode === "function") {
           addBtn("⚡ Zap ẩn phần tử trên trang", function () {
             window.__tpStartZapMode();
-          });
+          }, "Ctrl+Shift+Z", "z");
         }
         var fdCfg = window.__tpForceDarkConfig || {};
         if (fdCfg.enabled) {
           var fdExcluded = isForceDarkExcludedHost(window.location.hostname || "", fdCfg.excluded_domains || "");
           addBtn(fdExcluded ? "🌌 Bật Kính mờ cho trang này" : "☀ Giữ màu gốc trang này", function () {
             sendRust({ cmd: "toggle_force_dark_domain", domain: window.location.hostname || "" });
-          });
+          }, "Ctrl+Shift+D");
         }
       }
       addSubmenu("📸 Chụp ảnh màn hình...", shotSubItems);
       addBtn("Kiểm tra phần tử (DevTools)", function () {
         sendRust({ cmd: "open_devtools" });
-      });
-      menu.appendChild(domEl("div", { className: "tp-wctx-hint", text: "Shift + Chuột phải: Menu gốc" }));
+      }, "F12", "i");
+      menu.appendChild(domEl("div", { className: "tp-wctx-hint", text: "Shift + Chuột phải: Menu gốc • Bấm phím chữ chọn nhanh" }));
     }
 
     var mountTarget = document.body || document.documentElement;
     if (!mountTarget) return false;
     mountTarget.appendChild(menu);
     webCtxMenuEl = menu;
+    webCtxAccessActions = accessActions;
     if (openSubmenus.length > 0) {
       mountTarget.appendChild(subHost);
       webCtxSubHostEl = subHost;
@@ -1274,7 +1358,20 @@
       if (webCtxMenuEl && !isTargetInsideWebContextMenu(e.target)) closeWebContextMenu();
     }, true);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") closeWebContextMenu();
+      if (!webCtxMenuEl) return;
+      if (e.key === "Escape") {
+        closeWebContextMenu();
+        return;
+      }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key && e.key.length === 1) {
+        var act = webCtxAccessActions && webCtxAccessActions[e.key.toLowerCase()];
+        if (typeof act === "function") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closeWebContextMenu();
+          act();
+        }
+      }
     }, true);
     window.addEventListener("blur", closeWebContextMenu);
     window.addEventListener("scroll", function (e) {
@@ -4917,7 +5014,9 @@
   };
   // ================= BỘ CHẶN QUẢNG CÁO 3 LỚP (WEB / XEM PHIM / YOUTUBE) =================
   function mountAdShieldCss() {
-    if (!document.documentElement || document.getElementById("__tp_adshield_css")) return;
+    // Facebook's feed uses transient generic classes/overlays; let its DOM own those surfaces.
+    // Avoid broad page-level CSS rules on Facebook; this layer does not filter its network requests.
+    if (IS_FACEBOOK_HOST || !document.documentElement || document.getElementById("__tp_adshield_css")) return;
     var st = document.createElement("style");
     st.id = "__tp_adshield_css";
     st.textContent = `
@@ -5282,7 +5381,9 @@
     if (document.hidden) return;
     var host = (window.location.hostname || "").toLowerCase();
     var isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
-    if (isYouTube) {
+    // Shorts owns its entire video/action surface; don't rewrite pointer-events on its overlays.
+    var isYouTubeShorts = /^\/shorts(?:\/|$)/i.test(window.location.pathname || "");
+    if (isYouTube && !isYouTubeShorts) {
       try { releaseYouTubeClickSurface(); } catch (_) {}
     }
     if (window.__tpAdblockEnabled === false) return;

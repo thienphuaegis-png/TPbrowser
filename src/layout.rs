@@ -650,7 +650,7 @@ pub fn compute_glance_rects(window_w: u32, window_h: u32) -> (PaneRect, PaneRect
 }
 
 /// Tính 3 vùng cho khung Popup Extension theo kích thước thật của extension (vd: Proton Pass
-/// 600x430, uBlock ~360x480), neo gần nơi bấm: góc dưới trái cạnh Sidebar ở Tab Dọc hoặc góc trên
+/// 600x430, extension popup ~360x480), neo gần nơi bấm: góc dưới trái cạnh Sidebar ở Tab Dọc hoặc góc trên
 /// phải dưới thanh tiêu đề ở Tab Ngang.
 pub fn compute_extension_popup_rects(
     window_w: u32,

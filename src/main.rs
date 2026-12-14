@@ -270,6 +270,7 @@ extern "system" {
     ) -> i32;
     fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
     fn IsWindowVisible(hwnd: isize) -> i32;
+    fn FillRect(hdc: isize, lprc: *const WinRect, hbr: isize) -> i32;
 }
 
 #[cfg(target_os = "windows")]
@@ -278,6 +279,7 @@ extern "system" {
 extern "system" {
     fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
     fn CreatePolygonRgn(apt: *const WinPoint, c_point: i32, i_mode: i32) -> isize;
+    fn CreateSolidBrush(color: u32) -> isize;
     fn DeleteObject(ho: isize) -> i32;
 }
 
@@ -1537,6 +1539,11 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
       send({ cmd: "focus_url_bar" });
       return;
     }
+    if (e.key === "F12" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      send({ cmd: "open_devtools" });
+      return;
+    }
     if (e.ctrlKey && !e.altKey && !e.metaKey) {
       if (code === "KeyT" && e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "reopen_closed_tab" });
@@ -1556,6 +1563,12 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "focus_url_bar" });
       } else if (code === "KeyC" && e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "copy_active_url" });
+      } else if (code === "KeyI" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "open_devtools" });
+      } else if (code === "KeyZ" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "start_zap_mode" });
+      } else if (code === "KeyD" && e.shiftKey) {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_force_dark_domain", domain: "" });
       } else if (code === "KeyS" && e.shiftKey) {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "capture_screenshot", mode: "viewport" });
       } else if (code === "KeyX" && e.shiftKey) {
@@ -1596,6 +1609,12 @@ const SHELL_SHORTCUTS_JS: &str = r##"(function(){
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "next_workspace" });
       } else if (code === "Space") {
         e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "toggle_little_zen" });
+      }
+      return;
+    }
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      if (code === "KeyT") {
+        e.preventDefault(); e.stopImmediatePropagation(); send({ cmd: "translate_active_page" });
       }
       return;
     }
@@ -3144,6 +3163,7 @@ enum AppCmd {
     NavBack,
     NavForward,
     ReloadActive,
+    StopLoadingActive,
     HardReloadActive,
     GoHome,
     FocusUrlBar,
@@ -3613,6 +3633,16 @@ enum AppCmd {
         suggested_name: String,
         format: String,
         orig_ext: String,
+    },
+    CopyImageToClipboard {
+        url: String,
+        page_url: String,
+        data_url: Option<String>,
+    },
+    CopyImageFinished {
+        ok: bool,
+        message: String,
+        tab_id: u64,
     },
     MediaSaveProgress {
         uri: String,
@@ -4683,6 +4713,8 @@ struct TpBrowserApp {
     titlebar_shell: WebView,
     tab_shell: WebView,
     sidebar_resizer_shell: Option<WebView>,
+    web_corner_top_shell: Option<WebView>,
+    web_corner_bot_shell: Option<WebView>,
     kurama_peeker_shell: Option<WebView>,
     kurama_peeker_rgn_dpi: std::cell::Cell<u32>,
     chat_header_shell: Option<WebView>,
@@ -4950,6 +4982,9 @@ static LITTLE_ZEN_HOTKEY_MODE: AtomicU8 = AtomicU8::new(0);
 
 #[cfg(target_os = "windows")]
 static TRAY_PROXY: OnceLock<WindowProxy> = OnceLock::new();
+#[cfg(target_os = "windows")]
+static MAIN_WINDOW_BG_COLORREF: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x00130d0b);
 
 #[cfg(target_os = "windows")]
 unsafe extern "system" fn tray_subclass_proc(
@@ -4960,6 +4995,20 @@ unsafe extern "system" fn tray_subclass_proc(
     _uid: usize,
     _ref_data: usize,
 ) -> isize {
+    const WM_ERASEBKGND: u32 = 0x0014;
+    if msg == WM_ERASEBKGND {
+        let mut rc = WinRect { left: 0, top: 0, right: 0, bottom: 0 };
+        if GetClientRect(hwnd, &mut rc) != 0 {
+            let brush = CreateSolidBrush(
+                MAIN_WINDOW_BG_COLORREF.load(std::sync::atomic::Ordering::Relaxed),
+            );
+            if brush != 0 {
+                let _ = FillRect(wparam as isize, &rc, brush);
+                let _ = DeleteObject(brush);
+                return 1;
+            }
+        }
+    }
     if msg == WM_HOTKEY && wparam == LITTLE_ZEN_HOTKEY_ID as usize {
         if let Some(proxy) = TRAY_PROXY.get() {
             proxy.send_event(AppCmd::ToggleLittleZen);
@@ -5324,6 +5373,10 @@ impl TpBrowserApp {
         const DWMWCP_ROUND: u32 = 2;
         const DWMSBT_TRANSIENTWINDOW: u32 = 3;
 
+        MAIN_WINDOW_BG_COLORREF.store(
+            if is_light { 0x00f5f8fa } else { 0x00130d0b },
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let dark_mode: i32 = if is_light { 0 } else { 1 };
         let backdrop_type: u32 = DWMSBT_TRANSIENTWINDOW;
         let corner_pref: u32 = DWMWCP_ROUND;
@@ -6435,6 +6488,22 @@ impl TpBrowserApp {
     #[cfg(not(target_os = "windows"))]
     fn apply_webview_rounded_corners(_wv: &WebView, _radius_logical: i32, _logical_w: u32, _logical_h: u32) {}
 
+    fn build_web_corner_cap_html(is_top: bool, theme: &str) -> String {
+        let path_d = if is_top {
+            "M0,0 L14,0 A14,14 0 0 0 0,14 Z"
+        } else {
+            "M0,14 L14,14 A14,14 0 0 1 0,0 Z"
+        };
+        let safe_theme = if theme == "carrara-light" || theme == "warm-paper" || theme == "light" {
+            "carrara-light"
+        } else {
+            "obsidian-gold"
+        };
+        format!(
+            r#"<!DOCTYPE html><html lang="vi" data-theme="{safe_theme}"><head><meta charset="utf-8"><style>:root,html[data-theme="obsidian-gold"]{{--cap-bg:#111318}}html[data-theme="carrara-light"]{{--cap-bg:#EFE9DC}}html,body{{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;pointer-events:none}}</style></head><body><svg width="100%" height="100%" viewBox="0 0 14 14" preserveAspectRatio="none" style="display:block"><path d="{path_d}" fill="var(--cap-bg)"/></svg></body></html>"#
+        )
+    }
+
     #[cfg(target_os = "windows")]
     fn apply_kurama_window_region(&self) {
         let Some(wv) = &self.kurama_peeker_shell else {
@@ -6876,6 +6945,8 @@ impl TpBrowserApp {
             titlebar_shell,
             tab_shell,
             sidebar_resizer_shell: None,
+            web_corner_top_shell: None,
+            web_corner_bot_shell: None,
             kurama_peeker_shell: None,
             kurama_peeker_rgn_dpi: std::cell::Cell::new(0),
             chat_header_shell: None,
@@ -6934,7 +7005,7 @@ impl TpBrowserApp {
             downloads_drawer_open: false,
             downloads_drawer_tab: "downloads".to_string(),
             titlebar_popover_open: false,
-            pinned_extensions: vec!["ublock".to_string(), "ai_cowork".to_string()],
+            pinned_extensions: vec!["ai_cowork".to_string()],
             loaded_extensions: Vec::new(),
             unpacked_extensions: Vec::new(),
             disabled_extension_ids: Vec::new(),
@@ -7277,25 +7348,74 @@ impl TpBrowserApp {
                 .build_as_child(&self.window) { self.sidebar_resizer_shell = Some(wv); }
             Self::log_perf("secondary hydrate sidebar resizer shell", started.elapsed().as_secs_f64() * 1000.0);
         }
-        self.ensure_split_resizer_shell();
-        if self.settings_shell.is_none() {
-            let started = Instant::now();
-            let proxy = self.proxy.clone();
+        if self.web_corner_top_shell.is_none() {
             if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
-                .with_environment(shared_env).with_profile_name("default".to_string())
-                .with_transparent(true).with_theme(Theme::Light)
-                .with_html(inject_ui_html_with_font(SETTINGS_MODAL_HTML, &theme, &self.ui_font_preset, &self.ui_font_size))
-                .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
-                .with_bounds(Rect { position: LogicalPosition::new(0, 0).into(), size: LogicalSize::new(860, 560).into() })
-                .build_as_child(&self.window) {
-                let _ = wv.set_visible(false);
-                self.settings_shell = Some(wv);
+                .with_environment(shared_env.clone())
+                .with_profile_name("default".to_string())
+                .with_transparent(true)
+                .with_theme(Theme::Light)
+                .with_visible(false)
+                .with_html(Self::build_web_corner_cap_html(true, &theme))
+                .with_bounds(Rect { position: LogicalPosition::new(228, 0).into(), size: LogicalSize::new(14, 14).into() })
+                .build_as_child(&self.window)
+            {
+                #[cfg(target_os = "windows")]
+                unsafe { let _ = EnableWindow(wv.hwnd().0 as isize, 0); }
+                self.web_corner_top_shell = Some(wv);
             }
-            Self::log_perf("secondary hydrate settings shell", started.elapsed().as_secs_f64() * 1000.0);
         }
+        if self.web_corner_bot_shell.is_none() {
+            if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+                .with_environment(shared_env.clone())
+                .with_profile_name("default".to_string())
+                .with_transparent(true)
+                .with_theme(Theme::Light)
+                .with_visible(false)
+                .with_html(Self::build_web_corner_cap_html(false, &theme))
+                .with_bounds(Rect { position: LogicalPosition::new(228, 786).into(), size: LogicalSize::new(14, 14).into() })
+                .build_as_child(&self.window)
+            {
+                #[cfg(target_os = "windows")]
+                unsafe { let _ = EnableWindow(wv.hwnd().0 as isize, 0); }
+                self.web_corner_bot_shell = Some(wv);
+            }
+        }
+        self.ensure_split_resizer_shell();
         if self.force_dark_glass {
             self.ensure_wallpaper_backdrop_shell();
         }
+    }
+
+    fn ensure_settings_shell(&mut self) {
+        if self.settings_shell.is_some() {
+            return;
+        }
+        let started = Instant::now();
+        let shared_env = self.tab_shell.environment();
+        let theme = self.ui_theme.clone();
+        let proxy = self.proxy.clone();
+        if let Ok(wv) = WebViewBuilder::new_with_web_context(&mut self.web_context)
+            .with_environment(shared_env)
+            .with_profile_name("default".to_string())
+            .with_transparent(true)
+            .with_theme(Theme::Light)
+            .with_html(inject_ui_html_with_font(
+                SETTINGS_MODAL_HTML,
+                &theme,
+                &self.ui_font_preset,
+                &self.ui_font_size,
+            ))
+            .with_ipc_handler(move |req| Self::handle_ipc(&proxy, req.body(), None))
+            .with_bounds(Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(860, 560).into(),
+            })
+            .build_as_child(&self.window)
+        {
+            let _ = wv.set_visible(false);
+            self.settings_shell = Some(wv);
+        }
+        Self::log_perf("secondary hydrate settings shell", started.elapsed().as_secs_f64() * 1000.0);
     }
 
     /// Mark a committed secondary for on-demand optional-shell hydration.
@@ -7795,9 +7915,7 @@ impl TpBrowserApp {
         if url == "tp://workspace" {
             return "Không gian TMĐT".to_string();
         }
-        if url.starts_with("chrome-extension://") && url.contains("dashboard.html") {
-            return "🛡️ uBlock Origin Dashboard".to_string();
-        }
+
         let clean = url
             .trim_start_matches("https://")
             .trim_start_matches("http://")
@@ -8233,6 +8351,7 @@ impl TpBrowserApp {
                         Self::add_extension_path_to_webview(&webview, Path::new(&u.path), None);
                     }
                 }
+                Self::remove_ublock_extension_from_webview(&webview);
             }
             #[cfg(target_os = "windows")]
             let navigation_events =
@@ -8248,7 +8367,8 @@ impl TpBrowserApp {
     }
 
     fn schedule_prewarm_newtab(&mut self, delay_ms: u64) {
-        if self.should_exit
+        if std::env::var_os("TPBROWSER_DISABLE_NEWTAB_PREWARM").is_some()
+            || self.should_exit
             || !self.persist_session
             || !self.optional_shells_enabled
             || self.tabs.len() >= 14
@@ -8966,6 +9086,45 @@ impl TpBrowserApp {
             }
         } else {
             let _ = self.split_resizer_shell.set_visible(false);
+        }
+        let show_web_left_corners = self.tab_orientation == TabOrientation::VerticalLeft
+            && !self.sidebar_collapsed
+            && shell.tab_bar.width > 0
+            && total > 0
+            && (self.view_mode == ContentViewMode::SingleTab || total == 1)
+            && shell.content_area.width >= 28
+            && shell.content_area.height >= 28
+            && !full_overlay_active;
+        if show_web_left_corners {
+            let cap_sz = 14u32;
+            let cap_x = shell.content_area.x;
+            let cap_top_y = shell.content_area.y;
+            let cap_bot_y = shell.content_area.y + shell.content_area.height as i32 - cap_sz as i32;
+            if let Some(cap) = &self.web_corner_top_shell {
+                let _ = cap.set_bounds(Rect {
+                    position: LogicalPosition::new(cap_x, cap_top_y).into(),
+                    size: LogicalSize::new(cap_sz, cap_sz).into(),
+                });
+                let _ = cap.set_visible(true);
+                #[cfg(target_os = "windows")]
+                Self::bring_webview_to_front(cap);
+            }
+            if let Some(cap) = &self.web_corner_bot_shell {
+                let _ = cap.set_bounds(Rect {
+                    position: LogicalPosition::new(cap_x, cap_bot_y).into(),
+                    size: LogicalSize::new(cap_sz, cap_sz).into(),
+                });
+                let _ = cap.set_visible(true);
+                #[cfg(target_os = "windows")]
+                Self::bring_webview_to_front(cap);
+            }
+            #[cfg(target_os = "windows")]
+            if let Some(resizer) = &self.sidebar_resizer_shell {
+                Self::bring_webview_to_front(resizer);
+            }
+        } else {
+            let _ = self.web_corner_top_shell.set_visible(false);
+            let _ = self.web_corner_bot_shell.set_visible(false);
         }
         if self.force_dark_glass && total > 0 {
             self.sync_wallpaper_backdrop();
@@ -10845,6 +11004,10 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 "if (window.__tpSyncSplitResizer) window.__tpSyncSplitResizer({{\"ui_theme\":\"{}\"}});",
                 Self::escape_json(&self.ui_theme)
             ));
+            let cap_theme = if self.ui_theme == "carrara-light" || self.ui_theme == "warm-paper" || self.ui_theme == "light" { "carrara-light" } else { "obsidian-gold" };
+            let cap_js = format!("document.documentElement.setAttribute('data-theme','{}');", cap_theme);
+            let _ = self.web_corner_top_shell.evaluate_script(&cap_js);
+            let _ = self.web_corner_bot_shell.evaluate_script(&cap_js);
         }
 
         // 1. Đồng bộ Thanh Quản Lý Tab (Dọc)
@@ -15360,6 +15523,8 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             let _ = proxy.send_event(AppCmd::NavForward);
         } else if body.contains("\"cmd\":\"reload\"") {
             let _ = proxy.send_event(AppCmd::ReloadActive);
+        } else if body.contains("\"cmd\":\"stop_loading\"") {
+            let _ = proxy.send_event(AppCmd::StopLoadingActive);
         } else if body.contains("\"cmd\":\"hard_reload\"") {
             let _ = proxy.send_event(AppCmd::HardReloadActive);
         } else if body.contains("\"cmd\":\"go_home\"") {
@@ -15814,7 +15979,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         } else if body.contains("\"cmd\":\"cancel_mru_tab\"") {
             let _ = proxy.send_event(AppCmd::CancelMruTab);
         } else if body.contains("\"cmd\":\"open_extension\"") {
-            let id = Self::extract_field_str(body, "id").unwrap_or_else(|| "ublock".to_string());
+            let id = Self::extract_field_str(body, "id").unwrap_or_default();
             let page = Self::extract_field_str(body, "page").filter(|s| !s.trim().is_empty());
             let _ = proxy.send_event(AppCmd::OpenExtensionPopup { id, page });
         } else if body.contains("\"cmd\":\"pick_unpacked_extension\"") {
@@ -16007,6 +16172,24 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                         suggested_name,
                         format,
                         orig_ext,
+                    });
+                }
+            }
+        } else if body.contains("\"cmd\":\"copy_image_to_clipboard\"") {
+            if let Ok(val) = parse_json(body) {
+                let url = val.get("url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let page_url = val.get("page_url").and_then(JsonVal::as_str).unwrap_or("").to_string();
+                let data_url = val
+                    .get("data_url")
+                    .and_then(JsonVal::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                if !url.is_empty() || data_url.is_some() {
+                    let _ = proxy.send_event(AppCmd::CopyImageToClipboard {
+                        url,
+                        page_url,
+                        data_url,
                     });
                 }
             }
@@ -17145,6 +17328,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             }
             AppCmd::OpenSettingsModal(section) => {
                 self.ensure_optional_shells();
+                self.ensure_settings_shell();
                 let target_sec = if section.trim().is_empty() {
                     "look_feel".to_string()
                 } else {
@@ -18202,6 +18386,14 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 }
             }
             AppCmd::ReloadActive => self.reload_active_tab(false),
+            AppCmd::StopLoadingActive => {
+                if let Some(tab) = self.tabs.get(self.active_idx) {
+                    let _ = tab.webview.evaluate_script("window.stop();");
+                }
+                let _ = self.tab_shell.evaluate_script(
+                    "if(window.__tpSetVerticalNavLoading)window.__tpSetVerticalNavLoading(false);",
+                );
+            }
             AppCmd::HardReloadActive => self.reload_active_tab(true),
             AppCmd::GoHome => {
                 self.execute(AppCmd::NavigateActive("tp://newtab".to_string()));
@@ -19904,6 +20096,15 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let mut retry_discovery = false;
                 let mut pending_web_error: Option<(String, system_pages::NavErrorCopy)> = None;
                 let mut probe_http_error: Option<i32> = None;
+                let active_navigation_loading = if self.tabs.get(self.active_idx).is_some_and(|tab| tab.id == tab_id) {
+                    match phase {
+                        NavigationPhase::Starting => Some(true),
+                        NavigationPhase::Completed => Some(false),
+                        NavigationPhase::ContentLoading => None,
+                    }
+                } else {
+                    None
+                };
                 if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == tab_id) {
                     match phase {
                         NavigationPhase::Starting => tab.navigation_readiness.start(navigation_id),
@@ -19921,6 +20122,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                                 .unwrap_or(tab.url.as_str());
                             let is_normal_http_tab = tab.worker_kind.is_none()
                                 && tab.is_loaded
+                                && !tab.navigation_readiness.is_superseded(navigation_id)
                                 && (nav_url.starts_with("http://") || nav_url.starts_with("https://"));
 
                             if success {
@@ -19940,6 +20142,12 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                             }
                         }
                     }
+                }
+                if let Some(loading) = active_navigation_loading {
+                    let _ = self.tab_shell.evaluate_script(&format!(
+                        "if(window.__tpSetVerticalNavLoading)window.__tpSetVerticalNavLoading({});",
+                        loading
+                    ));
                 }
                 if let Some((err_url, copy)) = pending_web_error {
                     self.render_tab_error_page(tab_id, &err_url, &copy);
@@ -21540,10 +21748,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     return;
                 };
                 let next_enabled = enabled.unwrap_or(!meta.enabled);
-                if meta.id == "ublock" {
-                    self.adblock_enabled = next_enabled;
-                    ADBLOCK_ENABLED.store(next_enabled, Ordering::Relaxed);
-                }
+
                 if !meta.folder_path.is_empty() {
                     for u in &mut self.unpacked_extensions {
                         if u.path.eq_ignore_ascii_case(&meta.folder_path) {
@@ -21605,7 +21810,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let Some(meta) = target_meta else {
                     return;
                 };
-                if meta.id == "ai_cowork" || meta.id == "ublock" || meta.source == "builtin" {
+                if meta.id == "ai_cowork" || meta.source == "builtin" {
                     self.extension_status_text = "Không thể gỡ tiện ích lõi tích hợp sẵn (chỉ có thể Tắt).".to_string();
                     self.sync_extension_ui_and_tabs(false, &self.extension_status_text.clone());
                     return;
@@ -21663,8 +21868,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                     let target_ext = self.loaded_extensions.iter().find(|e| {
                         !e.ext_id.is_empty()
                             && (e.id.eq_ignore_ascii_case(&id)
-                                || e.ext_id.eq_ignore_ascii_case(&id)
-                                || (id == "ublock" && e.id == "ublock"))
+                                || e.ext_id.eq_ignore_ascii_case(&id))
                     }).cloned();
                     if let Some(ext) = target_ext {
                         let rel = if want_dashboard && !ext.options_path.is_empty() {
@@ -22044,6 +22248,55 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 let host = self.active_tab_host();
                 if !host.is_empty() {
                     Self::copy_text_to_clipboard(&host);
+                }
+            }
+            AppCmd::CopyImageToClipboard {
+                url,
+                page_url,
+                data_url,
+            } => {
+                let tools = media::discover_media_tools(
+                    &self.exe_dir,
+                    &self.media_ffmpeg_path,
+                    &self.media_ytdlp_path,
+                );
+                let tab_id = self.tabs.get(self.active_idx).map(|t| t.id).unwrap_or(0);
+                let proxy = self.proxy.clone();
+                std::thread::spawn(move || {
+                    let res = media::copy_image_to_clipboard(
+                        &url,
+                        &page_url,
+                        data_url.as_deref(),
+                        &tools,
+                    );
+                    let (ok, message) = match res {
+                        Ok(()) => (true, "📋 Đã sao chép ảnh vào Clipboard".to_string()),
+                        Err(err) => (false, format!("Không sao chép được ảnh: {}", err)),
+                    };
+                    let _ = proxy.send_event(AppCmd::CopyImageFinished {
+                        ok,
+                        message,
+                        tab_id,
+                    });
+                });
+            }
+            AppCmd::CopyImageFinished {
+                ok: _,
+                message,
+                tab_id,
+            } => {
+                self.ai_status_text = message.clone();
+                let target_tab = self
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .or_else(|| self.tabs.get(self.active_idx));
+                if let Some(tab) = target_tab {
+                    let js = format!(
+                        "if (window.__tpShowToast) window.__tpShowToast({});",
+                        JsonVal::Str(message).to_json()
+                    );
+                    let _ = tab.webview.evaluate_script(&js);
                 }
             }
             AppCmd::SaveMediaAs {
@@ -24981,6 +25234,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                                     if id.is_empty() || is_builtin_wv2 {
                                         continue;
                                     }
+                                    if Self::is_ublock_extension(&id, &com_name) {
+                                        let remove_handler = BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(())));
+                                        let _ = unsafe { ext.Remove(&remove_handler) };
+                                        continue;
+                                    }
                                     let id_lower = id.to_ascii_lowercase();
                                     let wanted = if custom_flag {
                                         if let Some(&mapped) = policy_map.get(&id_lower) {
@@ -24988,13 +25246,11 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                                         } else {
                                             allowed_ids.iter().any(|x| {
                                                 x.eq_ignore_ascii_case(&id)
-                                                    || (lower_name.contains("ublock") && x.eq_ignore_ascii_case("ublock"))
                                             })
                                         }
                                     } else {
                                         !disabled_ids.iter().any(|d| {
                                             d.eq_ignore_ascii_case(&id)
-                                                || (lower_name.contains("ublock") && d.eq_ignore_ascii_case("ublock"))
                                         })
                                     };
                                     let en_handler = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
@@ -25143,6 +25399,63 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
         }
     }
 
+    fn is_ublock_extension(ext_id: &str, name: &str) -> bool {
+        ext_id.eq_ignore_ascii_case("ddkjiahejlhfcafbddmgiahcphecmpfh")
+            || name.to_ascii_lowercase().contains("ublock")
+    }
+
+    fn remove_ublock_extension_from_webview(wv: &WebView) {
+        #[cfg(target_os = "windows")]
+        {
+            let core = wv.webview();
+            let Ok(wv13) = <ICoreWebView2 as Interface>::cast::<ICoreWebView2_13>(&core) else {
+                return;
+            };
+            let Ok(profile) = (unsafe { wv13.Profile() }) else {
+                return;
+            };
+            let Ok(profile7) = <ICoreWebView2Profile as Interface>::cast::<ICoreWebView2Profile7>(&profile) else {
+                return;
+            };
+            let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(|err, list| {
+                if err.is_err() {
+                    return Ok(());
+                }
+                if let Some(list) = list {
+                    let mut count = 0u32;
+                    if unsafe { list.Count(&mut count) }.is_ok() {
+                        for i in 0..count {
+                            if let Ok(ext) = unsafe { list.GetValueAtIndex(i) } {
+                                let mut id_ptr = PWSTR::null();
+                                let id = if unsafe { ext.Id(&mut id_ptr) }.is_ok() {
+                                    take_pwstr(id_ptr)
+                                } else {
+                                    String::new()
+                                };
+                                let mut name_ptr = PWSTR::null();
+                                let name = if unsafe { ext.Name(&mut name_ptr) }.is_ok() {
+                                    take_pwstr(name_ptr)
+                                } else {
+                                    String::new()
+                                };
+                                if TpBrowserApp::is_ublock_extension(&id, &name) {
+                                    let remove_handler = BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(())));
+                                    let _ = unsafe { ext.Remove(&remove_handler) };
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            }));
+            let _ = unsafe { profile7.GetBrowserExtensions(&handler) };
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = wv;
+        }
+    }
+
     fn apply_loaded_browser_extensions(&mut self, raw_exts: Vec<(String, String, bool)>) {
         let mut manifests = extensions::scan_extension_dir(&self.exe_dir.join("extensions"));
         for u in &self.unpacked_extensions {
@@ -25153,13 +25466,16 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
 
         let mut next = Vec::new();
         for (ext_id, com_name, enabled) in raw_exts {
+            if Self::is_ublock_extension(&ext_id, &com_name) {
+                self.remove_extension_from_profiles(&ext_id, PostRemoveAction::None);
+                continue;
+            }
             let lower = com_name.to_ascii_lowercase();
             let matched = manifests.iter().find(|m| {
                 let dlow = m.dir_name.to_ascii_lowercase();
                 let flow = m.name.to_ascii_lowercase();
                 (!m.store_id.is_empty() && m.store_id.eq_ignore_ascii_case(&ext_id))
                     || lower == flow
-                    || (lower.contains("ublock") && (dlow.contains("ubo") || flow.contains("ublock")))
                     || (!dlow.is_empty() && lower.contains(&dlow))
             });
             if matched.is_some_and(|m| m.dir_name == "tpbrowser_mobile_preview") {
@@ -25172,40 +25488,21 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
             if is_builtin_wv2 {
                 continue;
             }
-            let is_ublock = lower.contains("ublock")
-                || matched
-                    .is_some_and(|m| m.dir_name.to_ascii_lowercase().contains("ubo"));
-            let logical_id = if is_ublock {
-                "ublock".to_string()
-            } else {
-                ext_id.clone()
-            };
-            let name = if is_ublock {
-                "uBlock Origin Lite + ABPVN".to_string()
-            } else if let Some(m) = matched {
+            let logical_id = ext_id.clone();
+            let name = if let Some(m) = matched {
                 m.name.clone()
             } else if !com_name.trim().is_empty() {
                 com_name
             } else {
                 ext_id.clone()
             };
-            let desc = if is_ublock {
-                "Khiên chặn quảng cáo 3 lớp".to_string()
-            } else {
-                matched
-                    .map(|m| m.desc.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Tiện ích mở rộng WebView2".to_string())
-            };
+            let desc = matched
+                .map(|m| m.desc.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Tiện ích mở rộng WebView2".to_string());
             let (popup_path, options_path) = matched
                 .map(|m| (m.popup_path.clone(), m.options_path.clone()))
-                .unwrap_or_else(|| {
-                    if is_ublock {
-                        ("popup.html".to_string(), "dashboard.html".to_string())
-                    } else {
-                        (String::new(), String::new())
-                    }
-                });
+                .unwrap_or_else(|| (String::new(), String::new()));
             let should_disable = self
                 .disabled_extension_ids
                 .iter()
@@ -25226,7 +25523,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 icon_data_url: matched.map(|m| m.icon_data_url.clone()).unwrap_or_default(),
                 source: matched
                     .map(|m| m.source.clone())
-                    .unwrap_or_else(|| if is_ublock { "builtin".to_string() } else { "archive".to_string() }),
+                    .unwrap_or_else(|| "archive".to_string()),
                 folder_path: matched.map(|m| m.folder_path.clone()).unwrap_or_default(),
                 store_id: matched.map(|m| m.store_id.clone()).unwrap_or_default(),
                 manifest_version: matched.map(|m| m.manifest_version).unwrap_or(3),
@@ -25235,32 +25532,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
                 enabled: if should_disable { false } else { enabled },
             });
         }
-        if !next.iter().any(|e| e.id == "ublock") {
-            if let Some(m) = manifests
-                .iter()
-                .find(|m| m.dir_name.to_ascii_lowercase().contains("ubo"))
-            {
-                next.push(LoadedExtensionMeta {
-                    id: "ublock".to_string(),
-                    ext_id: String::new(),
-                    name: m.name.clone(),
-                    version: m.version.clone(),
-                    desc: "Khiên chặn quảng cáo 3 lớp".to_string(),
-                    popup_path: m.popup_path.clone(),
-                    options_path: m.options_path.clone(),
-                    popup_width: m.popup_width,
-                    popup_height: m.popup_height,
-                    icon_data_url: m.icon_data_url.clone(),
-                    source: "builtin".to_string(),
-                    folder_path: m.folder_path.clone(),
-                    store_id: m.store_id.clone(),
-                    manifest_version: m.manifest_version,
-                    permissions: m.permissions.clone(),
-                    compat_warnings: m.compat_warnings.clone(),
-                    enabled: self.adblock_enabled,
-                });
-            }
-        }
+
         if !self.initial_unpacked_synced {
             self.initial_unpacked_synced = true;
             for u in &self.unpacked_extensions {
@@ -25369,10 +25641,7 @@ Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
 
     fn extensions_state_json(&self) -> String {
         if self.loaded_extensions.is_empty() {
-            return format!(
-                "[{{\"id\":\"ublock\",\"ext_id\":\"\",\"name\":\"uBlock Origin Lite + ABPVN\",\"version\":\"\",\"latest_version\":\"\",\"desc\":\"Khiên chặn quảng cáo 3 lớp\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"manifest_version\":3,\"permissions\":[],\"compat_warnings\":[],\"enabled\":{},\"has_popup\":false,\"has_options\":false}},{{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"version\":\"\",\"latest_version\":\"\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"manifest_version\":3,\"permissions\":[],\"compat_warnings\":[],\"enabled\":true,\"has_popup\":true,\"has_options\":false}}]",
-                self.adblock_enabled
-            );
+            return "[{\"id\":\"ai_cowork\",\"ext_id\":\"\",\"name\":\"TP AI Cowork\",\"version\":\"\",\"latest_version\":\"\",\"desc\":\"Trợ lý tự động hóa tác vụ\",\"icon_data_url\":\"\",\"source\":\"builtin\",\"folder_path\":\"\",\"store_id\":\"\",\"manifest_version\":3,\"permissions\":[],\"compat_warnings\":[],\"enabled\":true,\"has_popup\":true,\"has_options\":false}]".to_string();
         }
         let items: Vec<String> = self
             .loaded_extensions
@@ -26946,6 +27215,8 @@ impl WindowRegistry {
             app.ai_shell = None;
             app.dock_resizer_shell = None;
             app.sidebar_resizer_shell = None;
+            app.web_corner_top_shell = None;
+            app.web_corner_bot_shell = None;
             app.kurama_peeker_shell = None;
             app.split_resizer_shell = None;
             app.settings_shell = None;
@@ -27604,6 +27875,24 @@ fn browser_launch_url_from_args() -> Option<String> {
         .find(|arg| is_supported_browser_launch_url(arg))
 }
 
+fn build_browser_launch_request(port: u16, path: &str, body: &str, auth_header: &str) -> String {
+    let crlf = format!("{}{}", char::from(13), char::from(10));
+    format!(
+        "POST {} HTTP/1.1{}Host: 127.0.0.1:{}{}{}Content-Type: application/json{}Content-Length: {}{}Connection: close{}{}{}",
+        path,
+        crlf,
+        port,
+        crlf,
+        auth_header,
+        crlf,
+        body.as_bytes().len(),
+        crlf,
+        crlf,
+        crlf,
+        body
+    )
+}
+
 #[cfg(target_os = "windows")]
 fn add_current_user_registry_value(
     key: &str,
@@ -27720,7 +28009,16 @@ fn register_default_browser() -> Result<(), String> {
 
 #[cfg(test)]
 mod default_browser_launch_tests {
-    use super::is_supported_browser_launch_url;
+    use super::{build_browser_launch_request, is_supported_browser_launch_url};
+
+    #[test]
+    fn builds_crlf_framed_http_request_with_body_length() {
+        let body = "{\"jsonrpc\":\"2.0\"}";
+        let request = build_browser_launch_request(17777, "/mcp", body, "Authorization: Bearer test\r\n");
+        assert!(request.starts_with("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:17777\r\n"));
+        assert!(request.contains("Content-Length: 17\r\n"));
+        assert!(request.ends_with(&format!("\r\n\r\n{}", body)));
+    }
 
     #[test]
     fn accepts_only_http_and_https_urls_with_a_host() {
@@ -27739,7 +28037,7 @@ fn main() -> wry::Result<()> {
     if env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_err() {
         env::set_var(
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            "--disable-features=Translate,OptimizationHints,MediaRouter --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling",
+            "--disable-quic --disable-features=Translate,OptimizationHints,MediaRouter --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling",
         );
     }
 
@@ -27793,20 +28091,7 @@ fn main() -> wry::Result<()> {
                 } else {
                     ("/wake", String::new())
                 };
-                let req = format!(
-                    "POST {} HTTP/1.1
-\nHost: 127.0.0.1:{}
-\n{}Content-Type: application/json
-\nContent-Length: {}
-\nConnection: close
-\n
-\n{}",
-                    request_path,
-                    port,
-                    auth_hdr,
-                    request_body.len(),
-                    request_body
-                );
+                let req = build_browser_launch_request(port, request_path, &request_body, &auth_hdr);
                 if launch_url.is_some() {
                     let wake = format!(
                         "POST /wake HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{}Content-Length: 0\r\nConnection: close\r\n\r\n",
@@ -28154,6 +28439,15 @@ fn main() -> wry::Result<()> {
                             KeyCode::KeyJ if !modifiers.shift_key() => {
                                 app.execute(AppCmd::ToggleDownloadsDrawer)
                             }
+                            KeyCode::KeyI if modifiers.shift_key() => {
+                                app.execute(AppCmd::OpenDevTools)
+                            }
+                            KeyCode::KeyZ if modifiers.shift_key() => {
+                                app.execute(AppCmd::StartZapMode)
+                            }
+                            KeyCode::KeyD if modifiers.shift_key() => {
+                                app.execute(AppCmd::ToggleForceDarkDomain(String::new()))
+                            }
                             KeyCode::KeyO if modifiers.shift_key() => {
                                 app.execute(AppCmd::ToggleLibraryTab("bookmarks".to_string()))
                             }
@@ -28237,6 +28531,10 @@ fn main() -> wry::Result<()> {
                             KeyCode::KeyR => app.execute(AppCmd::ToggleReaderMode),
                             KeyCode::KeyW => {},
                             _ => {}
+                        }
+                    } else if modifiers.alt_key() && modifiers.shift_key() && !modifiers.control_key() {
+                        if physical_key == KeyCode::KeyT {
+                            app.execute(AppCmd::TranslateActivePage);
                         }
                     }
                 }
@@ -29197,7 +29495,7 @@ mod tests {
             auto_route_domains: "shopee.vn, seller-vn.tiktok.com".to_string(),
             wallpaper: String::new(),
             extension_mode: "custom".to_string(),
-            enabled_extensions: vec!["ublock".to_string()],
+            enabled_extensions: vec!["sample_extension".to_string()],
         };
         let sub_ws = Workspace {
             id: "shopee-seller".to_string(),
@@ -29228,7 +29526,7 @@ mod tests {
         let rt = Workspace::from_json_val(&shop_ws.to_json_val(None)).expect("roundtrip workspace");
         assert_eq!(rt.allowed_containers, vec!["shop", "shop-vip"]);
         assert_eq!(rt.extension_mode, "custom");
-        assert_eq!(rt.enabled_extensions, vec!["ublock"]);
+        assert_eq!(rt.enabled_extensions, vec!["sample_extension"]);
         let normalized_conts = Workspace::normalize_allowed_containers(
             "shop1",
             vec!["private_99".to_string(), "shop-2".to_string(), "shop1".to_string()],
@@ -29914,6 +30212,27 @@ mod tests {
         assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "tp://newtab", ""));
         assert!(!TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "https://banhang.shopee.vn", "shopee.vn"));
         assert!(TpBrowserApp::can_auto_archive_tab_fields(false, false, false, false, false, false, false, "https://news.ycombinator.com", "shopee.vn"));
+    }
+
+    #[test]
+    fn ublock_extension_is_recognized_for_profile_cleanup() {
+        assert!(TpBrowserApp::is_ublock_extension(
+            "ddkjiahejlhfcafbddmgiahcphecmpfh",
+            ""
+        ));
+        assert!(TpBrowserApp::is_ublock_extension("other-id", "uBlock Origin Lite"));
+        assert!(!TpBrowserApp::is_ublock_extension("other-id", "Other extension"));
+    }
+
+    #[test]
+    fn web_corner_cap_html_renders_antialiased_svg_arcs_for_light_and_dark_themes() {
+        let top_dark = TpBrowserApp::build_web_corner_cap_html(true, "obsidian-gold");
+        assert!(top_dark.contains("M0,0 L14,0 A14,14 0 0 0 0,14 Z"));
+        assert!(top_dark.contains("data-theme=\"obsidian-gold\""));
+        assert!(top_dark.contains("background:transparent"));
+        let bot_light = TpBrowserApp::build_web_corner_cap_html(false, "carrara-light");
+        assert!(bot_light.contains("M0,14 L14,14 A14,14 0 0 1 0,0 Z"));
+        assert!(bot_light.contains("data-theme=\"carrara-light\""));
     }
 
     #[test]
