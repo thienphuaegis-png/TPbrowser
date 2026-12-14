@@ -1125,6 +1125,27 @@
       }, 45);
     }
 
+    function routeNewTabFirstKeyToOmnibox(ev, inp) {
+      if (!ev || !inp || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey
+        || typeof ev.key !== "string" || Array.from(ev.key).length !== 1) return false;
+      var active = document.activeElement;
+      var activeTag = active && active.tagName ? active.tagName.toLowerCase() : "";
+      if (active === inp || activeTag === "input" || activeTag === "textarea" || activeTag === "select"
+        || (active && active.isContentEditable)) return false;
+      try { inp.focus({ preventScroll: true }); } catch (_) { inp.focus(); }
+      var value = String(inp.value || "");
+      var start = Number.isInteger(inp.selectionStart) ? inp.selectionStart : value.length;
+      var end = Number.isInteger(inp.selectionEnd) ? inp.selectionEnd : start;
+      if (typeof inp.setRangeText === "function") {
+        inp.setRangeText(ev.key, start, end, "end");
+      } else {
+        inp.value = value.slice(0, start) + ev.key + value.slice(end);
+      }
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      ev.preventDefault();
+      return true;
+    }
+
     (function bindNewTabOmniboxKeys() {
       var inp = document.getElementById("nt_input");
       if (inp) {
@@ -1160,9 +1181,7 @@
         var active = document.activeElement;
         var activeTag = active && active.tagName ? active.tagName.toLowerCase() : "";
         if (active === inp || activeTag === "input" || activeTag === "textarea" || activeTag === "select" || (active && active.isContentEditable)) return;
-        if (ev.key && ev.key.length === 1) {
-          inp.focus({ preventScroll: true });
-        }
+        if (routeNewTabFirstKeyToOmnibox(ev, inp)) return;
       });
       document.addEventListener("mousedown", function (ev) {
         var anchor = document.getElementById("nt_omnibox_anchor");

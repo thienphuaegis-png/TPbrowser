@@ -1171,6 +1171,66 @@ def test_sidebar_logo_background_and_hover_only_icons_contract():
     assert "white-space: nowrap;" in tab_shell.split(".v-newtab-btn {", 1)[1].split("}", 1)[0]
 
 
+def test_newtab_first_keystroke_is_inserted_when_omnibox_focus_recovers():
+    import subprocess
+
+    newtab_html = (ROOT / "src/newtab.html").read_text(encoding="utf-8")
+    fn_start = newtab_html.index("function routeNewTabFirstKeyToOmnibox(")
+    fn_end = newtab_html.index("\n    (function bindNewTabOmniboxKeys(", fn_start)
+    fn_src = newtab_html[fn_start:fn_end]
+    probe = r"""
+const fs = require("fs");
+const vm = require("vm");
+const source = fs.readFileSync(0, "utf-8");
+let active = { tagName: "BODY", isContentEditable: false };
+const body = active;
+const document = {
+  body,
+  documentElement: {},
+  get activeElement() { return active; },
+  querySelector: () => null
+};
+class MockEvent { constructor(type, options) { this.type = type; this.bubbles = options.bubbles; } }
+const context = { document, Event: MockEvent };
+vm.runInNewContext(source, context);
+const input = {
+  value: "",
+  selectionStart: 0,
+  selectionEnd: 0,
+  focused: false,
+  events: [],
+  focus() { this.focused = true; active = this; },
+  setRangeText(text, start, end, mode) {
+    this.value = this.value.slice(0, start) + text + this.value.slice(end);
+    this.selectionStart = this.selectionEnd = start + text.length;
+  },
+  dispatchEvent(event) { this.events.push(event.type); }
+};
+const first = { key: "h", preventDefault() { this.prevented = true; } };
+const accepted = context.routeNewTabFirstKeyToOmnibox(first, input);
+const modified = { key: "i", ctrlKey: true, preventDefault() { this.prevented = true; } };
+const shortcutAccepted = context.routeNewTabFirstKeyToOmnibox(modified, input);
+console.log(JSON.stringify({ accepted, value: input.value, focused: input.focused,
+  prevented: first.prevented, events: input.events, shortcutAccepted }));
+"""
+    proc = subprocess.run(["node", "-e", probe], input=fn_src, text=True, capture_output=True)
+    assert proc.returncode == 0, f"First-key probe failed:\\n{proc.stderr}"
+    import json
+    result = json.loads(proc.stdout)
+    assert result == {
+        "accepted": True,
+        "value": "h",
+        "focused": True,
+        "prevented": True,
+        "events": ["input"],
+        "shortcutAccepted": False,
+    }
+    key_handler = newtab_html.split('document.addEventListener("keydown", function (ev) {', 1)[1].split(
+        'document.addEventListener("mousedown"', 1
+    )[0]
+    assert "routeNewTabFirstKeyToOmnibox(ev, inp)" in key_handler
+
+
 def test_newtab_url_autofocus_hardened_context_menu_middle_close_logo_gif_and_sidebar_hint():
     import json
     import subprocess
