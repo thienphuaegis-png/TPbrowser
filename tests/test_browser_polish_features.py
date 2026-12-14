@@ -1247,6 +1247,10 @@ def test_newtab_url_autofocus_hardened_context_menu_middle_close_logo_gif_and_si
     # 1. Auto-focus NewTab center omnibox (#nt_input) with Bookmark/History suggestions ONLY on type,
     #    and Sidebar #v_url_input never pops floating bar or dropdown on mousedown/focus alone.
     assert "fn focus_newtab_or_chrome_url(&mut self, tab_id: u64)" in main_rs
+    focus_newtab = main_rs.split("fn focus_newtab_or_chrome_url(&mut self, tab_id: u64)", 1)[1].split("fn focus_chrome_url_bar_direct", 1)[0]
+    assert 't.id == tab_id && t.url == "tp://newtab"' in focus_newtab
+    assert "if self.floating_omnibox" not in focus_newtab
+    assert "window.__tpFocusNewTabOmnibox" in focus_newtab
     assert 'if url == "tp://newtab" && !is_worker' in main_rs
     assert "self.focus_newtab_or_chrome_url(tab_id);" in main_rs
     assert 'id="nt_suggest_dropdown"' in newtab_html

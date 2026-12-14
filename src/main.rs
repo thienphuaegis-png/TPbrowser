@@ -8760,18 +8760,16 @@ impl TpBrowserApp {
     }
 
     fn focus_newtab_or_chrome_url(&mut self, tab_id: u64) {
-        if self.floating_omnibox {
-            if let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id && t.url == "tp://newtab") {
-                let wv_ptr = &self.tabs[idx].webview as *const WebView;
-                // SAFETY: `self.tabs` is not mutated here; `focus_child_webview` only reads `self.window` and `wv`.
-                unsafe {
-                    self.focus_child_webview(&*wv_ptr);
-                }
-                let _ = self.tabs[idx].webview.evaluate_script(
-                    "if (window.__tpFocusNewTabOmnibox) window.__tpFocusNewTabOmnibox();",
-                );
-                return;
+        if let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id && t.url == "tp://newtab") {
+            let wv_ptr = &self.tabs[idx].webview as *const WebView;
+            // SAFETY: `self.tabs` is not mutated here; `focus_child_webview` only reads `self.window` and `wv`.
+            unsafe {
+                self.focus_child_webview(&*wv_ptr);
             }
+            let _ = self.tabs[idx].webview.evaluate_script(
+                "if (window.__tpFocusNewTabOmnibox) window.__tpFocusNewTabOmnibox();",
+            );
+            return;
         }
         self.focus_chrome_url_bar_direct(true);
     }
